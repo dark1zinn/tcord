@@ -2,6 +2,7 @@
 //! This crate has no Python dependency; `pkgs/tcord-core` exposes it to Python.
 
 pub mod auth;
+pub mod chat;
 pub mod error;
 pub mod gateway;
 pub mod identity;
@@ -15,6 +16,7 @@ pub use auth::{
     AuthController, AuthFailure, AuthKind, AuthSnapshot, CredentialStore, KeyringStore,
     MemoryStore, MfaMethod, QrUser,
 };
+pub use chat::{Change, Chat};
 pub use error::{EngineError, Result};
 pub use media::HostPolicy;
 pub use model::{

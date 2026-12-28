@@ -1,0 +1,106 @@
+//! What the interface receives. Names, colours and permissions are resolved here, so it never
+//! needs the rest of the model to draw something.
+
+use serde::Serialize;
+
+use crate::model::{Channel, Message};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum SendState {
+    /// Discord has it.
+    Sent,
+    /// On its way; the id is the nonce.
+    Pending,
+    /// Not delivered. It can be retried or discarded; the id is the nonce.
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum NameKind {
+    User,
+    Role,
+    Channel,
+}
+
+/// The name behind a `<@1>`, `<@&1>` or `<#1>` in a message text.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct NameRef {
+    pub kind: NameKind,
+    pub id: String,
+    pub name: String,
+    /// RGB colour of a role.
+    pub color: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct ChatMessage {
+    #[serde(flatten)]
+    #[cfg_attr(test, ts(flatten))]
+    pub message: Message,
+    pub state: SendState,
+    /// Nickname, display name or username.
+    pub author_name: String,
+    /// RGB colour of the author's highest coloured role.
+    pub author_color: Option<u32>,
+    /// Whether it pings the signed-in user.
+    pub mentions_me: bool,
+    /// Names for the ids mentioned in the text; unknown ones are left out.
+    pub names: Vec<NameRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct HistoryView {
+    /// Oldest first.
+    pub messages: Vec<ChatMessage>,
+    pub has_more_before: bool,
+    /// Whether the newest page was fetched. Until then the messages are incomplete.
+    pub loaded: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct GuildItem {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<String>,
+    /// Discord has an outage for this server.
+    pub unavailable: bool,
+    pub unread: bool,
+    pub mentions: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct ChannelItem {
+    #[serde(flatten)]
+    #[cfg_attr(test, ts(flatten))]
+    pub channel: Channel,
+    /// The name, or the people of a direct message.
+    pub title: String,
+    pub unread: bool,
+    pub mentions: u32,
+    /// Whether the signed-in user may see it.
+    pub accessible: bool,
+    /// Whether the signed-in user may write in it.
+    pub writable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct TypingUser {
+    pub id: String,
+    pub name: String,
+}

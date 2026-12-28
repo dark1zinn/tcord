@@ -7,7 +7,7 @@ mod codec;
 mod connection;
 mod dispatch;
 mod event;
-mod outbox;
+pub(crate) mod outbox;
 mod supervisor;
 
 use std::collections::BTreeSet;

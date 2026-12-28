@@ -1,0 +1,26 @@
+//! The chat model: servers, channels, messages, permissions and unread state.
+//!
+//! [`ChatStore`] is the pure model and does no I/O. [`Chat`] keeps it current from the gateway,
+//! performs actions, and tells the interface what changed.
+
+mod changes;
+mod history;
+mod live;
+mod mentions;
+mod permissions;
+mod store;
+#[cfg(test)]
+mod tests;
+mod view;
+
+pub use changes::Change;
+pub use live::{Chat, ThreadsLoaded};
+pub use store::ChatStore;
+pub use view::{
+    ChannelItem, ChatMessage, GuildItem, HistoryView, NameKind, NameRef, SendState, TypingUser,
+};
+
+/// Ids are snowflakes: larger means newer. Anything else sorts first.
+fn snowflake(id: &str) -> u64 {
+    id.parse().unwrap_or(0)
+}

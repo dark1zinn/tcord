@@ -76,23 +76,42 @@ impl<T> Outbox<T> {
         self.changed.notify_one();
     }
 
+    /// The next item, waiting for one. Dropping the future loses nothing.
     pub(crate) async fn next(&self) -> Next<T> {
         loop {
             let changed = self.changed.notified();
-            {
-                let mut state = self.state();
-                // The dropped items came before whatever is queued now.
-                if std::mem::take(&mut state.lagged) {
-                    return Next::Lagged;
-                }
-                if let Some(item) = state.queue.pop_front() {
-                    return Next::Item(item);
-                }
-                if state.closed {
-                    return Next::Closed;
-                }
+            if let Some(next) = self.take() {
+                return next;
             }
             changed.await;
+        }
+    }
+
+    /// Up to `most` items, waiting for the first one; `None` once nothing more will come.
+    pub(crate) async fn next_batch(&self, most: usize) -> Option<Vec<Next<T>>> {
+        let first = self.next().await;
+        if matches!(first, Next::Closed) {
+            return None;
+        }
+        let mut batch = vec![first];
+        while batch.len() < most {
+            match self.take() {
+                Some(Next::Closed) | None => break,
+                Some(next) => batch.push(next),
+            }
+        }
+        Some(batch)
+    }
+
+    fn take(&self) -> Option<Next<T>> {
+        let mut state = self.state();
+        // The dropped items came before whatever is queued now.
+        if std::mem::take(&mut state.lagged) {
+            return Some(Next::Lagged);
+        }
+        match state.queue.pop_front() {
+            Some(item) => Some(Next::Item(item)),
+            None => state.closed.then_some(Next::Closed),
         }
     }
 }

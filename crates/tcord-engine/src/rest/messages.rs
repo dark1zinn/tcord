@@ -1,5 +1,7 @@
 //! Messages, typing and read state.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use reqwest::Method;
 use serde_json::{Value, json};
 
@@ -150,7 +152,7 @@ impl Session {
 /// Discord's message length limit.
 pub const MAX_MESSAGE_CHARS: usize = 2000;
 
-fn validate_content(content: &str) -> Result<()> {
+pub(crate) fn validate_content(content: &str) -> Result<()> {
     if content.trim().is_empty() {
         return Err(EngineError::InvalidInput(
             "message content must not be empty".into(),
@@ -164,11 +166,17 @@ fn validate_content(content: &str) -> Result<()> {
     Ok(())
 }
 
-/// A snowflake-shaped nonce for the current time.
+/// A snowflake-shaped nonce for the current time, larger than every earlier one.
 pub fn generate_nonce() -> String {
+    static LAST: AtomicU64 = AtomicU64::new(0);
     let unix_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis() as u64)
         .unwrap_or(0);
-    (unix_ms.saturating_sub(1_420_070_400_000) << 22).to_string()
+    let now = unix_ms.saturating_sub(1_420_070_400_000) << 22;
+    let next = |last: u64| now.max(last + 1);
+    let last = LAST.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
+        Some(next(last))
+    });
+    next(last.unwrap_or(0)).to_string()
 }
