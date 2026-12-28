@@ -10,9 +10,10 @@ use crate::error::Result;
 pub struct Attachment {
     #[serde(default, deserialize_with = "de::text_or_empty")]
     pub filename: String,
-    #[serde(default, deserialize_with = "de::text_or_empty")]
+    /// Empty when Discord sent something that is not a web address.
+    #[serde(default, deserialize_with = "de::link_or_empty")]
     pub url: String,
-    #[serde(default, deserialize_with = "de::text")]
+    #[serde(default, deserialize_with = "de::link")]
     pub proxy_url: Option<String>,
     #[serde(default, deserialize_with = "de::or_default")]
     #[cfg_attr(test, ts(type = "number"))]
@@ -29,9 +30,9 @@ pub struct Attachment {
 #[serde(rename_all(serialize = "camelCase"))]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub struct EmbedMedia {
-    #[serde(deserialize_with = "de::id")]
+    #[serde(deserialize_with = "de::required_link")]
     pub url: String,
-    #[serde(default, deserialize_with = "de::text")]
+    #[serde(default, deserialize_with = "de::link")]
     pub proxy_url: Option<String>,
     #[serde(default, deserialize_with = "de::optional")]
     pub width: Option<u32>,
@@ -53,7 +54,7 @@ pub struct Embed {
     pub title: Option<String>,
     #[serde(default, deserialize_with = "de::text")]
     pub description: Option<String>,
-    #[serde(default, deserialize_with = "de::text")]
+    #[serde(default, deserialize_with = "de::link")]
     pub url: Option<String>,
     #[serde(default, deserialize_with = "de::optional")]
     pub image: Option<EmbedMedia>,
