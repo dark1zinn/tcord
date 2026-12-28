@@ -197,6 +197,32 @@ async fn an_avatar_is_prepared_with_and_without_its_decoration() {
     assert!(matches!(refused, Err(EngineError::InvalidInput(_))));
 }
 
+/// Addresses contain the ids of people and channels and a signature.
+#[tokio::test]
+async fn a_failed_download_does_not_quote_its_address() {
+    let server = MockServer::start().await;
+    let session = session(&server, None, HostPolicy::Any);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cut_off = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = socket.read(&mut [0; 1024]).await;
+        let partial = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npart";
+        socket.write_all(partial).await.unwrap();
+    });
+    for host in ["127.0.0.1:1".to_owned(), cut_off.to_string()] {
+        let url = format!("http://{host}/attachments/123456/a.png?hm=signature");
+        let error = session.fetch_media(&url).await.unwrap_err();
+        let EngineError::Network(text) = &error else {
+            panic!("expected a network error, got {error}");
+        };
+        for private in ["123456", "signature", "http://"] {
+            assert!(!text.contains(private), "{text}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn missing_media_maps_to_not_found() {
     let server = MockServer::start().await;
