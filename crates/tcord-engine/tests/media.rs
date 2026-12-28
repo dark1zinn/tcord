@@ -16,6 +16,102 @@ fn session(api: &MockServer, cache: Option<std::path::PathBuf>, hosts: HostPolic
     .unwrap()
 }
 
+async fn log_in(server: &MockServer, session: &Session) {
+    Mock::given(method("POST"))
+        .and(path("/auth/login"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "tok"})))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/users/@me"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"id": "1", "username": "me"})),
+        )
+        .mount(server)
+        .await;
+    session
+        .auth()
+        .login_password("a@b.test", "pw")
+        .await
+        .unwrap();
+}
+
+/// Files in `dir`; none when it does not exist.
+fn cached_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir)
+        .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
+        .unwrap_or_default()
+}
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("tcord-media-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+#[tokio::test]
+async fn cached_media_is_private_and_goes_with_the_session() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/a.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"PNG".to_vec()))
+        .mount(&server)
+        .await;
+    let dir = temp_dir("private");
+    let session = session(&server, Some(dir.clone()), HostPolicy::Any);
+    let url = format!("{}/a.png", server.uri());
+    // Not signed in: nothing is written.
+    session.fetch_media(&url).await.unwrap();
+    assert!(cached_files(&dir).is_empty());
+
+    log_in(&server, &session).await;
+    session.fetch_media(&url).await.unwrap();
+    let files = cached_files(&dir);
+    assert_eq!(files.len(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode =
+            |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&dir), mode(&files[0])), (0o700, 0o600));
+    }
+
+    // Whatever else lives in the directory is not ours to delete.
+    let foreign = dir.join("notes.txt");
+    std::fs::write(&foreign, "keep").unwrap();
+    std::fs::write(files[0].with_extension("1-2.part"), "left by a crash").unwrap();
+    session.auth().logout().await;
+    assert_eq!(cached_files(&dir), [foreign]);
+}
+
+#[tokio::test]
+async fn a_download_finishing_after_logout_is_not_cached() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/slow.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(b"PNG".to_vec())
+                .set_delay(std::time::Duration::from_millis(200)),
+        )
+        .mount(&server)
+        .await;
+    let dir = temp_dir("late");
+    let session = std::sync::Arc::new(session(&server, Some(dir.clone()), HostPolicy::Any));
+    log_in(&server, &session).await;
+
+    let url = format!("{}/slow.png", server.uri());
+    let download = tokio::spawn({
+        let session = std::sync::Arc::clone(&session);
+        async move { session.fetch_media(&url).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    session.auth().logout().await;
+    download.await.unwrap().unwrap();
+
+    assert!(cached_files(&dir).is_empty());
+}
+
 #[tokio::test]
 async fn media_is_cached_on_disk_ignoring_signature_params() {
     let server = MockServer::start().await;
@@ -27,6 +123,7 @@ async fn media_is_cached_on_disk_ignoring_signature_params() {
         .await;
     let dir = std::env::temp_dir().join(format!("tcord-media-{}", std::process::id()));
     let session = session(&server, Some(dir.clone()), HostPolicy::Any);
+    log_in(&server, &session).await;
 
     let first = format!("{}/attachments/1/2/a.png?ex=1&is=2&hm=3", server.uri());
     let refreshed = format!("{}/attachments/1/2/a.png?ex=9&is=8&hm=7", server.uri());
@@ -102,18 +199,6 @@ async fn redirects_to_refused_hosts_are_not_followed() {
 #[tokio::test]
 async fn thread_search_marks_joined_threads() {
     let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/auth/login"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "tok"})))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/users/@me"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"id": "1", "username": "me"})),
-        )
-        .mount(&server)
-        .await;
     Mock::given(method("GET"))
         .and(path("/channels/10/threads/search"))
         .and(query_param("archived", "false"))
@@ -129,11 +214,7 @@ async fn thread_search_marks_joined_threads() {
         .mount(&server)
         .await;
     let session = session(&server, None, HostPolicy::Any);
-    session
-        .auth()
-        .login_password("a@b.test", "pw")
-        .await
-        .unwrap();
+    log_in(&server, &session).await;
 
     let page = session.search_threads("10", false, 0).await.unwrap();
 

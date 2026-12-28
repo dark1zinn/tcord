@@ -1,4 +1,5 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use reqwest::Method;
 use secrecy::{ExposeSecret, SecretString};
@@ -13,6 +14,11 @@ use crate::models::{AuthFailure, AuthKind, AuthSnapshot, MfaMethod, User};
 use crate::remote_auth::{self, QrEvent};
 
 pub const DEFAULT_REMOTE_AUTH_URL: &str = "wss://remote-auth-gateway.discord.gg/?v=2";
+/// How long logout waits for Discord to confirm that the token is revoked.
+const REVOKE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Removes other data of an account (cached media) when its session ends.
+pub type Cleanup = Arc<dyn Fn() -> std::io::Result<()> + Send + Sync>;
 
 struct AuthInner {
     generation: u64,
@@ -27,9 +33,16 @@ struct AuthInner {
 ///
 /// Every operation starts a new *generation* that cancels the previous one; results of a stale
 /// generation are discarded, so a late login response can never override a logout.
+///
+/// Credential store operations run one at a time and carry their generation. A save checks that
+/// its operation is still current once it is its turn, and a logout's delete waits for a save
+/// already running, so no timing leaves a token behind.
 pub struct AuthController {
     http: Arc<DiscordHttp>,
     store: Arc<dyn CredentialStore>,
+    /// Serialises `store`; holds the generation of the last saved token.
+    store_turn: Arc<tokio::sync::Mutex<u64>>,
+    cleanup: Option<Cleanup>,
     remote_auth_url: String,
     state: watch::Sender<AuthSnapshot>,
     inner: Mutex<AuthInner>,
@@ -52,6 +65,8 @@ impl AuthController {
         Self {
             http,
             store,
+            store_turn: Arc::default(),
+            cleanup: None,
             remote_auth_url: remote_auth_url.unwrap_or_else(|| DEFAULT_REMOTE_AUTH_URL.into()),
             state,
             inner: Mutex::new(AuthInner {
@@ -63,6 +78,12 @@ impl AuthController {
                 remember: true,
             }),
         }
+    }
+
+    /// Run `cleanup` whenever a session ends, together with deleting the stored token.
+    pub fn with_cleanup(mut self, cleanup: Cleanup) -> Self {
+        self.cleanup = Some(cleanup);
+        self
     }
 
     pub fn snapshot(&self) -> AuthSnapshot {
@@ -335,19 +356,42 @@ impl AuthController {
         }
     }
 
-    /// Forget the session: cancels running work, clears the token, deletes the stored copy.
+    /// End the session: cancels running work, clears the token, deletes the stored copy and
+    /// other local data, and asks Discord to revoke the token.
+    ///
+    /// The snapshot says logged out at once. A failed delete is reported as
+    /// [`AuthFailure::CredentialStore`], a revocation Discord did not confirm as
+    /// `snapshot.revoke_failed`.
     pub async fn logout(&self) -> AuthSnapshot {
         let op = self.begin_op();
+        let mut token = None;
         self.commit(&op, |inner, snapshot| {
-            inner.token = None;
+            token = inner.token.take();
             inner.mfa_ticket = None;
             inner.login_instance_id = None;
             set_kind(snapshot, AuthKind::LoggedOut, None);
             snapshot.user = None;
             snapshot.session_persisted = false;
         });
-        if let Err(_error) = self.delete_stored().await {
-            self.publish(&op, AuthKind::LoggedOut, Some(AuthFailure::CredentialStore));
+        // Both run to completion even when the caller stops waiting for this logout.
+        let forget = tokio::spawn(self.forget(op.generation, true));
+        let http = Arc::clone(&self.http);
+        let revoke = tokio::spawn(async move {
+            match token {
+                Some(token) => revoke(&http, &token).await,
+                None => true,
+            }
+        });
+        let (forgotten, revoked) = tokio::join!(forget, revoke);
+        let forgotten = matches!(forgotten, Ok(Ok(())));
+        let revoked = revoked.unwrap_or(false);
+        if !forgotten || !revoked {
+            self.commit(&op, |_, snapshot| {
+                if !forgotten {
+                    snapshot.failure = Some(AuthFailure::CredentialStore);
+                }
+                snapshot.revoke_failed = !revoked;
+            });
         }
         self.snapshot()
     }
@@ -378,27 +422,30 @@ impl AuthController {
             snapshot.user = None;
             snapshot.session_persisted = false;
         });
-        let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.delete());
+        // Discord already rejects this token, so a failed delete leaves nothing usable.
+        tokio::spawn(self.forget(op.generation, true));
     }
 
     /// Choose whether future (and the current) sessions are kept in the credential store.
     pub async fn set_remember_session(&self, remember: bool) -> AuthSnapshot {
-        let token = {
+        let (generation, token) = {
             let mut inner = self.lock();
             inner.remember = remember;
-            inner.token.clone()
+            (inner.generation, inner.token.clone())
         };
-        let persisted = match (remember, token) {
-            (true, Some(token)) => self.save_stored(token).await.is_ok(),
+        let (persisted, failed) = match (remember, token) {
+            (true, Some(token)) => (self.save_stored(generation, token).await, false),
+            (true, None) => (false, false),
             (false, _) => {
-                let _ = self.delete_stored().await;
-                false
+                let failed = self.forget(generation, false).await.is_err();
+                (failed, failed) // the token is still stored when it cannot be deleted
             }
-            (true, None) => false,
         };
         self.state.send_modify(|snapshot| {
             snapshot.session_persisted = persisted && snapshot.kind == AuthKind::Authenticated;
+            if failed {
+                snapshot.failure = Some(AuthFailure::CredentialStore);
+            }
             snapshot.version += 1;
         });
         self.snapshot()
@@ -415,7 +462,8 @@ impl AuthController {
             Ok(user) => user,
             Err(EngineError::Unauthorized) => {
                 if !save {
-                    let _ = self.delete_stored().await;
+                    // The rejected token is useless, so a failed delete is not reported.
+                    let _ = self.forget(op.generation, true).await;
                 }
                 self.publish(
                     op,
@@ -429,44 +477,82 @@ impl AuthController {
                 return;
             }
         };
-        let persisted = if self.remember_session() {
-            if save {
-                self.save_stored(token.clone()).await.is_ok()
-            } else {
-                true
-            }
-        } else {
-            false
-        };
+        let persisted = !save || self.save_stored(op.generation, token.clone()).await;
         self.commit(op, |inner, snapshot| {
             inner.token = Some(token);
             inner.mfa_ticket = None;
             inner.login_instance_id = None;
             set_kind(snapshot, AuthKind::Authenticated, None);
             snapshot.user = Some(user);
-            snapshot.session_persisted = persisted;
+            snapshot.session_persisted = persisted && inner.remember;
         });
     }
 
-    async fn save_stored(&self, token: SecretString) -> Result<()> {
+    /// Store `token` unless the session of `generation` ended or must not be remembered.
+    /// Returns whether it was stored.
+    async fn save_stored(&self, generation: u64, token: SecretString) -> bool {
+        let mut turn = Arc::clone(&self.store_turn).lock_owned().await;
+        {
+            let inner = self.lock();
+            if inner.generation != generation || !inner.remember {
+                return false;
+            }
+        }
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.save(&token))
-            .await
-            .unwrap_or_else(|error| Err(EngineError::CredentialStore(error.to_string())))
+        // The turn moves into the task: if this future is dropped, the save still finishes
+        // before anything else touches the store.
+        tokio::task::spawn_blocking(move || {
+            *turn = generation;
+            store.save(&token).is_ok()
+        })
+        .await
+        .unwrap_or(false)
     }
 
-    async fn delete_stored(&self) -> Result<()> {
+    /// Delete the token stored by `generation` or earlier, keeping one a newer login saved.
+    /// With `end_session` the account's other local data goes too.
+    fn forget(
+        &self,
+        generation: u64,
+        end_session: bool,
+    ) -> impl Future<Output = Result<()>> + Send + use<> {
+        let turn = Arc::clone(&self.store_turn);
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.delete())
+        let cleanup = self.cleanup.clone().filter(|_| end_session);
+        async move {
+            let turn = turn.lock_owned().await;
+            tokio::task::spawn_blocking(move || {
+                let deleted = if *turn > generation {
+                    Ok(())
+                } else {
+                    store.delete()
+                };
+                let cleaned = cleanup.map_or(Ok(()), |cleanup| cleanup());
+                deleted
+                    .and(cleaned.map_err(|error| EngineError::CredentialStore(error.to_string())))
+            })
             .await
             .unwrap_or_else(|error| Err(EngineError::CredentialStore(error.to_string())))
+        }
     }
+}
+
+/// End the session on Discord's side, so a copy of the token stops working too.
+async fn revoke(http: &DiscordHttp, token: &SecretString) -> bool {
+    let body = json!({"provider": null, "voip_provider": null});
+    let request = http.send(Method::POST, "/auth/logout", Some(token), &[], Some(&body));
+    matches!(
+        tokio::time::timeout(REVOKE_TIMEOUT, request).await,
+        // 401: the token was revoked already.
+        Ok(Ok(_) | Err(EngineError::Unauthorized))
+    )
 }
 
 fn set_kind(snapshot: &mut AuthSnapshot, kind: AuthKind, failure: Option<AuthFailure>) {
     snapshot.kind = kind;
     snapshot.failure = failure;
     snapshot.retry_after = None;
+    snapshot.revoke_failed = false;
     if kind != AuthKind::WaitingForMfa {
         snapshot.mfa_methods.clear();
     }
