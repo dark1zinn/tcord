@@ -47,9 +47,10 @@ function load(): Native {
     // A literal path: the bundler puts the file into the executable.
     return require("../../build/tcord.node") as Native;
   } catch (cause) {
-    throw new Error("cannot load the native module; from source, run `bun run native` first", {
-      cause,
-    });
+    // Bun explains what to do when the temporary folder forbids running the unpacked module.
+    const { code, message } = cause as NodeJS.ErrnoException;
+    const reason = code === "ERR_DLOPEN_FAILED" ? message : "run `bun run native` first";
+    throw new Error(`Cannot load the engine: ${reason}`, { cause });
   }
 }
 
