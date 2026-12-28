@@ -718,7 +718,7 @@ impl Session {
             locale: Some(locale.to_owned()),
             reconnect_base,
             cache_dir,
-            media_hosts: None,
+            ..SessionConfig::default()
         })
         .map_err(EngineErr)?;
         Ok(Self {

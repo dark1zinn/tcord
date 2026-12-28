@@ -3,8 +3,8 @@
 //!
 //! Reference: <https://docs.discord.food/gateway/using-gateway>.
 
-use std::collections::{HashSet, VecDeque};
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use flate2::{Decompress, FlushDecompress, Status};
@@ -42,6 +42,11 @@ const ZLIB_SUFFIX: [u8; 4] = [0, 0, 0xff, 0xff];
 /// account is a few megabytes.
 const MAX_COMPRESSED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+/// One attempt to open the socket.
+const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
+/// A write that takes longer means the connection is dead.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -157,6 +162,8 @@ pub struct GatewayConfig {
     pub locale: String,
     /// Base unit for reconnect backoff and identify pacing (1 s in production).
     pub reconnect_base: Duration,
+    /// How long [`GatewayHandle::connect`] waits for the first READY, retries included.
+    pub ready_timeout: Duration,
 }
 
 impl Default for GatewayConfig {
@@ -165,9 +172,13 @@ impl Default for GatewayConfig {
             url: DEFAULT_GATEWAY_URL.into(),
             locale: "en-US".into(),
             reconnect_base: Duration::from_secs(1),
+            ready_timeout: Duration::from_secs(30),
         }
     }
 }
+
+/// Guilds whose live events were asked for. Every new connection asks for them again.
+pub type Subscriptions = Arc<Mutex<BTreeSet<String>>>;
 
 enum Command {
     Subscribe(String),
@@ -185,17 +196,21 @@ pub struct GatewayHandle {
 }
 
 impl GatewayHandle {
-    /// Connect and wait for the first READY.
+    /// Connect and wait for the first READY, retrying until [`GatewayConfig::ready_timeout`].
+    ///
+    /// Cancelling `cancel` ends the connection at any point, as does dropping this future.
     pub async fn connect(
         config: GatewayConfig,
         auth: Arc<AuthController>,
+        subscriptions: Subscriptions,
+        cancel: CancellationToken,
     ) -> Result<(Self, Ready)> {
         checked_url(&config.url)?;
         let token = auth.token().ok_or(EngineError::Unauthorized)?;
         let (events_tx, events_rx) = mpsc::channel(EVENT_BUFFER);
         let (commands_tx, commands_rx) = mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = oneshot::channel();
-        let cancel = CancellationToken::new();
+        let ready_timeout = config.ready_timeout;
         let runner = Runner {
             config,
             auth,
@@ -208,15 +223,18 @@ impl GatewayHandle {
             user_id: None,
             resume_url: None,
             seq: None,
-            subscribed: HashSet::new(),
+            subscriptions,
+            live: false,
             last_identify: None,
             members: MemberRequests::default(),
         };
+        let stop_on_failure = cancel.clone().drop_guard();
         tokio::spawn(runner.run());
-        let ready = ready_rx.await.map_err(|_| {
-            cancel.cancel();
-            EngineError::Network("gateway closed before READY".into())
-        })??;
+        let ready = timeout(ready_timeout, ready_rx)
+            .await
+            .map_err(|_| EngineError::Network("the gateway did not answer in time".into()))?
+            .map_err(|_| EngineError::Network("gateway closed before READY".into()))??;
+        stop_on_failure.disarm();
         Ok((
             Self {
                 commands: commands_tx,
@@ -278,13 +296,32 @@ struct Runner {
     user_id: Option<String>,
     resume_url: Option<String>,
     seq: Option<u64>,
-    subscribed: HashSet<String>,
+    subscriptions: Subscriptions,
+    /// Discord accepted this connection (READY or RESUMED), so commands may be sent.
+    live: bool,
     last_identify: Option<Instant>,
     members: MemberRequests,
 }
 
 impl Runner {
     async fn run(mut self) {
+        // The session ending stops the connection wherever it is, also while it waits to retry.
+        let mut auth = self.auth.subscribe();
+        let cancel = self.cancel.clone();
+        let session_ended = async move {
+            let _ = auth
+                .wait_for(|snapshot| snapshot.kind != AuthKind::Authenticated)
+                .await;
+            cancel.cancel();
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            _ = self.run_until_cancelled() => {}
+            _ = session_ended => {}
+        }
+    }
+
+    async fn run_until_cancelled(&mut self) {
         let mut failures: u32 = 0;
         loop {
             let resuming = self.session_id.is_some();
@@ -304,12 +341,12 @@ impl Runner {
             match outcome {
                 Outcome::Stopped => break,
                 Outcome::Fatal => {
-                    self.fail_ready("gateway rejected the session");
+                    self.fail_ready(EngineError::Network("gateway rejected the session".into()));
                     self.status(ConnectionStatus::Disconnected, None).await;
                     break;
                 }
                 Outcome::AuthFailed => {
-                    self.fail_ready("authentication failed");
+                    self.fail_ready(EngineError::Unauthorized);
                     self.auth.invalidate_if_current(&self.token);
                     let _ = self.events.send(GatewayEvent::SessionInvalidated).await;
                     break;
@@ -321,28 +358,31 @@ impl Runner {
                 }
                 Outcome::Resume => {}
             }
-            if self.cancel.is_cancelled() || !self.authenticated() {
+            if self.cancel.is_cancelled() {
                 break;
             }
             failures += 1;
             let delay = self.backoff(failures);
             self.status(ConnectionStatus::Reconnecting, Some(delay.as_secs_f64()))
                 .await;
-            tokio::select! {
-                _ = self.cancel.cancelled() => break,
-                _ = sleep(delay) => {}
+            if self.pause(delay).await.is_err() {
+                break;
             }
         }
-        self.fail_ready("gateway stopped");
+        self.fail_ready(EngineError::Cancelled);
     }
 
-    fn authenticated(&self) -> bool {
-        self.auth.snapshot().kind == AuthKind::Authenticated
-    }
-
-    fn fail_ready(&mut self, reason: &str) {
+    fn fail_ready(&mut self, error: EngineError) {
         if let Some(ready) = self.ready.take() {
-            let _ = ready.send(Err(EngineError::Network(reason.into())));
+            let _ = ready.send(Err(error));
+        }
+    }
+
+    /// Sleep, unless the connection is cancelled first.
+    async fn pause(&self, duration: Duration) -> Result<()> {
+        tokio::select! {
+            _ = self.cancel.cancelled() => Err(EngineError::Cancelled),
+            _ = sleep(duration) => Ok(()),
         }
     }
 
@@ -365,10 +405,13 @@ impl Runner {
             Some(resume) if self.session_id.is_some() => with_query(resume, &self.config.url),
             _ => self.config.url.clone(),
         };
-        let (socket, _) = timeout(Duration::from_secs(15), connect_async(url.as_str()))
-            .await
-            .map_err(|_| EngineError::Network("gateway connect timed out".into()))?
-            .map_err(|error| EngineError::Network(error.to_string()))?;
+        let connecting = timeout(SOCKET_TIMEOUT, connect_async(url.as_str()));
+        let (socket, _) = tokio::select! {
+            _ = self.cancel.cancelled() => return Err(EngineError::Cancelled),
+            connected = connecting => connected,
+        }
+        .map_err(|_| EngineError::Network("gateway connect timed out".into()))?
+        .map_err(|error| EngineError::Network(error.to_string()))?;
         Ok(socket)
     }
 
@@ -376,7 +419,7 @@ impl Runner {
         let mut inflater = Inflater::new();
         let mut heartbeat: Option<tokio::time::Interval> = None;
         let mut acked = true;
-        let mut auth_changes = self.auth.subscribe();
+        self.live = false;
         loop {
             let tick = async {
                 match heartbeat.as_mut() {
@@ -391,12 +434,6 @@ impl Runner {
                     close(&mut socket, 1000).await;
                     return Outcome::Stopped;
                 }
-                changed = auth_changes.changed() => {
-                    if changed.is_err() || auth_changes.borrow().kind != AuthKind::Authenticated {
-                        close(&mut socket, 1000).await;
-                        return Outcome::Stopped;
-                    }
-                }
                 _ = tick => {
                     if !acked {
                         close(&mut socket, 4000).await;
@@ -407,10 +444,12 @@ impl Runner {
                         return Outcome::Resume;
                     }
                 }
-                Some(command) = self.commands.recv() => match command {
+                // Discord closes a connection that sends anything before it is accepted, so
+                // commands stay queued until then.
+                Some(command) = self.commands.recv(), if self.live => match command {
                     Command::Subscribe(guild_id) => {
-                        if self.subscribed.insert(guild_id.clone()) {
-                            let _ = self.send(&mut socket, 37, subscription(&[guild_id])).await;
+                        if self.send(&mut socket, 37, subscription(&[guild_id])).await.is_err() {
+                            return Outcome::Resume;
                         }
                     }
                     Command::RequestMembers { guild_id, user_ids } => {
@@ -468,7 +507,7 @@ impl Runner {
                                 return Outcome::Resume;
                             }
                             let wait = self.config.reconnect_base.mul_f64(1.0 + 4.0 * random_fraction());
-                            sleep(wait).await;
+                            let _ = self.pause(wait).await;
                             return Outcome::Reidentify;
                         }
                         10 => {
@@ -507,7 +546,7 @@ impl Runner {
         if let Some(last) = self.last_identify {
             let since = last.elapsed();
             if since < pacing {
-                sleep(pacing - since).await;
+                self.pause(pacing - since).await?;
             }
         }
         self.last_identify = Some(Instant::now());
@@ -524,6 +563,20 @@ impl Runner {
 
     async fn send(&self, socket: &mut Socket, op: u8, d: Value) -> Result<()> {
         send(socket, op, d).await
+    }
+
+    /// Discord accepted the connection: ask again for what the previous one was asked for.
+    async fn accepted(&mut self, socket: &mut Socket) {
+        self.live = true;
+        let guilds: Vec<String> = match self.subscriptions.lock() {
+            Ok(guilds) => guilds.iter().cloned().collect(),
+            Err(_) => Vec::new(),
+        };
+        // A failed send shows up as a dead socket right after.
+        if !guilds.is_empty() {
+            let _ = self.send(socket, 37, subscription(&guilds)).await;
+        }
+        let _ = self.flush_member_requests(socket).await;
     }
 
     /// Send member requests queued while the socket was down or that failed before.
@@ -569,11 +622,7 @@ impl Runner {
                     .map(str::to_owned);
                 *failures = 0;
                 self.status(ConnectionStatus::Connected, None).await;
-                if !self.subscribed.is_empty() {
-                    let guilds: Vec<String> = self.subscribed.iter().cloned().collect();
-                    let _ = self.send(socket, 37, subscription(&guilds)).await;
-                }
-                let _ = self.flush_member_requests(socket).await;
+                self.accepted(socket).await;
                 match self.ready.take() {
                     Some(first) => {
                         let _ = first.send(Ok(ready));
@@ -584,7 +633,7 @@ impl Runner {
             "RESUMED" => {
                 *failures = 0;
                 self.status(ConnectionStatus::Connected, None).await;
-                let _ = self.flush_member_requests(socket).await;
+                self.accepted(socket).await;
             }
             "MESSAGE_CREATE" => {
                 if let Ok(message) = Message::from_value(&parse()?) {
@@ -842,13 +891,14 @@ async fn close(socket: &mut Socket, code: u16) {
         code: CloseCode::from(code),
         reason: "".into(),
     };
-    let _ = socket.close(Some(frame)).await;
+    let _ = timeout(CLOSE_TIMEOUT, socket.close(Some(frame))).await;
 }
 
 async fn send(socket: &mut Socket, op: u8, d: Value) -> Result<()> {
-    socket
-        .send(WsMessage::Text(json!({"op": op, "d": d}).to_string()))
+    let sending = socket.send(WsMessage::Text(json!({"op": op, "d": d}).to_string()));
+    timeout(SEND_TIMEOUT, sending)
         .await
+        .map_err(|_| EngineError::Network("gateway write timed out".into()))?
         .map_err(|error| EngineError::Network(error.to_string()))
 }
 
