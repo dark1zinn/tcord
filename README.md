@@ -5,8 +5,18 @@ Tcord is a keyboard-first Discord client for the terminal. Python
 authentication, REST, the gateway and credential storage. Network work never runs in UI
 callbacks.
 
-> Automating Discord user accounts may violate Discord's Terms of Service. Tcord is not
-> endorsed by Discord, and you are responsible for your own account risk.
+> [!IMPORTANT]
+> **Tcord is being rewritten in TypeScript on Bun, on top of the same Rust engine.** The Python
+> app described here is frozen at the tag
+> [`python-eol`](https://github.com/dark1zinn/tcord/tree/python-eol). It gets no new features
+> and no more interface fixes. Only the Rust engine is still maintained.
+
+> [!WARNING]
+> **Account risk.** Tcord is an unofficial client. It signs in with your normal Discord account
+> and identifies itself to Discord as the web client. Discord does not authorise this. Accounts
+> have been limited or suspended while using similar clients, and this could happen to yours,
+> including permanently. Do not use an account you cannot afford to lose. Tcord never acts on
+> its own: every message, reaction or upload is something you did.
 
 ## Features
 
