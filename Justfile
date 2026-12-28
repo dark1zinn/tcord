@@ -35,18 +35,18 @@ fmt:
 # Run every linter and type checker
 lint: disk-guard
     cargo fmt --all --check
-    {{_nice}} cargo clippy -j 4 --workspace --all-targets -- -D warnings
+    {{_nice}} cargo clippy -j 4 --locked --workspace --all-targets -- -D warnings
     {{_nice}} uv run --no-sync ruff check .
     {{_nice}} uv run --no-sync ruff format --check .
     {{_nice}} uv run --no-sync ty check
 
 # Audit Rust dependencies (advisories, licenses, sources)
 deny:
-    cargo deny check
+    cargo deny --locked check
 
 # Run the Rust engine tests
 test-rust: disk-guard
-    {{_nice}} cargo test -j 4 -p tcord-engine
+    {{_nice}} cargo test -j 4 --locked -p tcord-engine
 
 # Build the extension and run the Python test suites
 test-py: core
