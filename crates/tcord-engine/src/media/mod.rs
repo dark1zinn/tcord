@@ -85,7 +85,9 @@ impl MediaCache {
         epoch: Option<u64>,
     ) -> Result<PreparedImage> {
         let prepared = self.fetch_and_prepare(request, epoch).await;
-        prepared.inspect_err(|error| tracing::debug!(%error, "image not shown"))
+        // Only the code: the text can name a host from a message.
+        prepared
+            .inspect_err(|error| tracing::debug!(code = ?error.report().code, "image not shown"))
     }
 
     async fn fetch_and_prepare(
