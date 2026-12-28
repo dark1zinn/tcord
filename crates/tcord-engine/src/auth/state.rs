@@ -2,9 +2,13 @@
 
 use std::time::SystemTime;
 
+use serde::{Deserialize, Serialize, Serializer};
+
 use crate::model::User;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub enum AuthKind {
     LoggedOut,
     Restoring,
@@ -29,7 +33,9 @@ impl AuthKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub enum MfaMethod {
     Totp,
     Sms,
@@ -55,7 +61,9 @@ impl MfaMethod {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub enum AuthFailure {
     InvalidCredentials,
     InvalidCode,
@@ -91,7 +99,9 @@ impl AuthFailure {
 }
 
 /// User shown while a scanned QR login awaits confirmation on the phone.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub struct QrUser {
     pub id: String,
     pub discriminator: String,
@@ -100,12 +110,17 @@ pub struct QrUser {
 }
 
 /// Immutable snapshot of the authentication state machine; `version` increases on every change.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub struct AuthSnapshot {
+    #[cfg_attr(test, ts(type = "number"))]
     pub version: u64,
     pub kind: AuthKind,
     pub mfa_methods: Vec<MfaMethod>,
     pub qr_url: Option<String>,
+    #[serde(serialize_with = "milliseconds")]
+    #[cfg_attr(test, ts(type = "number | null"))]
     pub qr_expires_at: Option<SystemTime>,
     pub qr_user: Option<QrUser>,
     pub user: Option<User>,
@@ -115,6 +130,16 @@ pub struct AuthSnapshot {
     /// The last logout removed the session from this computer, but Discord did not confirm that
     /// it revoked the token.
     pub revoke_failed: bool,
+}
+
+/// Since 1970, like every other time the interface receives.
+fn milliseconds<S: Serializer>(
+    time: &Option<SystemTime>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    time.and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .serialize(serializer)
 }
 
 impl Default for AuthSnapshot {

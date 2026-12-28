@@ -29,6 +29,7 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Why a single connection ended.
+#[derive(Debug)]
 pub(super) enum Outcome {
     Stopped,
     Resume,

@@ -1,4 +1,42 @@
+use serde::Serialize;
 use serde_json::Value;
+
+/// Names an [`EngineError`] for the interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum ErrorCode {
+    Network,
+    Unauthorized,
+    Forbidden,
+    NotFound,
+    RateLimited,
+    CaptchaRequired,
+    InvalidInput,
+    Http,
+    Protocol,
+    CredentialStore,
+    Cancelled,
+    /// A bug in the engine.
+    Internal,
+}
+
+/// An [`EngineError`] the way the interface receives it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct ErrorReport {
+    pub code: ErrorCode,
+    /// In English, for the log. The interface words its own messages by `code`.
+    pub message: String,
+    /// Seconds until Discord accepts the request again.
+    pub retry_after: Option<f64>,
+    /// HTTP status of an `http` error.
+    pub status: Option<u16>,
+    /// Discord's own error code.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub discord_code: Option<u64>,
+}
 
 /// Every failure the engine can report. Each variant maps to one Python exception class.
 #[derive(thiserror::Error, Debug, Clone, PartialEq)]
@@ -37,6 +75,40 @@ pub enum EngineError {
 pub type Result<T, E = EngineError> = std::result::Result<T, E>;
 
 impl EngineError {
+    pub fn report(&self) -> ErrorReport {
+        let mut report = ErrorReport {
+            code: ErrorCode::Internal,
+            message: self.to_string(),
+            retry_after: None,
+            status: None,
+            discord_code: None,
+        };
+        report.code = match self {
+            Self::Network(_) => ErrorCode::Network,
+            Self::Unauthorized => ErrorCode::Unauthorized,
+            Self::Forbidden { code } => {
+                report.discord_code = *code;
+                ErrorCode::Forbidden
+            }
+            Self::NotFound => ErrorCode::NotFound,
+            Self::RateLimited { retry_after, .. } => {
+                report.retry_after = Some(*retry_after);
+                ErrorCode::RateLimited
+            }
+            Self::CaptchaRequired { .. } => ErrorCode::CaptchaRequired,
+            Self::InvalidInput(_) => ErrorCode::InvalidInput,
+            Self::Http { status, code, .. } => {
+                report.status = Some(*status);
+                report.discord_code = *code;
+                ErrorCode::Http
+            }
+            Self::Protocol(_) => ErrorCode::Protocol,
+            Self::CredentialStore(_) => ErrorCode::CredentialStore,
+            Self::Cancelled => ErrorCode::Cancelled,
+        };
+        report
+    }
+
     /// Map a non-success Discord HTTP response to an error.
     pub fn from_response(status: u16, body: &Value) -> Self {
         let code = body.get("code").and_then(Value::as_u64);

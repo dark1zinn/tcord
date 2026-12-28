@@ -44,8 +44,8 @@ jobs:
       - name: Clippy
         run: PYO3_PYTHON=$(which python3) cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Test tcord-engine
-        run: cargo test --locked -p tcord-engine
+      - name: Test
+        run: cargo test --locked -p tcord-engine -p tcord-node
 
       - name: Generated TypeScript types are current
         run: |

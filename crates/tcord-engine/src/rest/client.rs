@@ -7,7 +7,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Client, Method, Response, redirect};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
-use tokio::time::{sleep, sleep_until};
+use tokio::time::{Instant, sleep, sleep_until};
 
 use super::ratelimit::{Limits, retry_after, route_key};
 use crate::error::{EngineError, Result};
@@ -100,8 +100,15 @@ impl DiscordHttp {
         let mut gateway_retries = 0;
         loop {
             self.wait_for_capacity(&route).await?;
-            let response = self.perform(&method, path, token, query, body).await?;
+            let started = Instant::now();
+            let response = self.perform(&method, path, token, query, body).await;
+            let milliseconds = started.elapsed().as_millis() as u64;
+            let endpoint = without_ids(path);
+            let response = response.inspect_err(|error| {
+                tracing::warn!(%method, endpoint, milliseconds, %error, "request failed");
+            })?;
             let status = response.status().as_u16();
+            tracing::debug!(%method, endpoint, milliseconds, status, "request");
             let headers = response.headers().clone();
             let body = read_body(response).await?;
             self.limits().record(&route, status, &headers, &body);
@@ -182,6 +189,15 @@ impl DiscordHttp {
     }
 }
 
+/// The path as it may appear in the log: ids would say whom the user talks to.
+fn without_ids(path: &str) -> String {
+    let parts = path.split('/').map(|part| {
+        let is_id = part.bytes().any(|byte| byte.is_ascii_digit());
+        if is_id { ":id" } else { part }
+    });
+    parts.collect::<Vec<_>>().join("/")
+}
+
 async fn read_body(mut response: Response) -> Result<Value> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response
@@ -199,4 +215,13 @@ async fn read_body(mut response: Response) -> Result<Value> {
     } else {
         serde_json::from_slice(&bytes).unwrap_or(Value::Null)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn logged_paths_have_no_ids() {
+        let path = super::without_ids("/channels/123/messages/456/ack");
+        assert_eq!(path, "/channels/:id/messages/:id/ack");
+    }
 }

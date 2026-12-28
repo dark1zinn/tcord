@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use super::view::ChatMessage;
+use crate::auth::AuthSnapshot;
 use crate::gateway::ConnectionStatus;
 
 /// What the interface has to read or draw again.
@@ -62,4 +63,8 @@ pub enum Change {
     },
     /// Discord ended the session, or the user logged out. The model is empty.
     SessionEnded,
+    /// The login state. States in between may be skipped.
+    Auth {
+        snapshot: Box<AuthSnapshot>,
+    },
 }

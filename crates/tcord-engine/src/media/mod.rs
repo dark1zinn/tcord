@@ -84,6 +84,15 @@ impl MediaCache {
         request: ImageRequest,
         epoch: Option<u64>,
     ) -> Result<PreparedImage> {
+        let prepared = self.fetch_and_prepare(request, epoch).await;
+        prepared.inspect_err(|error| tracing::debug!(%error, "image not shown"))
+    }
+
+    async fn fetch_and_prepare(
+        &self,
+        request: ImageRequest,
+        epoch: Option<u64>,
+    ) -> Result<PreparedImage> {
         let sides = [request.width, request.height];
         if sides.iter().any(|side| !(1..=MAX_SIDE).contains(side)) {
             return Err(EngineError::InvalidInput("image size out of range".into()));
