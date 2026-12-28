@@ -26,6 +26,7 @@ use crate::auth::AuthController;
 use crate::discord::{Channel, Guild, Member, Message, Role};
 use crate::error::{EngineError, Result};
 use crate::identity;
+use crate::limits::{checked_url, heartbeat_interval, resume_allowed};
 use crate::models::{AuthKind, User};
 
 pub const DEFAULT_GATEWAY_URL: &str =
@@ -37,6 +38,10 @@ const CAPABILITIES: u64 = 1 | 1 << 1 | 1 << 2 | 1 << 4 | 1 << 10;
 const EVENT_BUFFER: usize = 4096;
 const MAX_BACKOFF_STEPS: u32 = 6;
 const ZLIB_SUFFIX: [u8; 4] = [0, 0, 0xff, 0xff];
+/// Largest gateway message accepted, compressed and decompressed. READY for a very large
+/// account is a few megabytes.
+const MAX_COMPRESSED_BYTES: usize = 16 * 1024 * 1024;
+const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -185,6 +190,7 @@ impl GatewayHandle {
         config: GatewayConfig,
         auth: Arc<AuthController>,
     ) -> Result<(Self, Ready)> {
+        checked_url(&config.url)?;
         let token = auth.token().ok_or(EngineError::Unauthorized)?;
         let (events_tx, events_rx) = mpsc::channel(EVENT_BUFFER);
         let (commands_tx, commands_rx) = mpsc::unbounded_channel();
@@ -470,9 +476,8 @@ impl Runner {
                                 .d
                                 .and_then(|d| serde_json::from_str::<Value>(d.get()).ok())
                                 .and_then(|d| d.get("heartbeat_interval").and_then(Value::as_u64))
-                                .unwrap_or(41_250)
-                                .max(1);
-                            let period = Duration::from_millis(interval_ms);
+                                .unwrap_or(41_250);
+                            let period = heartbeat_interval(interval_ms);
                             let mut interval =
                                 interval_at(Instant::now() + period.mul_f64(random_fraction()), period);
                             interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -560,6 +565,7 @@ impl Runner {
                 self.resume_url = value
                     .get("resume_gateway_url")
                     .and_then(Value::as_str)
+                    .filter(|resume| resume_allowed(resume, &self.config.url))
                     .map(str::to_owned);
                 *failures = 0;
                 self.status(ConnectionStatus::Connected, None).await;
@@ -986,6 +992,9 @@ impl Inflater {
     /// Buffer `data`; once a full message (ending in the zlib flush suffix) is available,
     /// return its decompressed text.
     fn push(&mut self, data: &[u8]) -> Result<Option<String>> {
+        if self.pending.len() + data.len() > MAX_COMPRESSED_BYTES {
+            return Err(EngineError::Protocol("gateway message too large".into()));
+        }
         self.pending.extend_from_slice(data);
         if !self.pending.ends_with(&ZLIB_SUFFIX) {
             return Ok(None);
@@ -1005,6 +1014,9 @@ impl Inflater {
                     FlushDecompress::Sync,
                 )
                 .map_err(|error| EngineError::Protocol(error.to_string()))?;
+            if self.output.len() > MAX_MESSAGE_BYTES {
+                return Err(EngineError::Protocol("gateway message too large".into()));
+            }
             offset += (self.zlib.total_in() - before) as usize;
             let output_full = self.output.len() == self.output.capacity();
             if (offset >= self.pending.len() && !output_full) || status == Status::StreamEnd {
@@ -1048,6 +1060,18 @@ impl MemberRequests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_decompression_bomb_is_refused() {
+        use flate2::{Compress, Compression, FlushCompress};
+        let zeros = vec![b' '; MAX_MESSAGE_BYTES + 1024 * 1024];
+        let mut bomb = Vec::with_capacity(1024 * 1024);
+        Compress::new(Compression::default(), true)
+            .compress_vec(&zeros, &mut bomb, FlushCompress::Sync)
+            .unwrap();
+        assert!(bomb.len() < 256 * 1024, "{}", bomb.len());
+        assert!(Inflater::new().push(&bomb).is_err());
+    }
 
     /// Drain like the runner does, with a socket that fails on the `fail_at`-th send.
     fn flush(requests: &mut MemberRequests, fail_at: Option<usize>) -> Vec<Value> {

@@ -496,6 +496,8 @@ fn login_failure(status: u16, body: &Value, retry_kind: AuthKind) -> AuthFailure
     }
     match (status, code) {
         (429, _) => AuthFailure::RateLimited,
+        // Not an answer about the credentials: a redirect or a server failure.
+        (300..400 | 500.., _) => AuthFailure::Network,
         (_, Some(70007)) => AuthFailure::PhoneVerificationRequired,
         (_, Some(20011 | 20013)) => AuthFailure::AccountDisabled,
         _ if retry_kind == AuthKind::WaitingForMfa => AuthFailure::InvalidCode,

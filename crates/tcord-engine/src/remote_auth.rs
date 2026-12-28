@@ -16,10 +16,12 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::{connect_async_with_config, tungstenite::Message};
 
 use crate::error::{EngineError, Result};
 use crate::http::DiscordHttp;
+use crate::limits::{checked_url, heartbeat_interval};
 use crate::models::QrUser;
 
 /// How many times an expired QR code is replaced with a fresh one before giving up.
@@ -27,6 +29,10 @@ const MAX_RESTARTS: usize = 3;
 const ORIGIN: &str = "https://discord.com";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest time one QR code is shown, whatever the gateway asks for.
+const MAX_CODE_LIFETIME: Duration = Duration::from_secs(600);
+/// The handshake only exchanges short messages.
+const MAX_MESSAGE_BYTES: usize = 256 * 1024;
 /// Close code sent by the gateway when the QR session timed out.
 const CLOSE_TIMEOUT: u16 = 4003;
 
@@ -73,11 +79,20 @@ async fn attempt(
     http: &DiscordHttp,
     on_event: &(dyn Fn(QrEvent) + Sync),
 ) -> Result<Attempt> {
-    let mut request = url.into_client_request().map_err(protocol)?;
+    let mut request = checked_url(url)?
+        .as_str()
+        .into_client_request()
+        .map_err(protocol)?;
     request
         .headers_mut()
         .insert("Origin", HeaderValue::from_static(ORIGIN));
-    let (mut socket, _) = timeout(CONNECT_TIMEOUT, connect_async(request))
+    let config = WebSocketConfig {
+        max_message_size: Some(MAX_MESSAGE_BYTES),
+        max_frame_size: Some(MAX_MESSAGE_BYTES),
+        ..WebSocketConfig::default()
+    };
+    let connecting = connect_async_with_config(request, Some(config), false);
+    let (mut socket, _) = timeout(CONNECT_TIMEOUT, connecting)
         .await
         .map_err(|_| network("remote auth connect timed out"))?
         .map_err(network)?;
@@ -96,12 +111,13 @@ async fn attempt(
         .get("heartbeat_interval")
         .and_then(Value::as_u64)
         .ok_or_else(|| protocol("hello without heartbeat_interval"))?;
-    let timeout_ms = hello
+    let lifetime = hello
         .get("timeout_ms")
         .and_then(Value::as_u64)
-        .unwrap_or(120_000);
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    let expires_at = SystemTime::now() + Duration::from_millis(timeout_ms);
+        .map_or(Duration::from_secs(120), Duration::from_millis)
+        .min(MAX_CODE_LIFETIME);
+    let deadline = Instant::now() + lifetime;
+    let expires_at = SystemTime::now() + lifetime;
 
     let key = tokio::task::spawn_blocking(|| PrivateKey::new(&mut getrandom::SysRng, 2048))
         .await
@@ -116,7 +132,7 @@ async fn attempt(
     .await?;
     let expected_fingerprint = URL_SAFE_NO_PAD.encode(Sha256::digest(spki));
 
-    let period = Duration::from_millis(heartbeat_ms.max(1));
+    let period = heartbeat_interval(heartbeat_ms);
     let mut heartbeat = interval_at(Instant::now() + jitter(period), period);
     heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut acked = true;
