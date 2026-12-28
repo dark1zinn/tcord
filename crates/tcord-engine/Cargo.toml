@@ -6,6 +6,9 @@ description = "Discord authentication, REST and gateway engine for Tcord"
 license = "MIT"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 base64 = "0.23"
 jiff = "0.2"

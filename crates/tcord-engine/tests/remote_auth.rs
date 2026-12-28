@@ -1,4 +1,5 @@
 //! QR login against an in-process fake remote-auth gateway.
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -51,7 +52,7 @@ async fn gateway(script: Script, key: SharedKey) -> Gateway {
             let key = Arc::clone(&key);
             tokio::spawn(async move {
                 // The error type is dictated by tungstenite's handshake callback signature.
-                #[allow(clippy::result_large_err)]
+                #[allow(clippy::result_large_err, reason = "the callback type is given")]
                 let check_origin = |request: &Request, response: Response| {
                     assert_eq!(request.headers()["origin"], "https://discord.com");
                     Ok(response)
@@ -181,7 +182,7 @@ async fn api(key: SharedKey) -> MockServer {
     server
 }
 
-async fn controller(api: &MockServer, gateway: &Gateway) -> Arc<AuthController> {
+fn controller(api: &MockServer, gateway: &Gateway) -> Arc<AuthController> {
     let http = Arc::new(DiscordHttp::new(Some(api.uri())).unwrap());
     Arc::new(AuthController::new(
         http,
@@ -195,7 +196,7 @@ async fn full_handshake_authenticates() {
     let key = SharedKey::default();
     let gateway = gateway(Script::Login, Arc::clone(&key)).await;
     let api = api(key).await;
-    let auth = controller(&api, &gateway).await;
+    let auth = controller(&api, &gateway);
     let mut updates = auth.subscribe();
     let seen = tokio::spawn(async move {
         let mut seen = (None, None);
@@ -230,7 +231,7 @@ async fn phone_cancel_reports_cancelled() {
     let key = SharedKey::default();
     let gateway = gateway(Script::Cancel, Arc::clone(&key)).await;
     let api = api(key).await;
-    let auth = controller(&api, &gateway).await;
+    let auth = controller(&api, &gateway);
 
     let snapshot = auth.start_qr().await;
 
@@ -243,7 +244,7 @@ async fn timeout_four_times_expires() {
     let key = SharedKey::default();
     let gateway = gateway(Script::Expire, Arc::clone(&key)).await;
     let api = api(key).await;
-    let auth = controller(&api, &gateway).await;
+    let auth = controller(&api, &gateway);
 
     let snapshot = auth.start_qr().await;
 
@@ -257,7 +258,7 @@ async fn logout_mid_handshake_stays_logged_out() {
     let key = SharedKey::default();
     let gateway = gateway(Script::Stall, Arc::clone(&key)).await;
     let api = api(key).await;
-    let auth = controller(&api, &gateway).await;
+    let auth = controller(&api, &gateway);
     let running = tokio::spawn({
         let auth = Arc::clone(&auth);
         async move { auth.start_qr().await }
