@@ -1,0 +1,28 @@
+{
+  "$declared": {
+    "bun": "github:Daste745/nix-bun",
+    "fenix": "https://flakehub.com/f/nix-community/fenix/0.1",
+    "nixpkgs": "https://flakehub.com/f/NixOS/nixpkgs/0.1"
+  },
+  "bun": {
+    "type": "github",
+    "owner": "Daste745",
+    "repo": "nix-bun",
+    "rev": "4d290c6d9c8a99b8e087c8716ee3c0c933a81f52",
+    "narHash": "sha256-rwhRXf3pvGb3DaUkCpX3I8lcS8EzcjTxXrx6CKSdLxg=",
+    "lastModified": 1797795819,
+    "public": true
+  },
+  "fenix": {
+    "type": "tarball",
+    "url": "https://api.flakehub.com/f/pinned/nix-community/fenix/0.1.2869+rev-4c6448693c6aa45850e98cb42a7e47e08b8bfd84/01a23532-56b2-72c0-a7bf-eb03331c788c/source.tar.gz?rev=4c6448693c6aa45850e98cb42a7e47e08b8bfd84&revCount=2869",
+    "narHash": "sha256-r5W1jkt5TBJxSLr99YIeXF35AyOLC39Mhkm4iZxDD6M=",
+    "lastModified": 1796188822
+  },
+  "nixpkgs": {
+    "type": "tarball",
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1152056+rev-08188e72276848880a783b2a36619fe3766f3173/01a2b5d2-df45-7e91-aa34-272eaf16c61f/source.tar.gz?rev=08188e72276848880a783b2a36619fe3766f3173&revCount=1152056",
+    "narHash": "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=",
+    "lastModified": 1798346827
+  }
+}

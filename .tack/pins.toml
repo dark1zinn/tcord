@@ -1,0 +1,14 @@
+# Nix inputs, read by `tack` and imported by flake.nix through ./default.nix.
+# Edit here or with `tack add` / `tack rm`, then run `tack update` to rewrite pins.lock.json.
+# Reference: https://docs.manic.systems/tack
+
+[inputs.nixpkgs]
+url = "https://flakehub.com/f/NixOS/nixpkgs/0.1" # unstable Nixpkgs
+
+[inputs.fenix]
+url = "https://flakehub.com/f/nix-community/fenix/0.1"
+follows = { nixpkgs = "nixpkgs" }
+
+[inputs.bun]
+url = "github:Daste745/nix-bun"
+follows = { nixpkgs = "nixpkgs" }
