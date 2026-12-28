@@ -11,6 +11,7 @@ pub mod identity;
 mod limits;
 pub mod media;
 pub mod models;
+mod outbox;
 mod remote_auth;
 mod session;
 
