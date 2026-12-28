@@ -70,8 +70,14 @@ i18n-compile:
 i18n-check: i18n-compile
     git diff --exit-code -- {{_locale}}
 
+# Check and test the TypeScript app
+app: disk-guard
+    bun install --frozen-lockfile
+    {{_nice}} bun run native:dev
+    bun run ci
+
 # Everything CI checks
-check: lint deny test-rust test-py i18n-check
+check: lint deny test-rust test-py i18n-check app
 
 # Create a new pkg
 [arg('name', pattern='^[a-zA-Z0-9_-]+$')]

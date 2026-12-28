@@ -1,0 +1,101 @@
+/** What the app can ask of the engine. `client.ts` answers with Rust, `test/fakes/engine.ts` in tests. */
+import type { AuthSnapshot } from "./generated/AuthSnapshot.ts";
+import type { Change } from "./generated/Change.ts";
+import type { ChannelItem } from "./generated/ChannelItem.ts";
+import type { ErrorCode } from "./generated/ErrorCode.ts";
+import type { ErrorReport } from "./generated/ErrorReport.ts";
+import type { GuildItem } from "./generated/GuildItem.ts";
+import type { HistoryView } from "./generated/HistoryView.ts";
+import type { ImageRequest } from "./generated/ImageRequest.ts";
+import type { MfaMethod } from "./generated/MfaMethod.ts";
+import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
+import type { TypingUser } from "./generated/TypingUser.ts";
+import type { User } from "./generated/User.ts";
+
+/** The only error the engine's calls throw or reject with. */
+export class EngineError extends Error {
+  override readonly name = "EngineError";
+  readonly report: ErrorReport;
+
+  constructor(report: ErrorReport) {
+    super(report.message);
+    this.report = report;
+  }
+
+  get code(): ErrorCode {
+    return this.report.code;
+  }
+}
+
+export interface ImageFrame {
+  /** Rows of RGBA bytes. */
+  rgba: Uint8Array;
+  /** How long it stays on screen; 0 for a still picture. */
+  milliseconds: number;
+}
+
+export interface PreparedImage {
+  width: number;
+  height: number;
+  sourceWidth: number;
+  sourceHeight: number;
+  /** At least one, all of the same size. */
+  frames: ImageFrame[];
+}
+
+/**
+ * The engine owns the chat data. Reading is instant; actions return a promise, and what they
+ * change arrives through `subscribe`, like everything that happens on Discord.
+ */
+export interface EnginePort {
+  /** Receive every batch of changes from now on. Returns a function that ends this. */
+  subscribe(listener: (changes: Change[]) => void): () => void;
+  /** End the connection and every running call, which rejects with `cancelled`. */
+  close(): void;
+
+  auth(): AuthSnapshot;
+  /** Log in with the session kept in the system keyring, if there is one. */
+  resume(): Promise<AuthSnapshot>;
+  /** A refused login is not an error: see `failure` in the answer. */
+  loginPassword(login: string, password: string): Promise<AuthSnapshot>;
+  submitMfa(method: MfaMethod, code: string): Promise<AuthSnapshot>;
+  /** Returns the phone number the code went to, as far as Discord shows it. */
+  sendMfaSms(): Promise<string | null>;
+  /** Progress arrives as `auth` changes. */
+  startQr(): Promise<AuthSnapshot>;
+  cancelQr(): void;
+  setRememberSession(remember: boolean): Promise<AuthSnapshot>;
+  logout(): Promise<AuthSnapshot>;
+  /** Connect to the gateway and fill the chat data. Later drops are repaired by the engine. */
+  connect(): Promise<void>;
+
+  /** The signed-in user, once connected. */
+  me(): User | null;
+  guilds(): GuildItem[];
+  /** Channels and threads in display order. */
+  guildChannels(guildId: string): ChannelItem[];
+  /** Direct messages, most recent first. */
+  privateChannels(): ChannelItem[];
+  channel(channelId: string): ChannelItem | null;
+  history(channelId: string): HistoryView;
+  typingUsers(channelId: string): TypingUser[];
+
+  /** Say which channel is on screen. */
+  open(channelId: string | null): void;
+  /** Fetch the newest messages, or with `older` the ones before those already here. */
+  loadHistory(channelId: string, older?: boolean): Promise<void>;
+  loadThreads(channelId: string, archived: boolean, offset: number): Promise<ThreadsLoaded>;
+  /** The message shows up at once as pending. When this rejects it stays as failed. */
+  send(channelId: string, content: string, replyTo?: string): Promise<void>;
+  /** Send a failed message again. */
+  retry(nonce: string): Promise<void>;
+  /** Drop a failed message. */
+  discard(nonce: string): void;
+  edit(channelId: string, messageId: string, content: string): Promise<void>;
+  delete(channelId: string, messageId: string): Promise<void>;
+  /** Everything up to `messageId` was seen. */
+  markRead(channelId: string, messageId: string): Promise<void>;
+  /** Tell others that the user is typing. */
+  typing(channelId: string): Promise<void>;
+  prepareImage(request: ImageRequest): Promise<PreparedImage>;
+}

@@ -1,0 +1,459 @@
+/** An engine without Rust or network, for tests of the app. test/unit/engine keeps it honest. */
+import type { AuthSnapshot } from "../../src/engine/generated/AuthSnapshot.ts";
+import type { Change } from "../../src/engine/generated/Change.ts";
+import type { ChannelItem } from "../../src/engine/generated/ChannelItem.ts";
+import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
+import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
+import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
+import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
+import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
+import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
+import type { User } from "../../src/engine/generated/User.ts";
+import { EngineError, type EnginePort, type PreparedImage } from "../../src/engine/port.ts";
+import * as world from "./world.ts";
+
+const PAGE = 50;
+
+const fail = (code: ErrorCode, message: string = code, status: number | null = null): EngineError =>
+  new EngineError({ code, message, retryAfter: null, status, discordCode: null });
+
+const user = (raw: { id: string; username: string; global_name?: string }): User => ({
+  id: raw.id,
+  username: raw.username,
+  globalName: raw.global_name ?? null,
+  avatar: null,
+  avatarDecoration: null,
+  bot: false,
+});
+
+const ME = user(world.ME);
+const FRIEND = user(world.FRIEND);
+
+const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem => ({
+  id,
+  kind: "text",
+  name: null,
+  title: fields.name ?? "",
+  guildId: null,
+  position: 0,
+  parentId: null,
+  lastMessageId: null,
+  topic: null,
+  recipients: [],
+  ownerId: null,
+  threadMetadata: null,
+  messageCount: null,
+  joined: false,
+  unread: false,
+  mentions: 0,
+  accessible: true,
+  writable: true,
+  ...fields,
+});
+
+const message = (
+  id: string,
+  channelId: string,
+  author: User,
+  content: string,
+  fields: Partial<ChatMessage> = {},
+): ChatMessage => ({
+  id,
+  channelId,
+  guildId: channelId === world.DIRECT ? null : world.GUILD.id,
+  author,
+  authorName: author.globalName ?? author.username,
+  authorColor: null,
+  member: null,
+  content,
+  names: [],
+  timestamp: Date.UTC(2026, 0, 1),
+  editedTimestamp: null,
+  kind: 0,
+  mentions: [],
+  mentionRoleIds: [],
+  mentionEveryone: false,
+  mentionsMe: false,
+  attachments: [],
+  embeds: [],
+  stickers: [],
+  referenced: null,
+  thread: null,
+  nonce: null,
+  state: "sent",
+  ...fields,
+});
+
+const byId = (left: ChatMessage, right: ChatMessage): number =>
+  Number(left.state !== "sent") - Number(right.state !== "sent") ||
+  Number(left.id) - Number(right.id);
+
+export class FakeEngine implements EnginePort, world.World {
+  readonly #listeners = new Set<(changes: Change[]) => void>();
+  readonly #closed = Promise.withResolvers<never>();
+  #isClosed = false;
+  #queued: Change[] = [];
+  #auth: AuthSnapshot = {
+    version: 0,
+    kind: "loggedOut",
+    mfaMethods: [],
+    qrUrl: null,
+    qrExpiresAt: null,
+    qrUser: null,
+    user: null,
+    failure: null,
+    retryAfter: null,
+    sessionPersisted: false,
+    revokeFailed: false,
+  };
+  #connected = false;
+  /** What Discord has. */
+  readonly #remote = new Map<string, ChatMessage[]>([
+    [
+      world.GENERAL,
+      world.MESSAGE_IDS.map((id) => message(id, world.GENERAL, FRIEND, `message ${id}`)),
+    ],
+    [world.QUIET, []],
+    [world.DIRECT, [message("900", world.DIRECT, FRIEND, "hello")]],
+  ]);
+  #histories = new Map<string, HistoryView>();
+  #channels = new Map<string, ChannelItem>();
+  #typing = new Set<string>();
+  #nextId = 5000;
+  #failNextSend = false;
+  #hanging = false;
+
+  constructor() {
+    // Only running calls look at this.
+    this.#closed.promise.catch(() => {});
+  }
+
+  // ----- what tests can make happen ----------------------------------------------------------
+
+  receive(channelId: string, id: string, content: string, mentionsMe = false): void {
+    const mentions = mentionsMe ? [ME] : [];
+    const received = message(id, channelId, FRIEND, content, { mentions, mentionsMe });
+    this.#remote.get(channelId)?.push(received);
+    const known = this.#channels.get(channelId);
+    if (!known) return;
+    known.lastMessageId = id;
+    known.unread = true;
+    if (mentionsMe || known.guildId === null) known.mentions += 1;
+    if (this.#typing.delete(channelId)) this.#emit({ type: "typing", channelId });
+    if (this.#histories.has(channelId)) this.#upsert(received);
+    this.#emit({ type: "unread", channelIds: [channelId] });
+  }
+
+  friendTypes(channelId: string): void {
+    this.#typing.add(channelId);
+    this.#emit({ type: "typing", channelId });
+  }
+
+  failNextSend(): void {
+    this.#failNextSend = true;
+  }
+
+  hang(): void {
+    this.#hanging = true;
+  }
+
+  // ----- the engine --------------------------------------------------------------------------
+
+  subscribe(listener: (changes: Change[]) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Changes arrive in batches and never during a call, like the real ones. */
+  #emit(change: Change): void {
+    if (this.#queued.push(change) > 1) return;
+    setTimeout(() => {
+      const changes = this.#queued;
+      this.#queued = [];
+      if (!this.#isClosed) for (const listener of this.#listeners) listener(changes);
+    }, 0);
+  }
+
+  close(): void {
+    this.#isClosed = true;
+    this.#closed.reject(fail("cancelled"));
+  }
+
+  /** Discord answers a moment later, or never. */
+  async #request(): Promise<void> {
+    if (this.#isClosed) throw fail("cancelled");
+    const answer = this.#hanging ? new Promise<void>(() => {}) : Bun.sleep(1);
+    await Promise.race([answer, this.#closed.promise]);
+  }
+
+  async #signedIn(): Promise<void> {
+    if (this.#isClosed) throw fail("cancelled");
+    if (this.#auth.kind !== "authenticated") throw fail("unauthorized");
+    await this.#request();
+  }
+
+  #setAuth(fields: Partial<AuthSnapshot>): AuthSnapshot {
+    this.#auth = { ...this.#auth, failure: null, ...fields, version: this.#auth.version + 1 };
+    this.#emit({ type: "auth", snapshot: this.#auth });
+    return this.#auth;
+  }
+
+  auth(): AuthSnapshot {
+    return this.#auth;
+  }
+
+  async resume(): Promise<AuthSnapshot> {
+    if (this.#isClosed) throw fail("cancelled");
+    return this.#setAuth({ kind: "waitingForCredentials" });
+  }
+
+  async loginPassword(login: string, password: string): Promise<AuthSnapshot> {
+    if (!login.trim() || !password) throw fail("invalidInput");
+    this.#setAuth({ kind: "waitingForCredentials" });
+    await this.#request();
+    return login === world.LOGIN.login && password === world.LOGIN.password
+      ? this.#setAuth({ kind: "authenticated", user: ME, sessionPersisted: true })
+      : this.#setAuth({ failure: "invalidCredentials" });
+  }
+
+  async submitMfa(): Promise<AuthSnapshot> {
+    throw fail("invalidInput", "no MFA challenge is pending");
+  }
+
+  async sendMfaSms(): Promise<string | null> {
+    throw fail("invalidInput", "SMS verification is not available");
+  }
+
+  async startQr(): Promise<AuthSnapshot> {
+    return this.#setAuth({ kind: "waitingForQr" });
+  }
+
+  cancelQr(): void {
+    if (this.#auth.kind === "waitingForQr") this.#setAuth({ kind: "waitingForCredentials" });
+  }
+
+  async setRememberSession(remember: boolean): Promise<AuthSnapshot> {
+    return this.#setAuth({ sessionPersisted: remember && this.#auth.user !== null });
+  }
+
+  async logout(): Promise<AuthSnapshot> {
+    await this.#request();
+    this.#connected = false;
+    this.#channels.clear();
+    this.#histories.clear();
+    this.#emit({ type: "sessionEnded" });
+    return this.#setAuth({ kind: "loggedOut", user: null, sessionPersisted: false });
+  }
+
+  async connect(): Promise<void> {
+    this.#emit({ type: "connection", status: "connecting", retryIn: null });
+    await this.#signedIn();
+    this.#connected = true;
+    const last = (id: string) => this.#remote.get(id)?.at(-1)?.id ?? null;
+    const guildId = world.GUILD.id;
+    this.#channels = new Map(
+      [
+        channel(world.GENERAL, { name: "general", guildId, lastMessageId: last(world.GENERAL) }),
+        channel(world.QUIET, { name: "quiet", guildId, position: 1 }),
+        channel(world.DIRECT, {
+          kind: "dm",
+          title: FRIEND.globalName ?? "",
+          recipients: [FRIEND],
+          lastMessageId: last(world.DIRECT),
+        }),
+      ].map((item) => [item.id, item]),
+    );
+    this.#histories.clear();
+    this.#emit({ type: "reset" });
+  }
+
+  me(): User | null {
+    return this.#connected ? ME : null;
+  }
+
+  guilds(): GuildItem[] {
+    if (!this.#connected) return [];
+    const channels = this.guildChannels(world.GUILD.id);
+    return [
+      {
+        ...world.GUILD,
+        icon: null,
+        unavailable: false,
+        unread: channels.some((item) => item.unread),
+        mentions: channels.reduce((sum, item) => sum + item.mentions, 0),
+      },
+    ];
+  }
+
+  guildChannels(guildId: string): ChannelItem[] {
+    return structuredClone([...this.#channels.values()].filter((item) => item.guildId === guildId));
+  }
+
+  privateChannels(): ChannelItem[] {
+    return structuredClone([...this.#channels.values()].filter((item) => item.guildId === null));
+  }
+
+  channel(channelId: string): ChannelItem | null {
+    return structuredClone(this.#channels.get(channelId) ?? null);
+  }
+
+  history(channelId: string): HistoryView {
+    const known = this.#histories.get(channelId);
+    return structuredClone(known ?? { messages: [], hasMoreBefore: true, loaded: false });
+  }
+
+  typingUsers(channelId: string): TypingUser[] {
+    const name = FRIEND.globalName ?? FRIEND.username;
+    return this.#typing.has(channelId) ? [{ id: FRIEND.id, name }] : [];
+  }
+
+  open(_channelId: string | null): void {}
+
+  #opened(channelId: string): HistoryView {
+    let history = this.#histories.get(channelId);
+    if (!history) {
+      history = { messages: [], hasMoreBefore: true, loaded: false };
+      this.#histories.set(channelId, history);
+    }
+    return history;
+  }
+
+  #upsert(changed: ChatMessage): void {
+    const { messages } = this.#opened(changed.channelId);
+    const known = messages.findIndex((other) => other.id === changed.id);
+    if (known >= 0) messages.splice(known, 1);
+    messages.push(changed);
+    messages.sort(byId);
+    const afterId = messages[messages.indexOf(changed) - 1]?.id ?? null;
+    this.#emit({
+      type: "messageUpserted",
+      channelId: changed.channelId,
+      message: structuredClone(changed),
+      afterId,
+    });
+  }
+
+  #remove(channelId: string, messageId: string): void {
+    const history = this.#histories.get(channelId);
+    const at = history?.messages.findIndex((other) => other.id === messageId) ?? -1;
+    if (!history || at < 0) return;
+    history.messages.splice(at, 1);
+    this.#emit({ type: "messageRemoved", channelId, messageId });
+  }
+
+  #known(channelId: string): ChatMessage[] {
+    const messages = this.#remote.get(channelId);
+    if (!messages) throw fail("notFound");
+    return messages;
+  }
+
+  async loadHistory(channelId: string, older = false): Promise<void> {
+    await this.#signedIn();
+    const remote = this.#known(channelId);
+    const history = this.#opened(channelId);
+    const oldest = older ? history.messages.find((other) => other.state === "sent") : undefined;
+    const page = remote
+      .filter((other) => !oldest || Number(other.id) < Number(oldest.id))
+      .slice(-PAGE);
+    const kept = history.messages.filter((other) => older || other.state !== "sent");
+    history.messages = [...kept, ...page].sort(byId);
+    history.hasMoreBefore = page.length === PAGE;
+    history.loaded = true;
+    this.#emit({ type: "history", channelId });
+  }
+
+  async loadThreads(channelId: string): Promise<ThreadsLoaded> {
+    await this.#signedIn();
+    this.#known(channelId);
+    return { hasMore: false, nextOffset: 0 };
+  }
+
+  async send(channelId: string, content: string, replyTo?: string): Promise<void> {
+    if (!content.trim()) throw fail("invalidInput");
+    if (!this.#connected) throw fail("unauthorized");
+    const referenced = this.#histories
+      .get(channelId)
+      ?.messages.find((other) => other.id === replyTo);
+    if (replyTo !== undefined && !referenced) throw fail("notFound");
+    this.#nextId += 1;
+    const nonce = `9${this.#nextId}`;
+    const fields = { nonce, referenced: referenced ?? null, kind: referenced ? 19 : 0 };
+    await this.#deliver(message(nonce, channelId, ME, content, fields));
+  }
+
+  async #deliver(outgoing: ChatMessage): Promise<void> {
+    this.#upsert({ ...outgoing, state: "pending" });
+    try {
+      await this.#signedIn();
+      const remote = this.#known(outgoing.channelId);
+      if (this.#failNextSend) {
+        this.#failNextSend = false;
+        throw fail("http", "internal", 500);
+      }
+      this.#nextId += 1;
+      const sent: ChatMessage = { ...outgoing, id: String(this.#nextId), state: "sent" };
+      remote.push(sent);
+      this.#remove(outgoing.channelId, outgoing.id);
+      this.#upsert(sent);
+    } catch (error) {
+      this.#upsert({ ...outgoing, state: "failed" });
+      throw error;
+    }
+  }
+
+  #failed(nonce: string): ChatMessage | undefined {
+    return [...this.#histories.values()]
+      .flatMap((history) => history.messages)
+      .find((other) => other.id === nonce && other.state === "failed");
+  }
+
+  async retry(nonce: string): Promise<void> {
+    const failed = this.#failed(nonce);
+    if (!failed) throw fail("notFound");
+    await this.#deliver(failed);
+  }
+
+  discard(nonce: string): void {
+    const failed = this.#failed(nonce);
+    if (failed) this.#remove(failed.channelId, nonce);
+  }
+
+  async edit(channelId: string, messageId: string, content: string): Promise<void> {
+    if (!content.trim()) throw fail("invalidInput");
+    await this.#signedIn();
+    const remote = this.#known(channelId);
+    const at = remote.findIndex((other) => other.id === messageId);
+    const known = remote[at];
+    if (!known) throw fail("notFound");
+    const edited = { ...known, content };
+    remote[at] = edited;
+    this.#upsert(edited);
+  }
+
+  async delete(channelId: string, messageId: string): Promise<void> {
+    await this.#signedIn();
+    const remote = this.#known(channelId);
+    const at = remote.findIndex((other) => other.id === messageId);
+    if (at < 0) throw fail("notFound");
+    remote.splice(at, 1);
+    this.#remove(channelId, messageId);
+  }
+
+  async markRead(channelId: string, _messageId: string): Promise<void> {
+    const known = this.#channels.get(channelId);
+    if (!known?.unread) return;
+    known.unread = false;
+    known.mentions = 0;
+    this.#emit({ type: "unread", channelIds: [channelId] });
+    await this.#signedIn();
+  }
+
+  async typing(channelId: string): Promise<void> {
+    await this.#signedIn();
+    this.#known(channelId);
+  }
+
+  async prepareImage(): Promise<PreparedImage> {
+    throw fail("notFound");
+  }
+}

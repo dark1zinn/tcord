@@ -11,16 +11,17 @@ not change it, and keep it passing (`just check`) until it is removed.
 
 | Task | Command |
 |---|---|
-| Install / rebuild the native module | `bun install` / `bun run native` |
+| Install / rebuild the native module | `bun install` / `bun run native:dev` (`native`: optimised) |
 | Run from source | `bun src/bin/tcord.ts` |
 | Everything CI checks | `bun run ci` |
 | One TypeScript test | `bun test test/unit/render/markdown.test.ts` |
 | One Rust test file | `cargo test -p tcord-engine --test gateway` |
 | Single file for this machine | `bun run build` |
 
-- After editing any `.rs` file run `bun run native`, or TypeScript tests use the old module.
+- After editing any `.rs` file run `bun run native:dev`, or TypeScript tests use the old module.
 - After changing a type with `#[derive(TS)]` run `bun run types` and commit `src/engine/generated/`.
-- Bun is 1.5.0 or newer. Use `bun check`, `bun lint` and `bun fmt`; do not add tsc, ESLint or Prettier.
+- Bun is 1.5.0 or newer. Use `bun check`, `bun lint` and `bun fmt`; do not add ESLint or Prettier.
+  The `typescript` package is there for `bun run deps` only and stays at version 6.
 - `@opentui/core` is pinned exactly. Read its release notes before changing the version.
 
 ## Layers (one direction only)
