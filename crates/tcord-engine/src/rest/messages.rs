@@ -4,8 +4,8 @@ use reqwest::Method;
 use serde_json::{Value, json};
 
 use super::array;
-use crate::discord::{Message, MessageReference};
 use crate::error::{EngineError, Result};
+use crate::model::{Message, MessageReference};
 use crate::session::Session;
 
 impl Session {

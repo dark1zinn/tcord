@@ -47,6 +47,11 @@ jobs:
       - name: Test tcord-engine
         run: cargo test --locked -p tcord-engine
 
+      - name: Generated TypeScript types are current
+        run: |
+          git add --intent-to-add src/engine/generated
+          git diff --exit-code -- src/engine/generated
+
   python:
     name: Python
     runs-on: ubuntu-latest

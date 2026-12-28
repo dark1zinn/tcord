@@ -2,7 +2,7 @@
 
 use std::time::SystemTime;
 
-use crate::models::User;
+use crate::model::User;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthKind {
