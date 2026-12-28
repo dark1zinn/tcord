@@ -7,4 +7,8 @@ export type User = { id: string, username: string, globalName: string | null,
 /**
  * Avatar hash (`a_` prefix when animated).
  */
-avatar: string | null, bot: boolean, };
+avatar: string | null, 
+/**
+ * Asset hash of the picture drawn over the avatar.
+ */
+avatarDecoration: string | null, bot: boolean, };

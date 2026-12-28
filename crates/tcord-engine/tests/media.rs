@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use serde_json::json;
-use tcord_engine::{EngineError, HostPolicy, Message, Session, SessionConfig};
+use tcord_engine::{EngineError, HostPolicy, Message, PreparedImage, Session, SessionConfig};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -145,6 +145,56 @@ async fn non_discord_hosts_are_refused_without_a_request() {
 
     assert!(matches!(error, EngineError::InvalidInput(_)));
     assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_avatar_is_prepared_with_and_without_its_decoration() {
+    let server = MockServer::start().await;
+    let png = |bytes: &'static [u8]| ResponseTemplate::new(200).set_body_bytes(bytes);
+    for (route, answer) in [
+        ("/avatar.png", png(include_bytes!("fixtures/avatar.png"))),
+        ("/deco.png", png(include_bytes!("fixtures/decoration.png"))),
+        (
+            "/broken.png",
+            ResponseTemplate::new(200).set_body_string("no"),
+        ),
+        ("/gone.png", ResponseTemplate::new(404)),
+    ] {
+        Mock::given(path(route))
+            .respond_with(answer)
+            .mount(&server)
+            .await;
+    }
+    let session = session(&server, None, HostPolicy::Any);
+    let request = |avatar: &str, decoration: Option<&str>| {
+        let decoration = decoration.map(|route| format!("{}{route}", server.uri()));
+        let request = json!({"url": format!("{}{avatar}", server.uri()), "width": 40,
+            "height": 48, "fit": "cover", "animate": true, "decoration": decoration});
+        serde_json::from_value(request).unwrap()
+    };
+    let corner = |image: &PreparedImage| image.frames[0].rgba[3];
+
+    let plain = session
+        .prepare_image(request("/avatar.png", None))
+        .await
+        .unwrap();
+    assert_eq!((plain.width, plain.height), (40, 48));
+    assert_eq!((plain.source_width, plain.source_height), (128, 128));
+    assert_eq!(plain.frames[0].rgba.len(), 40 * 48 * 4);
+    assert_eq!(corner(&plain), 255);
+
+    let decorated = request("/avatar.png", Some("/deco.png"));
+    let decorated = session.prepare_image(decorated).await.unwrap();
+    assert_eq!((decorated.width, decorated.height), (40, 48));
+    assert_eq!(corner(&decorated), 0);
+
+    // A decoration that cannot be had does not cost the avatar.
+    for missing in ["/gone.png", "/broken.png"] {
+        let request = request("/avatar.png", Some(missing));
+        assert_eq!(session.prepare_image(request).await.unwrap(), plain);
+    }
+    let refused = session.prepare_image(request("/broken.png", None)).await;
+    assert!(matches!(refused, Err(EngineError::InvalidInput(_))));
 }
 
 #[tokio::test]

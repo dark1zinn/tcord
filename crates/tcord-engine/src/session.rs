@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::auth::{AuthController, CredentialStore, KeyringStore, MemoryStore};
 use crate::error::{EngineError, Result};
 use crate::gateway::{GatewayConfig, GatewayEvent, GatewayHandle, Ready, Subscriptions};
-use crate::media::{HostPolicy, MediaCache};
+use crate::media::{HostPolicy, ImageRequest, MediaCache, PreparedImage};
 use crate::rest::DiscordHttp;
 
 #[derive(Clone, Debug, Default)]
@@ -207,15 +207,28 @@ impl Session {
     /// Download Discord-hosted media through the on-disk cache. Nothing is written to disk
     /// unless the session that asked for it is still signed in when the download ends.
     pub async fn fetch_media(&self, url: &str) -> Result<Vec<u8>> {
-        if self.closed.is_cancelled() {
-            return Err(EngineError::Cancelled);
-        }
+        self.until_closed(self.media.fetch(url, self.media_epoch()))
+            .await
+    }
+
+    /// Download a picture like [`Self::fetch_media`] and decode it to the size asked for.
+    pub async fn prepare_image(&self, request: ImageRequest) -> Result<PreparedImage> {
+        self.until_closed(self.media.prepare(request, self.media_epoch()))
+            .await
+    }
+
+    /// The epoch in which downloads may be stored; `None` while signed out.
+    fn media_epoch(&self) -> Option<u64> {
         // Read before the token: a logout in between then makes the epoch stale.
         let epoch = self.media.epoch();
-        let epoch = self.auth.token().map(|_| epoch);
+        self.auth.token().map(|_| epoch)
+    }
+
+    async fn until_closed<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
         tokio::select! {
+            biased;
             _ = self.closed.cancelled() => Err(EngineError::Cancelled),
-            result = self.media.fetch(url, epoch) => result,
+            result = work => result,
         }
     }
 
