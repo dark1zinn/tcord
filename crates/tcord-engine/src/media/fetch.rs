@@ -129,7 +129,7 @@ impl MediaCache {
             .get(url)
             .send()
             .await
-            .map_err(|error| EngineError::Network(error.to_string()))?;
+            .map_err(|error| EngineError::Network(error.without_url().to_string()))?;
         let status = response.status().as_u16();
         match status {
             200..=299 => {}
@@ -152,7 +152,8 @@ impl MediaCache {
         let mut bytes = Vec::new();
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| EngineError::Network(error.to_string()))?;
+            let chunk =
+                chunk.map_err(|error| EngineError::Network(error.without_url().to_string()))?;
             if bytes.len() + chunk.len() > MAX_MEDIA_BYTES {
                 return Err(EngineError::InvalidInput("media too large".into()));
             }
