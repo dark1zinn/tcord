@@ -160,8 +160,8 @@ a maintainer approves the workflow run on the pull request page.
 ## Development
 
 Use the Nix dev shell through `direnv`. It provides Rust, Bun 1.5.0, Python 3.14, `uv`,
-`maturin`, `just` and libdbus. Every build recipe checks for free disk space first and runs at
-lowered priority with 4 jobs.
+`maturin` and `just`. Every build recipe checks for free disk space first and runs at lowered
+priority with 4 jobs.
 
 The shell's inputs are pinned with [tack](https://github.com/manic-systems/tack) in
 `.tack/pins.toml` instead of `flake.lock`. `tack look` shows what is out of date and

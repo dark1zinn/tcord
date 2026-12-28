@@ -59,11 +59,11 @@ impl Peer {
         // Split the frame in two to exercise buffering until the zlib suffix.
         let middle = output.len() / 2;
         self.socket
-            .send(Message::Binary(output[..middle].to_vec()))
+            .send(Message::binary(output[..middle].to_vec()))
             .await
             .unwrap();
         self.socket
-            .send(Message::Binary(output[middle..].to_vec()))
+            .send(Message::binary(output[middle..].to_vec()))
             .await
             .unwrap();
     }

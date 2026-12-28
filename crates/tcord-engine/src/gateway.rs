@@ -486,7 +486,7 @@ impl Runner {
                     let text = match frame {
                         Some(Ok(WsMessage::Text(text))) => text,
                         Some(Ok(WsMessage::Binary(data))) => match inflater.push(&data) {
-                            Ok(Some(text)) => text,
+                            Ok(Some(text)) => text.into(),
                             Ok(None) => continue,
                             Err(_) => return Outcome::Reidentify,
                         },
@@ -902,7 +902,7 @@ async fn close(socket: &mut Socket, code: u16) {
 }
 
 async fn send(socket: &mut Socket, op: u8, d: Value) -> Result<()> {
-    let sending = socket.send(WsMessage::Text(json!({"op": op, "d": d}).to_string()));
+    let sending = socket.send(WsMessage::text(json!({"op": op, "d": d}).to_string()));
     timeout(SEND_TIMEOUT, sending)
         .await
         .map_err(|_| EngineError::Network("gateway write timed out".into()))?
@@ -1117,6 +1117,16 @@ impl MemberRequests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn tls_is_set_up_without_a_global_provider() {
+        // rustls panics here when no crypto provider was chosen at build time.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("wss://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { drop(listener.accept().await) });
+        assert!(connect_async(url.as_str()).await.is_err());
+        server.await.unwrap();
+    }
 
     #[test]
     fn a_decompression_bomb_is_refused() {
