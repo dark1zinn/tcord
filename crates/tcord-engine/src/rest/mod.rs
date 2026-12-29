@@ -9,6 +9,7 @@ mod threads;
 use serde_json::Value;
 
 pub use client::DiscordHttp;
+pub(crate) use messages::validate_content;
 pub use messages::{MAX_MESSAGE_CHARS, generate_nonce};
 pub use threads::ThreadPage;
 

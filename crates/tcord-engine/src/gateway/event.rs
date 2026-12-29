@@ -1,5 +1,7 @@
 //! What the gateway reports to the rest of the engine.
 
+use serde::Serialize;
+
 use crate::model::{Channel, Guild, Member, Message, Role, User};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,7 +20,9 @@ pub struct Ready {
     pub users: Vec<User>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
 pub enum ConnectionStatus {
     Connecting,
     Connected,
