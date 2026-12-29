@@ -75,7 +75,10 @@ export class Connection {
     try {
       await this.#engine.connect();
       // The user may have logged out in the meantime.
-      if (this.auth.kind === "authenticated") this.#enter({ kind: "online" });
+      if (this.auth.kind !== "authenticated") return;
+      // The change that says so may still be on its way.
+      this.status = "connected";
+      this.#enter({ kind: "online" });
     } catch (error) {
       if (this.auth.kind === "authenticated") this.#fail("connecting", error);
     }

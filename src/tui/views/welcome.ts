@@ -24,7 +24,11 @@ export class Welcome {
       const text = tn("read {n} unread channel", "read {n} unread channels", unread.length);
       items.unshift({ action: "channel.next_unread", text });
     }
-    return items;
+    return [
+      { action: "app.switcher", text: t("go to a channel, person or server") },
+      ...items,
+      { action: "app.help", text: t("see every key") },
+    ];
   }
 
   run(action: ActionId): void {

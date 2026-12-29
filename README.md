@@ -5,8 +5,8 @@ Tcord is a keyboard-first Discord client for the terminal. The interface is Type
 login, credentials, the connection to Discord, the chat model and media.
 
 > [!IMPORTANT]
-> **This is a rewrite in progress.** You can log in, read and write;
-> quick switcher, settings, help and translations come next. The earlier Python version is kept,
+> **This is a rewrite in progress.** You can log in, read and write.
+> Translations and more commands come next. The earlier Python version is kept,
 > unmaintained, at the tag [`python-eol`](https://github.com/dark1zinn/tcord/tree/python-eol).
 > [ROADMAP.md](ROADMAP.md) says what comes when.
 
@@ -16,6 +16,11 @@ login, credentials, the connection to Discord, the chat model and media.
 > have been limited or suspended while using similar clients, and this could happen to yours,
 > including permanently. Do not use an account you cannot afford to lose. Tcord never acts on
 > its own: every message, reaction or upload is something you did.
+
+## Use
+
+`F1` shows every key, `Ctrl+K` goes to a channel, person or server, and `F2` opens the settings.
+[docs/keymaps.md](docs/keymaps.md) lists all actions and how to change their keys.
 
 ## Development
 

@@ -14,7 +14,7 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Base of the interface: canvas, keymaps, themes, icons, configuration
 - [x] Drafts, message rendering and terminal images
 - [x] Login, then the chat screen
-- [ ] Quick switcher, commands, help and settings
+- [x] Quick switcher, commands, help and settings
 - [ ] Brazilian Portuguese and Spanish
 - [ ] `login`, `logout`, `doctor`, `config` and shell completions
 
