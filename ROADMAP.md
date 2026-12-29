@@ -1,5 +1,15 @@
 # Roadmap
 
+The Python app is frozen at the tag `python-eol`. The next Tcord moves the interface and command
+line to TypeScript on Bun and keeps the Rust engine:
+
+- [ ] Make the engine safe: HTTP limits, final logout, connection life cycle, dependency upgrades
+- [ ] Move the chat model, text cleaning and image preparation into Rust
+- [ ] Bridge Rust to TypeScript and build a single executable
+- [ ] Build the new interface, then remove the Python packages
+
+The sections below describe the frozen Python version.
+
 ## Foundation and bindings
 
 - [x] Python workspace packages; pure-Rust `tcord-engine` crate with thin PyO3 `tcord_core` bindings
