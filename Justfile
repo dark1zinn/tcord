@@ -44,9 +44,9 @@ lint: disk-guard
 deny:
     cargo deny --locked check
 
-# Run the Rust engine tests
+# Run the Rust tests
 test-rust: disk-guard
-    {{_nice}} cargo test -j 4 --locked -p tcord-engine
+    {{_nice}} cargo test -j 4 --locked -p tcord-engine -p tcord-node
 
 # Build the extension and run the Python test suites
 test-py: core

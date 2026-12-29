@@ -141,8 +141,13 @@ impl AuthController {
             return false;
         }
         self.state.send_modify(|snapshot| {
+            let before = (snapshot.kind, snapshot.failure);
             update(&mut inner, snapshot);
             snapshot.version += 1;
+            if (snapshot.kind, snapshot.failure) != before {
+                let failure = snapshot.failure.map(AuthFailure::as_str);
+                tracing::info!(state = snapshot.kind.as_str(), failure, "login");
+            }
         });
         true
     }

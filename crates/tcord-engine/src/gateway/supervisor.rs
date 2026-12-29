@@ -76,8 +76,12 @@ impl Runner {
             );
             let outcome = match self.connect().await {
                 Ok(socket) => self.drive(socket, &mut failures).await,
-                Err(_) => Outcome::Resume,
+                Err(error) => {
+                    tracing::warn!(%error, "gateway connection failed");
+                    Outcome::Resume
+                }
             };
+            tracing::debug!(?outcome, "gateway connection ended");
             match outcome {
                 Outcome::Stopped => break,
                 Outcome::Fatal => {
@@ -133,6 +137,7 @@ impl Runner {
     }
 
     pub(super) fn status(&self, status: ConnectionStatus, retry_in: Option<f64>) {
+        tracing::info!(status = status.as_str(), retry_in, "gateway");
         let event = GatewayEvent::Status { status, retry_in };
         if status == ConnectionStatus::Disconnected {
             self.events.push_essential(event); // the last word; no fresh READY follows

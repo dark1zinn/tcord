@@ -1,5 +1,6 @@
 //! Connects the model to Discord: feeds it gateway events and performs the user's actions.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -38,6 +39,8 @@ struct Shared {
     session: Arc<Session>,
     store: Mutex<ChatStore>,
     changes: Outbox<Change>,
+    /// Version of the last login state handed over.
+    auth_seen: AtomicU64,
 }
 
 /// The live chat model of one [`Session`].
@@ -124,8 +127,10 @@ impl Shared {
 
 impl Chat {
     pub fn new(session: Arc<Session>) -> Self {
+        let auth_seen = AtomicU64::new(session.auth().snapshot().version);
         Self {
             shared: Arc::new(Shared {
+                auth_seen,
                 session,
                 store: Mutex::new(ChatStore::default()),
                 changes: Outbox::new(CHANGE_BUFFER),
@@ -143,21 +148,24 @@ impl Chat {
         read(&self.shared.store())
     }
 
-    /// The next changes, waiting for the first one. `None` after [`Self::close`].
+    /// The next changes, waiting for the first one. `None` after [`Self::close`]. Dropping the
+    /// future loses nothing.
     pub async fn next_changes(&self) -> Option<Vec<Change>> {
-        self.shared
-            .changes
-            .next_batch(CHANGE_BATCH)
-            .await
-            .map(|batch| {
-                batch
-                    .into_iter()
-                    .map(|next| match next {
-                        Next::Item(change) => change,
-                        Next::Lagged | Next::Closed => Change::Reset,
-                    })
-                    .collect()
-            })
+        let seen = self.shared.auth_seen.load(Ordering::Relaxed);
+        tokio::select! {
+            biased;
+            batch = self.shared.changes.next_batch(CHANGE_BATCH) => {
+                let changes = batch?.into_iter().map(|next| match next {
+                    Next::Item(change) => change,
+                    Next::Lagged | Next::Closed => Change::Reset,
+                });
+                Some(changes.collect())
+            }
+            snapshot = self.session().auth().wait_change(seen) => {
+                self.shared.auth_seen.store(snapshot.version, Ordering::Relaxed);
+                Some(vec![Change::Auth { snapshot: Box::new(snapshot) }])
+            }
+        }
     }
 
     /// Connect to the gateway and fill the model. Replaces the current connection.
