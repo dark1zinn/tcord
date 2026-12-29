@@ -1,18 +1,14 @@
 {
-  description = "A flake for a Rust and uv (Python) environment";
+  description = "Tcord development environment: Rust, Bun and (until the rewrite replaces it) Python";
 
-  inputs = {
-    nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1"; # unstable Nixpkgs
-    fenix = {
-      url = "https://flakehub.com/f/nix-community/fenix/0.1";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-  };
-
+  # Inputs are pinned by tack in ./.tack/pins.toml, so this flake declares none and has no
+  # flake.lock. Update them with `tack update`.
   outputs =
-    { self, ... }@inputs:
+    { self, ... }:
 
     let
+      inputs = import ./.tack;
+
       supportedSystems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -26,9 +22,7 @@
             inherit system;
             pkgs = import inputs.nixpkgs {
               inherit system;
-              overlays = [
-                inputs.self.overlays.default
-              ];
+              overlays = [ self.overlays.default ];
             };
           }
         );
@@ -47,6 +41,9 @@
               rust-src
             ]
           );
+
+        # The exact version the project targets; nixpkgs' own `bun` lags behind.
+        bun = inputs.bun.packages.${prev.stdenv.hostPlatform.system}."1.5.0";
       };
 
       devShells = forEachSupportedSystem (
@@ -55,8 +52,9 @@
           default = pkgs.mkShell {
             packages = with pkgs; [
               rustToolchain
+              bun
               openssl
-              dbus            # libdbus for the keyring secret-service backend
+              dbus # libdbus for the keyring secret-service backend
               pkg-config
               cargo-deny
               cargo-edit
@@ -65,8 +63,9 @@
               uv
               ruff
               ty
-              ccache          # Compilation cache to speed up builds
-              just            # For better handling of project commands
+              ccache # Compilation cache to speed up builds
+              just # For better handling of project commands
+              tack # Manages the pins in ./.tack
               self.formatter.${system}
             ];
 
