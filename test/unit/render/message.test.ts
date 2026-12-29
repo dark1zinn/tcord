@@ -2,18 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { contrast } from "../../../src/core/color.ts";
 import { GLYPHS } from "../../../src/core/glyphs.ts";
 import type { ChatMessage } from "../../../src/engine/generated/ChatMessage.ts";
-import type { Embed } from "../../../src/engine/generated/Embed.ts";
 import * as cdn from "../../../src/render/cdn.ts";
 import { lineWidth, plainText, type Row, wrap } from "../../../src/render/line.ts";
-import {
-  humanSize,
-  isGrouped,
-  linksOf,
-  type MessageOptions,
-  renderMessage,
-} from "../../../src/render/message.ts";
+import { humanSize } from "../../../src/render/files.ts";
+import { isGrouped, linksOf, plainOf, renderMessage } from "../../../src/render/message.ts";
+import type { MessageOptions } from "../../../src/render/page.ts";
 import { dayLabel } from "../../../src/render/time.ts";
-import { message, user } from "../../fakes/build.ts";
+import { attachment, embed, message, snapshot, user } from "../../fakes/build.ts";
 
 const SENT = Date.UTC(2026, 0, 1, 15, 30);
 const ANA = user({ id: "2", username: "ana", global_name: "Ana" });
@@ -43,17 +38,6 @@ const render = (sent: ChatMessage, options: Partial<MessageOptions> = {}, groupe
   renderMessage(sent, grouped, { ...OPTIONS, ...options });
 
 const text = (rows: Row[]): string => rows.map(({ spans }) => plainText(spans)).join("\n");
-
-const embed = (fields: Partial<Embed>): Embed => ({
-  kind: "rich",
-  title: null,
-  description: null,
-  url: null,
-  image: null,
-  thumbnail: null,
-  video: null,
-  ...fields,
-});
 
 const picture = (url: string, width: number, height: number) => ({
   url,
@@ -120,7 +104,9 @@ describe("the parts of a message", () => {
     expect(text(render(say("Yes.", { referenced, kind: 19 })))).toBe(
       "Ana  15:30\n╭ bruno: Works for me but images need k…\nYes.",
     );
-    expect(text(render(say("Yes.", { kind: 19 })))).toContain("The original message was deleted.");
+    expect(text(render(say("Yes.", { kind: 19 })))).toContain(
+      "The original message is not available.",
+    );
   });
 
   test("lists, quotes and code keep their shape when they wrap", () => {
@@ -148,22 +134,17 @@ describe("the parts of a message", () => {
   });
 
   test("files have their size and stickers their name", () => {
-    const attachment = {
-      filename: "crash report from yesterday evening.log",
-      url: "https://cdn.discordapp.com/crash.log",
-      proxyUrl: null,
+    const log = attachment("crash report from yesterday evening.log", {
       size: 14_336,
       contentType: "text/plain",
-      width: null,
-      height: null,
-    };
+    });
     const rows = render(
-      say("", { attachments: [attachment], stickers: [{ id: "1", name: "Wave", format: 3 }] }),
+      say("", { attachments: [log], stickers: [{ id: "1", name: "Wave", format: 3 }] }),
     );
     expect(text(rows)).toBe(
       "Ana  15:30\n[sticker: Wave]\n▤ crash report from yesterday… (14.0 KB)",
     );
-    expect(rows[2]?.spans[1]).toMatchObject({ link: attachment.url, underline: true });
+    expect(rows[2]?.spans[1]).toMatchObject({ link: log.url, underline: true });
     expect([humanSize(5), humanSize(3 * 1024 ** 2), humanSize(5 * 1024 ** 3)]).toEqual([
       "5 B",
       "3.0 MB",
@@ -171,12 +152,81 @@ describe("the parts of a message", () => {
     ]);
   });
 
-  test("an embed has a bar and a limit", () => {
-    const description = Array.from({ length: 12 }, (_, line) => `line ${line}`).join("\n");
-    const rows = render(say("", { embeds: [embed({ title: "News", description })] }));
-    expect(text(rows).split("\n").slice(1, 4)).toEqual(["│ News", "│ line 0", "│ line 1"]);
-    expect(text(rows)).toEndWith("│ …");
-    expect(rows).toHaveLength(8);
+  test("a voice message has its length, and a described picture its description", () => {
+    const voice = attachment("voice-message.ogg", { contentType: "audio/ogg", seconds: 64.6 });
+    const cat = attachment("cat.png", { contentType: "image/png", description: "A cat asleep" });
+    expect(text(render(say("", { attachments: [voice, cat] })))).toBe(
+      "Ana  15:30\n~ Voice message · 1:05\n▣ cat.png (1 B)\n  A cat asleep",
+    );
+  });
+
+  test("a spoiler is hidden until it is asked for", () => {
+    const files = [
+      attachment("end.png", { spoiler: true, contentType: "image/png", width: 9, height: 9 }),
+      attachment("SPOILER_old.txt"),
+    ];
+    const hidden = render(say("", { attachments: files }), { pictures: true });
+    expect(text(hidden)).toContain("[spoiler: end.png] (1 B)");
+    expect(text(hidden)).toContain("[spoiler: SPOILER_old.txt] (1 B)");
+    expect(hidden.every(({ pictures }) => pictures === undefined)).toBe(true);
+    const shown = render(say("", { attachments: files }), { pictures: true, reveal: true });
+    expect(shown[1]?.pictures).toHaveLength(1);
+    expect(text(shown)).toContain("▤ SPOILER_old.txt");
+  });
+
+  test("an embed shows all of its parts", () => {
+    const build = embed({
+      provider: "CI",
+      author: { name: "tcord", url: "https://git.test/tcord" },
+      title: "Build **42**",
+      url: "https://git.test/42",
+      description: "All green",
+      fields: [
+        { name: "Branch", value: "main", inline: true },
+        { name: "Notes", value: "- one\n- two", inline: true },
+        { name: "\u200b", value: "no name", inline: false },
+      ],
+      image: picture("https://git.test/graph%20one.png", 10, 10),
+      footer: "run by bot",
+      timestamp: SENT,
+      color: 0xff0000,
+    });
+    const rows = render(say("", { embeds: [build] }));
+    expect(text(rows).split("\n").slice(1)).toEqual([
+      "│ CI",
+      "│ tcord",
+      "│ Build 42",
+      "│ All green",
+      "│ Branch  main",
+      "│ Notes",
+      "│ • one",
+      "│ • two",
+      "│ no name",
+      "│ ▣ graph one.png",
+      "│ run by bot · Today 15:30",
+    ]);
+    expect(linksOf(say("", { embeds: [build] }), { ...OPTIONS, names: [] })).toEqual([
+      "https://git.test/42",
+      "https://git.test/graph%20one.png",
+    ]);
+  });
+
+  test("a forward shows what it carries and where it comes from", () => {
+    const sent = say("", {
+      origin: { messageId: "3", channelId: "11", guildId: "100" },
+      names: [{ kind: "channel", id: "11", name: "news", color: null }],
+      snapshots: [
+        snapshot("It is **out**\nToday", {
+          timestamp: SENT - 86_400_000,
+          attachments: [attachment("notes.txt")],
+        }),
+      ],
+    });
+    expect(text(render(sent, { width: 60 }))).toBe(
+      "Ana  15:30\n» Forwarded from #news · Yesterday 15:30\n│ It is out\n│ Today\n│ ▤ notes.txt (1 B)",
+    );
+    expect(text(render({ ...sent, origin: null }))).toContain("» Forwarded · Yesterday");
+    expect(plainOf(sent)).toBe("It is **out**\nToday");
   });
 
   test("a thread shows its name and size", () => {
@@ -217,23 +267,21 @@ describe("the parts of a message", () => {
 
 describe("pictures", () => {
   const drawn = { pictures: true, inline: true };
-  const attachment = {
-    filename: "shot.png",
+  const shot = attachment("shot.png", {
     url: "https://cdn.discordapp.com/a/shot.png?ex=1&hm=2",
     proxyUrl: "https://media.discordapp.net/a/shot.png?ex=1&hm=2",
-    size: 1,
     contentType: "image/png",
     width: 1600,
     height: 800,
-  };
+  });
 
   test("an attachment takes the cells it needs, in a size made for them", () => {
-    const rows = render(say("look", { attachments: [attachment] }), { ...drawn, width: 200 });
+    const rows = render(say("look", { attachments: [shot] }), { ...drawn, width: 200 });
     expect(rows).toHaveLength(2 + 15);
     expect(rows.at(-1)?.pictures).toEqual([
       {
         picture: {
-          url: `${attachment.proxyUrl}&width=600&height=300`,
+          url: `${shot.proxyUrl}&width=600&height=300`,
           animated: false,
           cols: 60,
           rows: 15,
@@ -243,13 +291,13 @@ describe("pictures", () => {
         x: 0,
       },
     ]);
-    const small = { ...attachment, width: 20, height: 20 };
+    const small = { ...shot, width: 20, height: 20 };
     const [, picturePart] = render(say("", { attachments: [small] }), drawn);
     expect(picturePart?.pictures?.[0]?.picture).toMatchObject({ cols: 2, rows: 1 });
   });
 
   test("text stands in where pictures cannot be drawn or loaded", () => {
-    const sent = say("<:cat:1>", { attachments: [attachment] });
+    const sent = say("<:cat:1>", { attachments: [shot] });
     const words = "Ana  15:30\n:cat:\n▣ shot.png (1 B)";
     expect(text(render(sent))).toBe(words);
     expect(text(render(sent, { ...drawn, broken: () => true }))).toBe(words);
@@ -293,6 +341,8 @@ describe("pictures", () => {
     expect(text(rows)).not.toContain("tenor");
     expect(rows[1]?.pictures?.[0]?.picture.animated).toBe(true);
     expect(text(render(say(url, { embeds: [gif] })))).toContain(url);
+    // Without its link in the text it would be blank.
+    expect(text(render(say("", { embeds: [gif] })))).toContain(url);
   });
 
   test("addresses follow Discord's rules", () => {
@@ -330,20 +380,25 @@ test("no row is wider than allowed, whatever the message holds", () => {
     "<:emoji:1>".repeat(60),
   ];
   for (const content of hostile) {
+    const files = [
+      attachment(content, { description: content }),
+      attachment(content, { spoiler: true }),
+      attachment(content, { contentType: "image/png", width: 5000, height: 10 }),
+    ];
+    const parts = embed({
+      title: content,
+      description: content,
+      author: { name: content, url: null },
+      fields: [{ name: content, value: content, inline: true }],
+      image: picture("https://a.b/%E0%A4%A.png", 4000, 100),
+      footer: content,
+      provider: content,
+    });
     const sent = say(content, {
       authorName: content,
-      attachments: [
-        {
-          filename: content,
-          url: "https://a.b",
-          proxyUrl: null,
-          size: 1,
-          contentType: null,
-          width: null,
-          height: null,
-        },
-      ],
-      embeds: [embed({ title: content, description: content })],
+      attachments: files,
+      embeds: [parts],
+      snapshots: [snapshot(content, { attachments: files, embeds: [parts] })],
       stickers: [{ id: "1", name: content, format: 3 }],
       state: "failed",
     });
@@ -357,8 +412,9 @@ test("no row is wider than allowed, whatever the message holds", () => {
             inline: pictures,
             avatars: pictures,
           });
-          for (const { spans } of rows) {
+          for (const { spans, pictures: parts = [] } of rows) {
             expect(lineWidth(spans)).toBeLessThanOrEqual(width);
+            for (const { x, picture } of parts) expect(x + picture.cols).toBeLessThanOrEqual(width);
           }
         }
       }

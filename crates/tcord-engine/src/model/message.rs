@@ -24,6 +24,28 @@ pub struct Attachment {
     pub width: Option<u32>,
     #[serde(default, deserialize_with = "de::optional")]
     pub height: Option<u32>,
+    /// What the picture shows, in the sender's words.
+    #[serde(default, deserialize_with = "de::text")]
+    pub description: Option<String>,
+    /// Length of a voice message.
+    #[serde(
+        rename(deserialize = "duration_secs"),
+        default,
+        deserialize_with = "de::optional"
+    )]
+    pub seconds: Option<f64>,
+    /// Hidden until the reader asks for it.
+    #[serde(
+        rename(deserialize = "flags"),
+        default,
+        deserialize_with = "is_spoiler"
+    )]
+    pub spoiler: bool,
+}
+
+fn is_spoiler<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    const IS_SPOILER: u64 = 1 << 3;
+    Ok(de::or_default::<D, u64>(deserializer)? & IS_SPOILER != 0)
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -38,6 +60,28 @@ pub struct EmbedMedia {
     pub width: Option<u32>,
     #[serde(default, deserialize_with = "de::optional")]
     pub height: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct EmbedAuthor {
+    #[serde(deserialize_with = "de::id")]
+    pub name: String,
+    #[serde(default, deserialize_with = "de::link")]
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct EmbedField {
+    #[serde(default, deserialize_with = "de::text_or_empty")]
+    pub name: String,
+    #[serde(default, deserialize_with = "de::text_or_empty")]
+    pub value: String,
+    #[serde(default, deserialize_with = "de::or_default")]
+    pub inline: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -62,6 +106,43 @@ pub struct Embed {
     pub thumbnail: Option<EmbedMedia>,
     #[serde(default, deserialize_with = "de::optional")]
     pub video: Option<EmbedMedia>,
+    #[serde(default, deserialize_with = "de::optional")]
+    pub author: Option<EmbedAuthor>,
+    #[serde(default, deserialize_with = "de::list")]
+    pub fields: Vec<EmbedField>,
+    #[serde(default, deserialize_with = "footer_text")]
+    pub footer: Option<String>,
+    /// The site it comes from, such as YouTube.
+    #[serde(default, deserialize_with = "provider_name")]
+    pub provider: Option<String>,
+    /// RGB colour of the bar beside it.
+    #[serde(default, deserialize_with = "de::optional")]
+    pub color: Option<u32>,
+    #[serde(
+        default,
+        deserialize_with = "de::optional_time",
+        serialize_with = "de::write_optional_time"
+    )]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub timestamp: Option<Timestamp>,
+}
+
+fn footer_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Footer {
+        #[serde(default, deserialize_with = "de::text")]
+        text: Option<String>,
+    }
+    Ok(de::optional::<D, Footer>(deserializer)?.and_then(|footer| footer.text))
+}
+
+fn provider_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Provider {
+        #[serde(default, deserialize_with = "de::text")]
+        name: Option<String>,
+    }
+    Ok(de::optional::<D, Provider>(deserializer)?.and_then(|provider| provider.name))
 }
 
 fn rich() -> String {
@@ -105,6 +186,56 @@ pub struct MessageReference {
     pub message_id: String,
     pub channel_id: String,
     pub guild_id: Option<String>,
+}
+
+/// The message or channel that a message points to: what was forwarded, pinned or followed.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct Origin {
+    #[serde(default, deserialize_with = "de::text")]
+    pub message_id: Option<String>,
+    #[serde(default, deserialize_with = "de::text")]
+    pub channel_id: Option<String>,
+    #[serde(default, deserialize_with = "de::text")]
+    pub guild_id: Option<String>,
+}
+
+/// The copy of a message that a forward carries.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct Snapshot {
+    #[serde(default, deserialize_with = "de::text_or_empty")]
+    pub content: String,
+    #[serde(
+        default,
+        deserialize_with = "de::optional_time",
+        serialize_with = "de::write_optional_time"
+    )]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub timestamp: Option<Timestamp>,
+    #[serde(default, deserialize_with = "de::list")]
+    pub mentions: Vec<User>,
+    #[serde(default, deserialize_with = "de::list")]
+    pub attachments: Vec<Attachment>,
+    #[serde(default, deserialize_with = "de::list")]
+    pub embeds: Vec<Embed>,
+    #[serde(
+        rename(deserialize = "sticker_items"),
+        default,
+        deserialize_with = "de::list"
+    )]
+    pub stickers: Vec<Sticker>,
+}
+
+fn snapshots<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Snapshot>, D::Error> {
+    #[derive(Deserialize)]
+    struct Wrapped {
+        message: Snapshot,
+    }
+    let wrapped: Vec<Wrapped> = de::list(deserializer)?;
+    Ok(wrapped.into_iter().map(|wrapped| wrapped.message).collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -167,6 +298,19 @@ pub struct Message {
         deserialize_with = "de::optional"
     )]
     pub referenced: Option<Box<Message>>,
+    #[serde(
+        rename(deserialize = "message_reference"),
+        default,
+        deserialize_with = "de::optional"
+    )]
+    pub origin: Option<Origin>,
+    /// What was forwarded.
+    #[serde(
+        rename(deserialize = "message_snapshots"),
+        default,
+        deserialize_with = "snapshots"
+    )]
+    pub snapshots: Vec<Snapshot>,
     /// The thread started from this message, if any.
     #[serde(default, deserialize_with = "de::optional")]
     pub thread: Option<Box<Channel>>,
@@ -175,6 +319,22 @@ pub struct Message {
 }
 
 impl Message {
+    /// Every text that can hold mentions.
+    pub(crate) fn texts(&self) -> impl Iterator<Item = &str> {
+        let snapshots = &self.snapshots;
+        let embeds = snapshots
+            .iter()
+            .flat_map(|snapshot| &snapshot.embeds)
+            .chain(&self.embeds);
+        let in_embeds = embeds.flat_map(|embed| {
+            let fields = embed.fields.iter().map(|field| field.value.as_str());
+            embed.description.as_deref().into_iter().chain(fields)
+        });
+        std::iter::once(self.content.as_str())
+            .chain(snapshots.iter().map(|snapshot| snapshot.content.as_str()))
+            .chain(in_embeds)
+    }
+
     pub fn from_value(value: &Value) -> Result<Self> {
         super::read::<Self>(value, "message").map(Self::resolve)
     }

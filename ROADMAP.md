@@ -18,11 +18,17 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Brazilian Portuguese and Spanish
 - [x] `login`, `logout`, `doctor`, `config` and shell completions
 
+## M1. Nothing is blank
+
+- [x] Full embeds, voice messages, spoiler files, forwards
+- [ ] System messages, and a labelled fallback for the rest
+- [ ] Newer message layouts (Components V2), with buttons and menus as text
+- [ ] Polls and reaction counts
+
 ## Next
 
 | Milestone | Scope |
 |---|---|
-| **M1. Nothing is blank** | Forwards, newer message layouts, full embeds, polls, system messages, reaction counts, and a labelled fallback for the rest |
 | **M2. Know what needs me** | Mute settings, notifications, inbox, unread divider, next activity across servers |
 | **M3. Answer properly** | Uploads, reactions, completion, slow mode and permissions in the composer, sending after being offline |
 | **M4. Find things and people** | Search, pins, profiles, member and thread panels |

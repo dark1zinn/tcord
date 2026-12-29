@@ -554,14 +554,26 @@ impl ChatStore {
 
     fn names(&self, message: &Message) -> Vec<NameRef> {
         let guild_id = message.guild_id.as_deref();
-        mentioned(&message.content)
+        let mut wanted = mentioned(message.texts());
+        let origin = message.origin.as_ref();
+        if let Some(channel_id) = origin.and_then(|origin| origin.channel_id.as_deref())
+            && !wanted.contains(&(NameKind::Channel, channel_id))
+        {
+            wanted.push((NameKind::Channel, channel_id));
+        }
+        let snapshots = message.snapshots.iter();
+        let users: Vec<&User> = snapshots
+            .flat_map(|snapshot| &snapshot.mentions)
+            .chain(&message.mentions)
+            .collect();
+        wanted
             .into_iter()
             .filter_map(|(kind, id)| {
                 let (name, color) = match kind {
                     NameKind::User => {
-                        let user = message
-                            .mentions
+                        let user = users
                             .iter()
+                            .copied()
                             .find(|user| user.id == id)
                             .or_else(|| self.users.get(id))?;
                         (display_name(user, self.member(guild_id, id)), None)

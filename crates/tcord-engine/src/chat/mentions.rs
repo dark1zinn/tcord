@@ -2,10 +2,10 @@
 
 use super::view::NameKind;
 
-/// Every distinct `<@1>`, `<@!1>`, `<@&1>` and `<#1>` in `text`.
-pub(super) fn mentioned(text: &str) -> Vec<(NameKind, &str)> {
+/// Every distinct `<@1>`, `<@!1>`, `<@&1>` and `<#1>` in `texts`.
+pub(super) fn mentioned<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<(NameKind, &'a str)> {
     let mut found = Vec::new();
-    for part in text.split('<').skip(1) {
+    for part in texts.flat_map(|text| text.split('<').skip(1)) {
         let Some((inside, _)) = part.split_once('>') else {
             continue;
         };
@@ -34,9 +34,12 @@ mod tests {
 
     #[test]
     fn finds_each_mention_once() {
-        let text = "<@1> <@!2> <@&3> <#4> <@1> <@x> <@> a < b <:blob:5> <@6 <@7>";
+        let texts = [
+            "<@1> <@!2> <@&3> <#4>",
+            "<@1> <@x> <@> a < b <:blob:5> <@6 <@7>",
+        ];
         assert_eq!(
-            mentioned(text),
+            mentioned(texts.into_iter()),
             [
                 (NameKind::User, "1"),
                 (NameKind::User, "2"),

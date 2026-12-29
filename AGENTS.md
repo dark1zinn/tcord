@@ -3,8 +3,7 @@
 Terminal Discord client. Rust (`crates/`) owns Discord, credentials, the chat model and media.
 TypeScript on Bun (`src/`) owns the interface and the command line. User docs: `README.md`, `docs/`.
 
-This is the `rewrite` branch. `src/` is being built step by step, so some scripts and files named
-here and in the skills do not exist yet. The Python version it replaces is at the tag `python-eol`.
+The Python version that came before is at the tag `python-eol`.
 
 ## Commands
 

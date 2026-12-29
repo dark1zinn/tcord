@@ -4,4 +4,16 @@ export type Attachment = { filename: string,
 /**
  * Empty when Discord sent something that is not a web address.
  */
-url: string, proxyUrl: string | null, size: number, contentType: string | null, width: number | null, height: number | null, };
+url: string, proxyUrl: string | null, size: number, contentType: string | null, width: number | null, height: number | null, 
+/**
+ * What the picture shows, in the sender's words.
+ */
+description: string | null, 
+/**
+ * Length of a voice message.
+ */
+seconds: number | null, 
+/**
+ * Hidden until the reader asks for it.
+ */
+spoiler: boolean, };

@@ -5,7 +5,9 @@ import type { Embed } from "./Embed";
 import type { Member } from "./Member";
 import type { Message } from "./Message";
 import type { NameRef } from "./NameRef";
+import type { Origin } from "./Origin";
 import type { SendState } from "./SendState";
+import type { Snapshot } from "./Snapshot";
 import type { Sticker } from "./Sticker";
 import type { User } from "./User";
 
@@ -37,7 +39,11 @@ mentions: Array<User>, mentionRoleIds: Array<string>, mentionEveryone: boolean, 
 /**
  * The message this one replies to, when Discord sent it along.
  */
-referenced: Message | null, 
+referenced: Message | null, origin: Origin | null, 
+/**
+ * What was forwarded.
+ */
+snapshots: Array<Snapshot>, 
 /**
  * The thread started from this message, if any.
  */

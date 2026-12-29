@@ -1,6 +1,9 @@
 /** Complete data from a few fields. */
+import type { Attachment } from "../../src/engine/generated/Attachment.ts";
 import type { ChannelItem } from "../../src/engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
+import type { Embed } from "../../src/engine/generated/Embed.ts";
+import type { Snapshot } from "../../src/engine/generated/Snapshot.ts";
 import type { User } from "../../src/engine/generated/User.ts";
 import * as world from "./world.ts";
 
@@ -37,6 +40,47 @@ export const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem =
   ...fields,
 });
 
+export const attachment = (filename: string, fields: Partial<Attachment> = {}): Attachment => ({
+  filename,
+  url: `https://cdn.discordapp.com/${encodeURIComponent(filename)}`,
+  proxyUrl: null,
+  size: 1,
+  contentType: null,
+  width: null,
+  height: null,
+  description: null,
+  seconds: null,
+  spoiler: false,
+  ...fields,
+});
+
+export const embed = (fields: Partial<Embed>): Embed => ({
+  kind: "rich",
+  title: null,
+  description: null,
+  url: null,
+  image: null,
+  thumbnail: null,
+  video: null,
+  author: null,
+  fields: [],
+  footer: null,
+  provider: null,
+  color: null,
+  timestamp: null,
+  ...fields,
+});
+
+export const snapshot = (content: string, fields: Partial<Snapshot> = {}): Snapshot => ({
+  content,
+  timestamp: null,
+  mentions: [],
+  attachments: [],
+  embeds: [],
+  stickers: [],
+  ...fields,
+});
+
 export const message = (
   id: string,
   channelId: string,
@@ -64,6 +108,8 @@ export const message = (
   embeds: [],
   stickers: [],
   referenced: null,
+  origin: null,
+  snapshots: [],
   thread: null,
   nonce: null,
   state: "sent",

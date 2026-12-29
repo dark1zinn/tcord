@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { TestApp, type TestAppOptions } from "../../fakes/app.ts";
-import { channel, message, user } from "../../fakes/build.ts";
+import { attachment, channel, message, snapshot, user } from "../../fakes/build.ts";
 import type { FakeEngine } from "../../fakes/engine.ts";
 import { DIRECT, FRIEND, GENERAL, GUILD, MESSAGE_IDS, QUIET } from "../../fakes/world.ts";
 
@@ -335,13 +335,9 @@ describe("reading", () => {
 });
 
 test("pictures take their own rows, and a broken one leaves its name", async () => {
-  const file = (id: string, filename: string) => ({
-    id,
-    filename,
+  const file = attachment("cat.png", {
     contentType: "image/png",
     size: 2048,
-    url: `https://cdn.example.test/${filename}`,
-    proxyUrl: null,
     width: 100,
     height: 60,
   });
@@ -352,7 +348,7 @@ test("pictures take their own rows, and a broken one leaves its name", async () 
       engine: (engine) => {
         engine.pictures = works;
         engine.addChannel(channel("600", { name: "art", guildId: GUILD.id }), [
-          message("1", "600", friend, "look", { attachments: [file("2", "cat.png")] }),
+          message("1", "600", friend, "look", { attachments: [file] }),
           message("3", "600", friend, "nice"),
         ]);
       },
@@ -374,6 +370,27 @@ test("pictures take their own rows, and a broken one leaves its name", async () 
 });
 
 describe("messages", () => {
+  test("spoilers in files and forwards are shown on request", async () => {
+    const secret = attachment("SPOILER_end.png", { contentType: "image/png" });
+    await using tcord = await TestApp.online({
+      engine: (engine) =>
+        engine.addChannel(channel("600", { name: "art", guildId: GUILD.id }), [
+          message("1", "600", friend, "", {
+            snapshots: [snapshot("the ||butler||", { attachments: [secret] })],
+          }),
+        ]),
+    });
+    tcord.app.session.open("600");
+    await tcord.shows("» Forwarded", "[spoiler: SPOILER_end.png]");
+    expect(tcord.text).not.toContain("butler");
+    tcord.press("enter");
+    tcord.click("Show spoilers");
+    expect(tcord.text).toContain("the butler");
+    expect(tcord.text).not.toContain("[spoiler");
+    tcord.press("y");
+    expect(tcord.copied).toEqual(["the ||butler||"]);
+  });
+
   test("every action can be reached with Enter and the arrow keys", async () => {
     await using tcord = await inGeneral();
     tcord.press("enter");
