@@ -6,6 +6,16 @@ updates:
     cooldown: { default-days: 7 }
     groups: { rust: { patterns: ["*"], update-types: [minor, patch] } }
     commit-message: { prefix: "build(deps)" }
+  - package-ecosystem: bun
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { bun: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # Only dependency-cruiser uses it, and with version 7 that finds no files and still passes.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+    commit-message: { prefix: "build(deps)" }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

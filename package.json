@@ -1,0 +1,29 @@
+{
+  "name": "tcord",
+  "version": "0.1.0",
+  "description": "Discord in the terminal",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dark1zinn/tcord.git"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "scripts": {
+    "native": "cargo build --release --locked -p tcord-node && bun scripts/copy-native.ts release",
+    "native:dev": "cargo build --locked -p tcord-node && bun scripts/copy-native.ts debug",
+    "types": "cargo test --locked -p tcord-engine export_bindings",
+    "deps": "bun --bun depcruise src test --config .dependency-cruiser.cjs",
+    "unused": "bun --bun knip",
+    "ci": "bun check --no-script && bun lint --no-script --max-warnings=0 && bun fmt --check --no-script && bun run deps && bun run unused && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "dependency-cruiser": "18.9.1",
+    "knip": "6.57.0",
+    "typescript": "6.0.3"
+  }
+}

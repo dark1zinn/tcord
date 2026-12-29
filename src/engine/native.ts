@@ -1,0 +1,56 @@
+/** Loads the compiled bridge (crates/tcord-node). Nothing else may import it. */
+import type { PreparedImage } from "./port.ts";
+
+/** JSON in UTF-8. */
+type Json = Uint8Array;
+
+/** The class exported by crates/tcord-node/src/lib.rs. */
+export interface NativeEngine {
+  onChanges(receive: (changes: Json) => void): void;
+  close(): void;
+  auth(): Json;
+  resume(): Promise<Json>;
+  loginPassword(login: string, password: string): Promise<Json>;
+  submitMfa(method: string, code: string): Promise<Json>;
+  sendMfaSms(): Promise<Json>;
+  startQr(): Promise<Json>;
+  cancelQr(): void;
+  setRememberSession(remember: boolean): Promise<Json>;
+  logout(): Promise<Json>;
+  connect(): Promise<void>;
+  me(): Json;
+  guilds(): Json;
+  guildChannels(guildId: string): Json;
+  privateChannels(): Json;
+  channel(channelId: string): Json;
+  history(channelId: string): Json;
+  typingUsers(channelId: string): Json;
+  open(channelId: string | null): void;
+  loadHistory(channelId: string, older: boolean): Promise<void>;
+  loadThreads(channelId: string, archived: boolean, offset: number): Promise<Json>;
+  send(channelId: string, content: string, replyTo: string | null): Promise<void>;
+  retry(nonce: string): Promise<void>;
+  discard(nonce: string): void;
+  edit(channelId: string, messageId: string, content: string): Promise<void>;
+  delete(channelId: string, messageId: string): Promise<void>;
+  markRead(channelId: string, messageId: string): Promise<void>;
+  typing(channelId: string): Promise<void>;
+  prepareImage(request: string): Promise<PreparedImage>;
+}
+
+interface Native {
+  Engine: new (options: string) => NativeEngine;
+}
+
+function load(): Native {
+  try {
+    // A literal path: the bundler puts the file into the executable.
+    return require("../../build/tcord.node") as Native;
+  } catch (cause) {
+    throw new Error("cannot load the native module; from source, run `bun run native` first", {
+      cause,
+    });
+  }
+}
+
+export const native: Native = load();

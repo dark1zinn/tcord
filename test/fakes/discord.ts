@@ -1,0 +1,190 @@
+/** A small Discord on this machine: the REST calls and gateway events the engine uses. */
+import type { Server, ServerWebSocket } from "bun";
+import {
+  DIRECT,
+  FRIEND,
+  GENERAL,
+  GUILD,
+  LOGIN,
+  ME,
+  MESSAGE_IDS,
+  QUIET,
+  type World,
+} from "./world.ts";
+
+interface RawMessage {
+  id: string;
+  channel_id: string;
+  author: object;
+  content: string;
+  timestamp: string;
+  nonce?: string;
+  mentions?: object[];
+}
+
+const message = (id: string, channel_id: string, author: object, content: string): RawMessage => ({
+  id,
+  channel_id,
+  author,
+  content,
+  timestamp: "2026-01-01T00:00:00+00:00",
+});
+
+export class FakeDiscord implements World {
+  readonly #server: Server<undefined>;
+  readonly #sockets = new Set<ServerWebSocket<undefined>>();
+  readonly #messages = new Map<string, RawMessage[]>([
+    [GENERAL, MESSAGE_IDS.map((id) => message(id, GENERAL, FRIEND, `message ${id}`))],
+    [QUIET, []],
+    [DIRECT, [message("900", DIRECT, FRIEND, "hello")]],
+  ]);
+  readonly requests: string[] = [];
+  #sequence = 0;
+  #nextId = 5000;
+  #failNextSend = false;
+  #hanging = false;
+
+  constructor() {
+    this.#server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request, server) => {
+        const url = new URL(request.url);
+        if (url.pathname === "/gateway") {
+          return server.upgrade(request) ? undefined : new Response(null, { status: 400 });
+        }
+        this.requests.push(`${request.method} ${url.pathname}`);
+        return this.#hanging ? new Promise<Response>(() => {}) : this.#answer(request, url);
+      },
+      websocket: {
+        open: (socket) => {
+          this.#sockets.add(socket);
+          socket.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 45_000 } }));
+        },
+        close: (socket) => void this.#sockets.delete(socket),
+        message: (_, text) => {
+          const { op } = JSON.parse(String(text)) as { op: number };
+          if (op === 2 && !this.#hanging) this.#dispatch("READY", this.#ready());
+        },
+      },
+    });
+  }
+
+  get apiBase(): string {
+    return `http://127.0.0.1:${this.#server.port}`;
+  }
+
+  get gatewayUrl(): string {
+    return `ws://127.0.0.1:${this.#server.port}/gateway?v=9&encoding=json`;
+  }
+
+  async stop(): Promise<void> {
+    await this.#server.stop(true);
+  }
+
+  receive(channelId: string, id: string, content: string, mentionsMe = false): void {
+    const received = message(id, channelId, FRIEND, content);
+    if (mentionsMe) received.mentions = [ME];
+    this.#messages.get(channelId)?.push(received);
+    this.#dispatch("MESSAGE_CREATE", received);
+  }
+
+  friendTypes(channelId: string): void {
+    this.#dispatch("TYPING_START", { channel_id: channelId, user_id: FRIEND.id, timestamp: 0 });
+  }
+
+  failNextSend(): void {
+    this.#failNextSend = true;
+  }
+
+  hang(): void {
+    this.#hanging = true;
+  }
+
+  #dispatch(t: string, d: unknown): void {
+    this.#sequence += 1;
+    const event = JSON.stringify({ op: 0, s: this.#sequence, t, d });
+    for (const socket of this.#sockets) socket.send(event);
+  }
+
+  #ready(): object {
+    const last = (id: string) => this.#messages.get(id)?.at(-1)?.id ?? null;
+    return {
+      user: ME,
+      users: [FRIEND],
+      session_id: "session",
+      resume_gateway_url: this.gatewayUrl,
+      guilds: [
+        {
+          id: GUILD.id,
+          properties: { name: GUILD.name },
+          roles: [{ id: GUILD.id, name: "@everyone", permissions: "3072" }],
+          members: [{ user_id: ME.id, roles: [] }],
+          channels: [
+            { id: QUIET, type: 0, name: "quiet", position: 1, last_message_id: last(QUIET) },
+            { id: GENERAL, type: 0, name: "general", position: 0, last_message_id: last(GENERAL) },
+          ],
+        },
+      ],
+      private_channels: [
+        { id: DIRECT, type: 1, recipient_ids: [FRIEND.id], last_message_id: last(DIRECT) },
+      ],
+      read_state: {
+        entries: [GENERAL, DIRECT].map((id) => ({ id, last_message_id: last(id) })),
+      },
+    };
+  }
+
+  async #answer(request: Request, url: URL): Promise<Response> {
+    const { pathname } = url;
+    const body =
+      request.method === "GET"
+        ? {}
+        : ((await request.json().catch(() => ({}))) as Record<string, string>);
+    if (pathname === "/auth/login") {
+      return body.login === LOGIN.login && body.password === LOGIN.password
+        ? Response.json({ token: "token" })
+        : Response.json({ code: 50_035, message: "Invalid Form Body" }, { status: 400 });
+    }
+    if (pathname === "/auth/logout") return new Response(null, { status: 204 });
+    if (pathname === "/users/@me") return Response.json(ME);
+    const [, , channelId = "", kind, id] = pathname.split("/");
+    const messages = this.#messages.get(channelId);
+    if (!pathname.startsWith("/channels/") || !messages) {
+      return Response.json({ code: 10_003, message: "Unknown Channel" }, { status: 404 });
+    }
+    if (kind === "typing" || pathname.endsWith("/ack")) return Response.json({ token: null });
+    if (request.method === "GET") return Response.json(this.#page(messages, url.searchParams));
+    if (request.method === "POST") return this.#post(channelId, messages, body);
+    const known = messages.find((other) => other.id === id);
+    if (!known) return Response.json({ code: 10_008 }, { status: 404 });
+    if (request.method === "PATCH") {
+      known.content = body.content ?? "";
+      this.#dispatch("MESSAGE_UPDATE", known);
+      return Response.json(known);
+    }
+    messages.splice(messages.indexOf(known), 1);
+    this.#dispatch("MESSAGE_DELETE", { id, channel_id: channelId });
+    return new Response(null, { status: 204 });
+  }
+
+  /** Newest first, like Discord. */
+  #page(messages: RawMessage[], query: URLSearchParams): RawMessage[] {
+    const before = Number(query.get("before") ?? Infinity);
+    const older = messages.filter((known) => Number(known.id) < before);
+    return older.slice(-Number(query.get("limit") ?? 50)).reverse();
+  }
+
+  #post(channelId: string, messages: RawMessage[], body: Record<string, string>): Response {
+    if (this.#failNextSend) {
+      this.#failNextSend = false;
+      return Response.json({ message: "internal" }, { status: 500 });
+    }
+    this.#nextId += 1;
+    const sent = message(String(this.#nextId), channelId, ME, body.content ?? "");
+    if (body.nonce) sent.nonce = body.nonce;
+    messages.push(sent);
+    this.#dispatch("MESSAGE_CREATE", sent);
+    return Response.json(sent);
+  }
+}
