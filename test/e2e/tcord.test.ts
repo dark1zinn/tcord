@@ -2,15 +2,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { version } from "../../package.json";
 import { FakeDiscord } from "../fakes/discord.ts";
 import { GENERAL } from "../fakes/world.ts";
-
-const binary = process.env.TCORD_E2E_BIN;
-const TCORD = binary
-  ? [resolve(binary)]
-  : [process.execPath, resolve(import.meta.dir, "../../src/bin/tcord.ts")];
+import { TCORD } from "./tui/harness.ts";
 
 let home: string;
 let temporary: string;
@@ -62,7 +58,7 @@ test("it starts with an empty home folder and no server", async () => {
   });
   // Bun itself keeps a cache there when it runs the sources.
   const written = await readdir(home);
-  expect(binary ? written : written.filter((name) => name !== ".bun")).toEqual([]);
+  expect(written.filter((name) => name !== ".bun")).toEqual([]);
 });
 
 test("it logs in, connects, reads, sends and logs out", async () => {

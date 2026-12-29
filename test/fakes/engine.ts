@@ -6,6 +6,7 @@ import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
 import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
+import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
 import type { User } from "../../src/engine/generated/User.ts";
@@ -64,6 +65,8 @@ export class FakeEngine implements EnginePort, world.World {
   #giveUp: ((error: EngineError) => void) | null = null;
   /** The system keyring has a login. */
   remembered = false;
+  /** Ask for one of these after the password; the right code is 123456. */
+  secondFactors: MfaMethod[] = [];
   /** Every call that Discord would notice, with its first argument. */
   readonly calls: string[] = [];
 
@@ -126,6 +129,11 @@ export class FakeEngine implements EnginePort, world.World {
     this.#emit({ type: "reset" });
   }
 
+  /** The state of the login changes by itself, as it does for QR codes. */
+  progress(fields: Partial<AuthSnapshot>): void {
+    this.#setAuth(fields);
+  }
+
   /** Discord no longer accepts the login. */
   expire(): void {
     this.#signOut({ kind: "loggedOut", user: null, failure: "sessionExpired" });
@@ -186,23 +194,38 @@ export class FakeEngine implements EnginePort, world.World {
 
   async loginPassword(login: string, password: string): Promise<AuthSnapshot> {
     if (!login.trim() || !password) throw fail("invalidInput");
-    this.#setAuth({ kind: "waitingForCredentials" });
+    this.#setAuth({ kind: "waitingForCredentials", mfaMethods: [] });
     await this.#request();
-    return login === world.LOGIN.login && password === world.LOGIN.password
-      ? this.#setAuth({ kind: "authenticated", user: ME, sessionPersisted: true })
-      : this.#setAuth({ failure: "invalidCredentials" });
+    if (login !== world.LOGIN.login || password !== world.LOGIN.password) {
+      return this.#setAuth({ failure: "invalidCredentials" });
+    }
+    if (this.secondFactors.length > 0) {
+      return this.#setAuth({ kind: "waitingForMfa", mfaMethods: this.secondFactors });
+    }
+    return this.#setAuth({ kind: "authenticated", user: ME, sessionPersisted: true });
   }
 
-  async submitMfa(): Promise<AuthSnapshot> {
-    throw fail("invalidInput", "no MFA challenge is pending");
+  async submitMfa(method: MfaMethod, code: string): Promise<AuthSnapshot> {
+    if (this.#auth.kind !== "waitingForMfa") {
+      throw fail("invalidInput", "no MFA challenge is pending");
+    }
+    this.calls.push(`submitMfa ${method}`);
+    await this.#request();
+    if (code !== "123456") return this.#setAuth({ failure: "invalidCode" });
+    return this.#setAuth({ kind: "authenticated", user: ME, sessionPersisted: true });
   }
 
   async sendMfaSms(): Promise<string | null> {
-    throw fail("invalidInput", "SMS verification is not available");
+    if (!this.#auth.mfaMethods.includes("sms")) {
+      throw fail("invalidInput", "SMS verification is not available");
+    }
+    await this.#request();
+    return "+******89";
   }
 
   async startQr(): Promise<AuthSnapshot> {
-    return this.#setAuth({ kind: "waitingForQr" });
+    this.calls.push("startQr");
+    return this.#setAuth({ kind: "waitingForQr", qrUrl: null, qrUser: null });
   }
 
   cancelQr(): void {

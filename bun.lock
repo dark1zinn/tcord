@@ -6,6 +6,7 @@
       "name": "tcord",
       "dependencies": {
         "@opentui/core": "0.9.19",
+        "@opentui/qrcode": "0.9.19",
       },
       "devDependencies": {
         "@types/bun": "1.5.0",
@@ -41,6 +42,8 @@
     "@opentui/core-win32-arm64": ["@opentui/core-win32-arm64@0.9.19", "", { "os": "win32", "cpu": "arm64" }, "sha512-PshBOjIeVGG1WGq7GuegZaR/QDBAgQkrxNbzEFz3lCGB0r+zEuHCYUicxNpER6WClz+OeNpWGLiL/5LYNz5QrA=="],
 
     "@opentui/core-win32-x64": ["@opentui/core-win32-x64@0.9.19", "", { "os": "win32", "cpu": "x64" }, "sha512-pTYNc174qJ/C5tj/7SlZyIRVHaW7w7Ii786+OCnnUJZcyPbP8fBu7OAsvNmHd+mHM3KYcwaAkwHju5qCE35jEw=="],
+
+    "@opentui/qrcode": ["@opentui/qrcode@0.9.19", "", { "dependencies": { "@opentui/core": "0.9.19" }, "peerDependencies": { "@opentui/react": "0.9.19", "@opentui/solid": "0.9.19" }, "optionalPeers": ["@opentui/react", "@opentui/solid"] }, "sha512-XCqgPhBsJJrTd6fQkqLFogPLb+0w9UKlMfk7mUo7D1ksCs73UUqPoZTZTwaGS4EEvoQWs44iDk0PX7g2OCuG8Q=="],
 
     "@oxc-parser/binding-android-arm-eabi": ["@oxc-parser/binding-android-arm-eabi@0.162.0", "", { "os": "android", "cpu": "arm" }, "sha512-zQPzW27l3cG4C35bgQRErvfJnpeeO3A0Aj8raXQMH7619SS+Wjlg+m3hB2QQXGPrGP+ea3ZyAI9YLwXcwP3aBA=="],
 

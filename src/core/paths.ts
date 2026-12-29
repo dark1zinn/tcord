@@ -8,6 +8,8 @@ export interface Paths {
   drafts: string;
   /** What to open again, such as the last channel. */
   state: string;
+  /** Exists once the user has read about the risk for the account. */
+  riskSeen: string;
   log: string;
   /** Downloaded pictures. */
   media: string;
@@ -34,6 +36,7 @@ export function resolvePaths(
     settings: join(env.TCORD_CONFIG_DIR || config, "settings.toml"),
     drafts: join(state, "drafts.json"),
     state: join(state, "state.json"),
+    riskSeen: join(state, "risk-notice-read"),
     log: join(state, "log", "tcord.log"),
     media: join(cache, "media"),
   };
