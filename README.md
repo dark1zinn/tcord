@@ -6,7 +6,7 @@ login, credentials, the connection to Discord, the chat model and media.
 
 > [!IMPORTANT]
 > **This is a rewrite in progress.** You can log in, read and write.
-> Translations and more commands come next. The earlier Python version is kept,
+> More commands come next. The earlier Python version is kept,
 > unmaintained, at the tag [`python-eol`](https://github.com/dark1zinn/tcord/tree/python-eol).
 > [ROADMAP.md](ROADMAP.md) says what comes when.
 
@@ -21,6 +21,9 @@ login, credentials, the connection to Discord, the chat model and media.
 
 `F1` shows every key, `Ctrl+K` goes to a channel, person or server, and `F2` opens the settings.
 [docs/keymaps.md](docs/keymaps.md) lists all actions and how to change their keys.
+
+Tcord speaks English, Brazilian Portuguese and Spanish. It follows the language of the system unless
+the settings say otherwise.
 
 ## Development
 

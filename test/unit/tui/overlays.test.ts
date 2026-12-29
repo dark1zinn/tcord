@@ -1,9 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { SETTING_KEYS } from "../../../src/core/config/settings.ts";
+import { useCatalogue } from "../../../src/core/i18n.ts";
 import { TestApp, type TestAppOptions } from "../../fakes/app.ts";
 import { channel, user } from "../../fakes/build.ts";
 import type { FakeEngine } from "../../fakes/engine.ts";
 import { DIRECT, GENERAL, GUILD, QUIET } from "../../fakes/world.ts";
+
+afterEach(() => useCatalogue(null));
 
 const MARIA = user({ id: "9", username: "maria", global_name: "Mária" });
 
@@ -177,12 +180,28 @@ describe("help", () => {
 });
 
 describe("settings", () => {
-  test("every one is shown whole at 60 columns", async () => {
+  test("every one is shown whole at 60 columns, in all languages", async () => {
     await using tcord = await start({ width: 60, height: 60 });
     tcord.press("f2");
-    const values = tcord.text.split("\n").filter((row) => /< .+ >/.test(row));
-    expect(values).toHaveLength(SETTING_KEYS.length);
-    for (const row of values) expect(row).not.toContain("…");
+    for (const language of ["en", "pt_BR", "es"]) {
+      await tcord.app.change("general.language", language);
+      const values = tcord.text.split("\n").filter((row) => /< .+ >/.test(row));
+      expect(values).toHaveLength(SETTING_KEYS.length);
+      // Name and value do not touch, so neither covers the other.
+      for (const row of values) expect(row).toMatch(/\S\s{2,}< [^…]+ >$/);
+    }
+    expect(tcord.text).toContain("━ Ajustes");
+  });
+
+  test("the login form fits into 80x24 in all languages", async () => {
+    await using tcord = await TestApp.start({ width: 80, height: 24 });
+    await tcord.shows("Password");
+    for (const language of ["pt_BR", "es"]) {
+      await tcord.app.change("general.language", language);
+      tcord.press("tab", "tab", "tab", "enter");
+      expect(tcord.text.split("\n").filter((row) => row.includes("…"))).toEqual([]);
+      expect(tcord.text).toContain("[x]");
+    }
   });
 
   test("a change applies at once, is saved and can be taken back", async () => {

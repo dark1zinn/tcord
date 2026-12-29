@@ -9,6 +9,7 @@ import {
 import { textFile } from "../core/files.ts";
 import { drawsNerdIcons, type Glyphs, GLYPHS } from "../core/glyphs.ts";
 import { t } from "../core/i18n.ts";
+import { useLanguage } from "../core/languages.ts";
 import type { Log } from "../core/log.ts";
 import type { Paths } from "../core/paths.ts";
 import { wrapWords } from "../core/text.ts";
@@ -178,6 +179,9 @@ export class App implements ScreenApp, Host {
     switch (key) {
       case "general.remember_session":
         void this.session.connection.remember(value === true);
+        break;
+      case "general.language":
+        useLanguage(this.settings.general.language, this.#options.env);
         break;
       case "general.save_drafts":
         void this.session.drafts.enable(value === true);

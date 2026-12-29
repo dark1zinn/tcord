@@ -23,7 +23,7 @@ msgstr ""
 msgid "(edited)"
 msgstr ""
 
-msgid "(failed — press R to retry)"
+msgid "(no text)"
 msgstr ""
 
 msgid "12-hour"
@@ -41,10 +41,25 @@ msgstr ""
 msgid "ASCII-only symbols"
 msgstr ""
 
+msgid "After opening a channel, go to"
+msgstr ""
+
+msgid "All caught up."
+msgstr ""
+
+msgid "All commands"
+msgstr ""
+
 msgid "Animate the highlighted message"
 msgstr ""
 
 msgid "Appearance"
+msgstr ""
+
+msgid "Applies after a restart."
+msgstr ""
+
+msgid "Asking Discord…"
 msgstr ""
 
 msgid "Authenticator app"
@@ -53,10 +68,19 @@ msgstr ""
 msgid "Automatic"
 msgstr ""
 
+msgid "Automatic follows the background of your terminal."
+msgstr ""
+
 msgid "Back"
 msgstr ""
 
+msgid "Back one step"
+msgstr ""
+
 msgid "Backup code"
+msgstr ""
+
+msgid "Before you log in"
 msgstr ""
 
 msgid "Can't reach Discord"
@@ -65,98 +89,100 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-msgid "Cancel reply or edit"
+msgid "Cancel, or leave the text box"
 msgstr ""
 
-#, python-brace-format
-msgid "Channel list width ({low}-{high})"
+msgid "Channels"
 msgstr ""
 
-#, python-brace-format
-msgid "Channel list width must be between {low} and {high}."
-msgstr ""
-
-#, python-brace-format
 msgid "Check your phone — logging in as {username}"
 msgstr ""
 
 msgid "Code"
 msgstr ""
 
-#, python-brace-format
 msgid "Code sent to {phone}"
 msgstr ""
 
-msgid "Command palette"
+msgid "Commands"
 msgstr ""
 
 msgid "Compact"
 msgstr ""
 
-msgid "Composer"
+msgid "Connecting to Discord…"
 msgstr ""
 
-msgid "Confirm"
+msgid "Copied."
 msgstr ""
 
-msgid "Connected"
+msgid "Copy the link to the message"
 msgstr ""
 
-msgid "Connecting…"
+msgid "Copy the text"
+msgstr ""
+
+msgid "Could not load messages"
+msgstr ""
+
+msgid "Could not load messages: {reason} {key} tries again."
+msgstr ""
+
+msgid "Couldn't open a browser for {url}"
 msgstr ""
 
 msgid "Couldn't reach Discord."
 msgstr ""
 
-#, python-brace-format
 msgid "Couldn't read {path}: {error}. Using default settings."
 msgstr ""
 
-#, python-brace-format
 msgid "Couldn't save settings: {error}"
 msgstr ""
 
-msgid ""
-"Couldn't save your session to the system keyring; you'll need to log in "
-"again next time."
+msgid "Couldn't save your session to the system keyring; you'll need to log in again next time."
 msgstr ""
 
 msgid "Cozy"
 msgstr ""
 
-msgid "DMs"
-msgstr ""
-
 msgid "Delete"
-msgstr ""
-
-msgid "Delete message"
 msgstr ""
 
 msgid "Delete this message?"
 msgstr ""
 
+msgid "Delete your message"
+msgstr ""
+
 msgid "Direct Messages"
 msgstr ""
 
-msgid "Disconnected"
+msgid "Direct messages"
 msgstr ""
 
-msgid ""
-"Discord asked for a CAPTCHA. CAPTCHA solving isn't supported yet — try QR"
-" login or retry later."
+msgid "Direct msgs"
+msgstr ""
+
+msgid "Discard"
+msgstr ""
+
+msgid "Discord asked for a CAPTCHA. CAPTCHA solving isn't supported yet — try QR login or retry later."
 msgstr ""
 
 msgid "Discord requires phone verification. Finish it in the official app first."
 msgstr ""
 
-msgid "Edit last message (empty composer)"
+msgid "Edit your last message, when the box is empty"
 msgstr ""
 
-msgid "Edit message"
+msgid "Edit your message"
 msgstr ""
 
-msgid "Editing message — Escape to cancel"
+msgid "Editing your message"
+msgstr ""
+
+msgid "Editing your message from {time}"
 msgstr ""
 
 msgid "Email"
@@ -171,29 +197,16 @@ msgstr ""
 msgid "Enter your email or phone number and password."
 msgstr ""
 
-#, python-brace-format
-msgid "Expires in {minutes}:{seconds:02d}"
+msgid "Everywhere; keys with Ctrl, Alt or F also while writing"
 msgstr ""
 
-msgid "F1 help · Ctrl+K switch"
+msgid "Expires in {time}. A new code loads by itself."
 msgstr ""
 
-msgid "Focus channel list"
+msgid "Filter the channels"
 msgstr ""
 
-msgid "Focus composer"
-msgstr ""
-
-msgid "Focus messages"
-msgstr ""
-
-msgid "Focus pane to the left"
-msgstr ""
-
-msgid "Focus pane to the right"
-msgstr ""
-
-msgid "Focus server rail"
+msgid "Forward"
 msgstr ""
 
 msgid "General"
@@ -202,45 +215,93 @@ msgstr ""
 msgid "Generating QR code…"
 msgstr ""
 
-msgid "Global"
+msgid "Go to"
 msgstr ""
 
-msgid "Go to bottom"
+msgid "Go to a channel, person or server"
 msgstr ""
 
-msgid "Go to top"
+msgid "Go to the bottom"
+msgstr ""
+
+msgid "Go to the replied message"
+msgstr ""
+
+msgid "Go to the top"
+msgstr ""
+
+msgid "Half a page down"
+msgstr ""
+
+msgid "Half a page up"
 msgstr ""
 
 msgid "Half blocks"
 msgstr ""
 
-msgid "Help"
+msgid "Hide spoilers"
 msgstr ""
 
-msgid "Highlight a message first."
+msgid "I understand"
 msgstr ""
 
-msgid "INSERT"
+msgid "Icons"
+msgstr ""
+
+msgid "Icons:"
+msgstr ""
+
+msgid "If these are boxes, change the icons in the settings."
 msgstr ""
 
 msgid "Image display"
 msgstr ""
 
+msgid "In a file that only you can read. Logging out deletes it."
+msgstr ""
+
+msgid "In every pane"
+msgstr ""
+
+msgid "In the channel list"
+msgstr ""
+
+msgid "In the messages"
+msgstr ""
+
 msgid "Invalid code. Try again."
 msgstr ""
 
-#, python-brace-format
 msgid "Invalid key {key} for {action}"
 msgstr ""
 
-#, python-brace-format
 msgid "Invalid settings reset to defaults: {keys}"
+msgstr ""
+
+msgid "It has no links or files."
+msgstr ""
+
+msgid "It has no text."
+msgstr ""
+
+msgid "It has no thread."
+msgstr ""
+
+msgid "It is being sent."
+msgstr ""
+
+msgid "It is not a reply."
+msgstr ""
+
+msgid "Keep me logged in (saved in the system keyring)"
+msgstr ""
+
+msgid "Keep unsent messages on disk"
 msgstr ""
 
 msgid "Key preset"
 msgstr ""
 
-#, python-brace-format
 msgid "Key {key} for {action} conflicts with {other}; override ignored"
 msgstr ""
 
@@ -262,13 +323,19 @@ msgstr ""
 msgid "Load more posts…"
 msgstr ""
 
+msgid "Loading messages…"
+msgstr ""
+
 msgid "Loading older messages…"
 msgstr ""
 
-msgid "Log In"
+msgid "Loading…"
 msgstr ""
 
 msgid "Log Out"
+msgstr ""
+
+msgid "Log in"
 msgstr ""
 
 msgid "Log out"
@@ -277,24 +344,31 @@ msgstr ""
 msgid "Log out of Tcord?"
 msgstr ""
 
+msgid "Logged out here, but Discord did not confirm that the session ended."
+msgstr ""
+
 msgid "Login or password is invalid."
 msgstr ""
 
-msgid "Media"
+msgid "Mark the channel as read"
 msgstr ""
 
 msgid "Message density"
 msgstr ""
 
-#, python-brace-format
+msgid "Message from {name}"
+msgstr ""
+
 msgid "Message {target}"
 msgstr ""
 
 msgid "Messages"
 msgstr ""
 
-#, python-brace-format
 msgid "Messages can be at most {limit} characters."
+msgstr ""
+
+msgid "Messages in full width"
 msgstr ""
 
 msgid "Move down"
@@ -303,32 +377,52 @@ msgstr ""
 msgid "Move up"
 msgstr ""
 
-msgid "NORMAL"
-msgstr ""
-
 msgid "Navigation"
 msgstr ""
 
-#, python-brace-format
-msgid "Navigation preset: {preset}"
+msgid "Needs kitty graphics."
+msgstr ""
+
+msgid "Nerd Font"
 msgstr ""
 
 msgid "New line"
 msgstr ""
 
-msgid "New messages ↓"
+msgid "Next channel"
 msgstr ""
 
-msgid "Next channel"
+msgid "Next pane"
 msgstr ""
 
 msgid "Next server"
 msgstr ""
 
-msgid "Next unread channel"
+msgid "Next unread, mentions first"
 msgstr ""
 
-msgid "No unread channels here."
+msgid "No channel is open yet."
+msgstr ""
+
+msgid "No channels here."
+msgstr ""
+
+msgid "No messages yet. Write the first one below."
+msgstr ""
+
+msgid "Not connected."
+msgstr ""
+
+msgid "Not sent."
+msgstr ""
+
+msgid "Nothing matches."
+msgstr ""
+
+msgid "Notify everyone?"
+msgstr ""
+
+msgid "OFFLINE"
 msgstr ""
 
 msgid "Off"
@@ -337,17 +431,16 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
-msgid "Open Tcord settings"
+msgid "Open Discord on your phone"
 msgstr ""
 
 msgid "Open a channel first."
 msgstr ""
 
-#, python-brace-format
-msgid "Override single actions in the [keymap] table of {path}"
+msgid "Open a link or file"
 msgstr ""
 
-msgid "Overwrite"
+msgid "Open the thread"
 msgstr ""
 
 msgid "Page down"
@@ -356,40 +449,48 @@ msgstr ""
 msgid "Page up"
 msgstr ""
 
+msgid "Pane to the left, or collapse"
+msgstr ""
+
+msgid "Pane to the right, or open"
+msgstr ""
+
 msgid "Password"
 msgstr ""
 
-msgid "Press Escape to close"
+msgid "Plain symbols"
+msgstr ""
+
+msgid "Point the camera here"
+msgstr ""
+
+msgid "Press Enter for a new code."
+msgstr ""
+
+msgid "Press {key} to write a message."
 msgstr ""
 
 msgid "Previous channel"
 msgstr ""
 
+msgid "Previous pane"
+msgstr ""
+
 msgid "Previous server"
 msgstr ""
 
-msgid "Previous unread channel"
+msgid "Previous unread"
 msgstr ""
 
-msgid "QR Code"
+msgid "QR code"
 msgstr ""
 
 msgid "QR login was cancelled."
 msgstr ""
 
-msgid "Quick switcher"
-msgstr ""
-
 msgid "Quit"
 msgstr ""
 
-msgid "Reconnect"
-msgstr ""
-
-msgid "Reconnect to the gateway"
-msgstr ""
-
-#, python-brace-format
 msgid "Reconnecting in {seconds}s…"
 msgstr ""
 
@@ -405,32 +506,13 @@ msgstr ""
 msgid "Reply"
 msgstr ""
 
-#, python-brace-format
-msgid "Replying to {name} — Escape to cancel"
-msgstr ""
-
-msgid "Restart Tcord to apply the language change."
+msgid "Reply to {name}: {text}"
 msgstr ""
 
 msgid "Restoring your session…"
 msgstr ""
 
-msgid "Resuming…"
-msgstr ""
-
-msgid "Retry"
-msgstr ""
-
-msgid "Retry failed message"
-msgstr ""
-
 msgid "SMS"
-msgstr ""
-
-msgid "Save"
-msgstr ""
-
-msgid "Scan with the Discord mobile app"
 msgstr ""
 
 msgid "Security keys aren't supported. Use another two-factor method."
@@ -442,13 +524,22 @@ msgstr ""
 msgid "Send SMS code"
 msgstr ""
 
+msgid "Send as text?"
+msgstr ""
+
+msgid "Servers"
+msgstr ""
+
 msgid "Settings"
 msgstr ""
 
-msgid "Show avatars"
+msgid "Settings > Scan QR code"
 msgstr ""
 
-msgid "Show channel list"
+msgid "Several people are typing…"
+msgstr ""
+
+msgid "Show avatars"
 msgstr ""
 
 msgid "Show channels you can't access"
@@ -457,42 +548,61 @@ msgstr ""
 msgid "Show images, stickers and emoji"
 msgstr ""
 
-msgid "Show keyboard shortcuts"
+msgid "Show spoilers"
 msgstr ""
 
-msgid "Show or hide the channel list"
+msgid "Show the channel list"
 msgstr ""
 
-msgid "Show or hide the server list"
+msgid "Show the next keys"
 msgstr ""
 
-msgid "Show server rail"
+msgid "Show the server list"
 msgstr ""
 
 msgid "Show timestamps"
 msgstr ""
 
-msgid "Sign out of this account"
+msgid "Single keys can be changed under [keymap] in the file."
 msgstr ""
 
-#, python-brace-format
 msgid "Slow down — try again in {seconds}s"
 msgstr ""
 
-#, python-brace-format
 msgid "Something went wrong: {message}"
 msgstr ""
 
 msgid "Standard"
 msgstr ""
 
-msgid "Switch key bindings"
+msgid "Tcord can't run slash commands. Everybody will see this as plain text."
+msgstr ""
+
+msgid "Tcord is an unofficial client. It signs in with your normal Discord account and identifies itself to Discord as the web client. Discord does not authorise this. Accounts have been limited or suspended while using similar clients, and this could happen to yours, including permanently. Do not use an account you cannot afford to lose. Tcord never acts on its own: every message, reaction or upload is something you did."
+msgstr ""
+
+msgid "Tcord needs a window of {width}x{height}."
+msgstr ""
+
+msgid "Text box"
+msgstr ""
+
+msgid "That message is further up and not loaded yet."
 msgstr ""
 
 msgid "That no longer exists."
 msgstr ""
 
 msgid "The QR code expired."
+msgstr ""
+
+msgid "The channel you were in is no longer available."
+msgstr ""
+
+msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
+msgstr ""
+
+msgid "The original message was deleted."
 msgstr ""
 
 msgid "The system keyring is unavailable."
@@ -504,8 +614,19 @@ msgstr ""
 msgid "This account is disabled or scheduled for deletion."
 msgstr ""
 
-#, python-brace-format
+msgid "This ends the session on Discord and deletes your unsent messages."
+msgstr ""
+
 msgid "This is the beginning of {channel}"
+msgstr ""
+
+msgid "This message mentions @everyone or @here, which can notify many people."
+msgstr ""
+
+msgid "This terminal does not let Tcord copy."
+msgstr ""
+
+msgid "Thread"
 msgstr ""
 
 msgid "Time format"
@@ -514,13 +635,6 @@ msgstr ""
 msgid "Today"
 msgstr ""
 
-msgid "Toggle channel list"
-msgstr ""
-
-msgid "Toggle server rail"
-msgstr ""
-
-#, python-brace-format
 msgid "Too many attempts — try again in {seconds}s."
 msgstr ""
 
@@ -530,20 +644,13 @@ msgstr ""
 msgid "Two-factor authentication"
 msgstr ""
 
-#, python-brace-format
-msgid "Unknown key preset {preset}; using standard."
+msgid "UNREAD"
 msgstr ""
 
-#, python-brace-format
 msgid "Unknown keymap action {action}"
 msgstr ""
 
-#, python-brace-format
 msgid "Unknown settings ignored: {keys}"
-msgstr ""
-
-#, python-brace-format
-msgid "Unknown theme {theme}; using the default."
 msgstr ""
 
 msgid "Unnamed conversation"
@@ -555,16 +662,22 @@ msgstr ""
 msgid "Voice channels aren't supported yet."
 msgstr ""
 
-msgid "We're so excited to see you again!"
+msgid "Welcome"
 msgstr ""
 
-msgid "Welcome back!"
+msgid "While writing"
 msgstr ""
 
-msgid "Where would you like to go?"
+msgid "Width of the channel list"
+msgstr ""
+
+msgid "Write a message"
 msgstr ""
 
 msgid "Yesterday"
+msgstr ""
+
+msgid "You are still logged in. Try again, or use another account."
 msgstr ""
 
 msgid "You can only delete your own messages"
@@ -579,106 +692,289 @@ msgstr ""
 msgid "You don't have permission to do that."
 msgstr ""
 
+msgid "You don't have permission to write here."
+msgstr ""
+
+msgid "Your draft is safe."
+msgstr ""
+
 msgid "Your session expired. Please log in again."
 msgstr ""
 
-#, python-brace-format
+msgid "[a kind of message Tcord cannot show yet]"
+msgstr ""
+
+msgid "[a notice Tcord cannot show yet]"
+msgstr ""
+
 msgid "[sticker: {name}]"
 msgstr ""
 
-#, python-brace-format
+msgid "`tcord doctor` says what your terminal can do."
+msgstr ""
+
+msgid "actions"
+msgstr ""
+
+msgid "back"
+msgstr ""
+
+msgid "back to the list"
+msgstr ""
+
+msgid "browse channels"
+msgstr ""
+
+msgid "browse servers"
+msgstr ""
+
+msgid "cancel"
+msgstr ""
+
+msgid "cancel, your draft comes back"
+msgstr ""
+
+msgid "change"
+msgstr ""
+
+msgid "channels"
+msgstr ""
+
+msgid "clear"
+msgstr ""
+
+msgid "close"
+msgstr ""
+
+msgid "commands"
+msgstr ""
+
+msgid "direct message"
+msgstr ""
+
+msgid "filter"
+msgstr ""
+
+msgid "find"
+msgstr ""
+
+msgid "find a setting"
+msgstr ""
+
+msgid "go to"
+msgstr ""
+
+msgid "go to a channel, person or server"
+msgstr ""
+
+msgid "h j k l and the arrow keys move everywhere."
+msgstr ""
+
+msgid "help"
+msgstr ""
+
 msgid "in {n} day"
 msgid_plural "in {n} days"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "in {n} hour"
 msgid_plural "in {n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "in {n} minute"
 msgid_plural "in {n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "in {n} month"
 msgid_plural "in {n} months"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "in {n} second"
 msgid_plural "in {n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "in {n} year"
 msgid_plural "in {n} years"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
+msgid "log in"
+msgstr ""
+
+msgid "messages"
+msgstr ""
+
+msgid "move"
+msgstr ""
+
+msgid "new line"
+msgstr ""
+
+msgid "newer messages"
+msgstr ""
+
+msgid "next"
+msgstr ""
+
+msgid "next field"
+msgstr ""
+
+msgid "next unread"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "offline"
+msgstr ""
+
+msgid "on"
+msgstr ""
+
+msgid "online"
+msgstr ""
+
+msgid "open"
+msgstr ""
+
+msgid "people"
+msgstr ""
+
+msgid "preset: {preset}"
+msgstr ""
+
+msgid "quit"
+msgstr ""
+
+msgid "read {n} unread channel"
+msgid_plural "read {n} unread channels"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "reply"
+msgstr ""
+
+msgid "run"
+msgstr ""
+
+msgid "save"
+msgstr ""
+
+msgid "saved as you change them"
+msgstr ""
+
+msgid "scroll"
+msgstr ""
+
+msgid "see every key"
+msgstr ""
+
+msgid "send"
+msgstr ""
+
+msgid "send the code"
+msgstr ""
+
+msgid "sending…"
+msgstr ""
+
+msgid "server"
+msgstr ""
+
+msgid "servers"
+msgstr ""
+
+msgid "settings"
+msgstr ""
+
+msgid "try again"
+msgstr ""
+
+msgid "type a name"
+msgstr ""
+
+msgid "type to search keys and actions"
+msgstr ""
+
+msgid "unavailable"
+msgstr ""
+
+msgid "undo"
+msgstr ""
+
+msgid "use a QR code"
+msgstr ""
+
+msgid "use another account"
+msgstr ""
+
+msgid "use email"
+msgstr ""
+
+msgid "verify"
+msgstr ""
+
+msgid "write"
+msgstr ""
+
 msgid "{a} and {b} are typing…"
 msgstr ""
 
-#, python-brace-format
 msgid "{a} is typing…"
 msgstr ""
 
-#, python-brace-format
-msgid "{count} person is typing…"
-msgid_plural "Several people are typing…"
-msgstr[0] ""
-msgstr[1] ""
+msgid "{keys} quits Tcord."
+msgstr ""
 
-#, python-brace-format
-msgid "{icon} {name} · {count} message"
-msgid_plural "{icon} {name} · {count} messages"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-brace-format
 msgid "{n} day ago"
 msgid_plural "{n} days ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "{n} hour ago"
 msgid_plural "{n} hours ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
+msgid "{n} message"
+msgid_plural "{n} messages"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "{n} minute ago"
 msgid_plural "{n} minutes ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "{n} month ago"
 msgid_plural "{n} months ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
+msgid "{n} new"
+msgid_plural "{n} new"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} new since {time}"
+msgid_plural "{n} new since {time}"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "{n} second ago"
 msgid_plural "{n} seconds ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
 msgid "{n} year ago"
 msgid_plural "{n} years ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
-msgid "{path} is not valid TOML. Overwrite it with the new settings?"
+msgid "{retry} tries again, {discard} discards it."
 msgstr ""
-
