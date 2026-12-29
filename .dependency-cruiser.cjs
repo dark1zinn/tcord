@@ -3,9 +3,10 @@ module.exports = {
   forbidden: [
     {
       name: "only-tui-uses-opentui",
+      comment: "The QR encoder is a separate package without a renderer.",
       severity: "error",
       from: { path: "^src/", pathNot: "^src/tui/" },
-      to: { path: "@opentui/" },
+      to: { path: "@opentui/", pathNot: "@opentui/qrcode/" },
     },
     {
       name: "only-native-ts-loads-the-module",

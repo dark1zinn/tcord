@@ -1,6 +1,8 @@
 /** `tcord self-test`: shows that a build works. Never uses the keyring or a real account. */
-import { type EngineOptions, openEngine } from "../engine/client.ts";
-import type { EnginePort } from "../engine/port.ts";
+import { defineCommand } from "citty";
+import { openEngine } from "../../engine/client.ts";
+import type { EnginePort } from "../../engine/port.ts";
+import { CliError, type Context } from "../context.ts";
 
 type Step = [name: string, run: (engine: EnginePort) => Promise<unknown> | unknown];
 
@@ -52,19 +54,23 @@ function check(holds: boolean): void {
 }
 
 /** With a test server, also try everything that needs one. */
-export async function selfTest(server: EngineOptions | null): Promise<number> {
-  let engine: EnginePort | undefined;
-  for (const [name, run] of server ? [...OFFLINE, ...ONLINE] : OFFLINE) {
-    try {
-      engine ??= openEngine(server ?? { memoryStore: true });
-      await run(engine);
-      console.log(`ok      ${name}`);
-    } catch (error) {
-      console.log(`failed  ${name}: ${error instanceof Error ? error.message : String(error)}`);
-      engine?.close();
-      return 1;
-    }
-  }
-  engine?.close();
-  return 0;
-}
+export const selfTest = ({ engine: server }: Context) =>
+  defineCommand({
+    meta: { description: "Check that this build works, without an account" },
+    async run() {
+      const engine = openEngine({ memoryStore: true, ...server });
+      try {
+        for (const [name, run] of server.apiBase ? [...OFFLINE, ...ONLINE] : OFFLINE) {
+          try {
+            await run(engine);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            throw new CliError(`failed  ${name}: ${reason}`);
+          }
+          console.log(`ok      ${name}`);
+        }
+      } finally {
+        engine.close();
+      }
+    },
+  });

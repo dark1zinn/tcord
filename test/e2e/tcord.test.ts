@@ -46,7 +46,7 @@ test("a wrong command says what is possible", async () => {
   for (const args of [["nope"], ["--nope"], ["self-test", "more"]]) {
     const { code, out, err } = await tcord(...args);
     expect({ code, out }).toEqual({ code: 2, out: "" });
-    expect(err).toContain("tcord self-test");
+    expect(err).toContain("Usage: tcord");
   }
 });
 
@@ -85,8 +85,8 @@ test("it logs in, connects, reads, sends and logs out", async () => {
 test("a server that cannot be reached is a failure, not a hang", async () => {
   const unreachable = await tcord("self-test", "--server", "http://127.0.0.1:1");
   expect(unreachable.code).toBe(1);
-  expect(unreachable.out).toContain("failed  logging in: network");
+  expect(unreachable.err).toContain("failed  logging in: network");
   const unsafe = await tcord("self-test", "--server", "http://example.com");
   expect(unsafe.code).toBe(1);
-  expect(unsafe.out).toContain("https");
+  expect(unsafe.err).toContain("https");
 });

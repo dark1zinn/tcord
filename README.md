@@ -6,7 +6,7 @@ login, credentials, the connection to Discord, the chat model and media.
 
 > [!IMPORTANT]
 > **This is a rewrite in progress.** You can log in, read and write.
-> More commands come next. The earlier Python version is kept,
+> The earlier Python version is kept,
 > unmaintained, at the tag [`python-eol`](https://github.com/dark1zinn/tcord/tree/python-eol).
 > [ROADMAP.md](ROADMAP.md) says what comes when.
 
@@ -24,6 +24,25 @@ login, credentials, the connection to Discord, the chat model and media.
 
 Tcord speaks English, Brazilian Portuguese and Spanish. It follows the language of the system unless
 the settings say otherwise.
+
+| Command | What it does |
+|---|---|
+| `tcord` | Opens the interface |
+| `tcord login [--qr]`, `tcord logout` | Logs in and out without it |
+| `tcord doctor` | Checks the keyring, the terminal, pictures and the settings |
+| `tcord config list`, `get`, `set`, `path`, `check` | Reads and changes the settings |
+| `tcord completions bash`, `zsh`, `fish` | Prints completions for your shell |
+
+To use the completions, write them where your shell looks for them:
+
+```text
+tcord completions bash > ~/.local/share/bash-completion/completions/tcord
+tcord completions fish > ~/.config/fish/completions/tcord.fish
+tcord completions zsh > ~/.zfunc/_tcord     # with fpath+=(~/.zfunc) before compinit
+```
+
+Pictures need a terminal with kitty graphics, such as kitty or Ghostty, also inside tmux. Other
+terminals show coarse ones or their names.
 
 ## Development
 

@@ -16,7 +16,7 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Login, then the chat screen
 - [x] Quick switcher, commands, help and settings
 - [x] Brazilian Portuguese and Spanish
-- [ ] `login`, `logout`, `doctor`, `config` and shell completions
+- [x] `login`, `logout`, `doctor`, `config` and shell completions
 
 ## Next
 
