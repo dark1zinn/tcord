@@ -23,7 +23,7 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Full embeds, voice messages, spoiler files, forwards
 - [x] System messages, and a labelled fallback for the rest
 - [x] Newer message layouts (Components V2), with buttons and menus as text
-- [ ] Polls and reaction counts
+- [x] Polls and reaction counts, also while they change
 
 ## Next
 

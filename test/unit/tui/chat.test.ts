@@ -370,6 +370,18 @@ test("pictures take their own rows, and a broken one leaves its name", async () 
 });
 
 describe("messages", () => {
+  test("reactions appear without moving the marked message", async () => {
+    await using tcord = await inGeneral();
+    tcord.press("k", "k");
+    const before = marked(tcord);
+    tcord.engine.friendReacts(GENERAL, MESSAGE_IDS.at(-1)!, "👍", true);
+    tcord.engine.friendReacts(GENERAL, MESSAGE_IDS.at(-3)!, "🎉", true);
+    await tcord.shows("[👍 1]", "[🎉 1]");
+    expect(marked(tcord)).toBe(`${before} [🎉 1]`);
+    tcord.engine.friendReacts(GENERAL, MESSAGE_IDS.at(-1)!, "👍", false);
+    await tcord.hides("[👍 1]");
+  });
+
   test("spoilers in files and forwards are shown on request", async () => {
     const secret = attachment("SPOILER_end.png", { contentType: "image/png" });
     await using tcord = await TestApp.online({

@@ -7,6 +7,8 @@ pub(crate) mod de;
 mod emoji;
 mod guild;
 mod message;
+mod poll;
+mod reaction;
 mod user;
 
 use serde::de::DeserializeOwned;
@@ -23,6 +25,9 @@ pub use message::{
     Attachment, Call, Embed, EmbedAuthor, EmbedField, EmbedMedia, Message, MessageReference,
     Origin, Snapshot, Sticker, Subscription,
 };
+pub use poll::{Poll, PollAnswer};
+pub use reaction::Reaction;
+pub(crate) use reaction::react;
 pub use user::{Member, User};
 
 pub type Timestamp = jiff::Timestamp;
@@ -186,6 +191,43 @@ mod tests {
         assert_eq!(written[1]["components"][1]["placeholder"], "Role");
         assert_eq!(written[2], json!({"type": "unknown", "kind": 99}));
         assert!(message.texts().contains(&"# Hi <@3>"));
+    }
+
+    #[test]
+    fn polls_carry_their_votes_and_reactions_their_counts() {
+        let message = Message::from_value(&json!({
+            "id": "5", "channel_id": "10", "author": {"id": "2", "username": "friend"},
+            "timestamp": "2026-01-01T00:00:00+00:00",
+            "poll": {
+                "question": {"text": "Aliens?"}, "expiry": "2026-01-02T00:00:00+00:00",
+                "allow_multiselect": true,
+                "answers": [
+                    {"answer_id": 1, "poll_media": {"text": "Yes", "emoji": {"name": "👽"}}},
+                    {"answer_id": 2, "poll_media": {"text": "No"}}, {"odd": 1},
+                ],
+                "results": {"answer_counts": [{"id": 1, "count": 3, "me_voted": true}]},
+            },
+            "reactions": [
+                {"emoji": {"id": null, "name": "👍"}, "count": 2, "me": false, "me_burst": true},
+                {"count": 1},
+            ],
+        }))
+        .unwrap();
+        let written = serde_json::to_value(&message).unwrap();
+        let poll = &written["poll"];
+        assert_eq!(
+            (&poll["question"], &poll["counted"]),
+            (&json!("Aliens?"), &json!(true))
+        );
+        assert_eq!(poll["ends"], 1_767_312_000_000_i64);
+        assert_eq!(poll["answers"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            (&poll["answers"][0]["votes"], &poll["answers"][0]["voted"]),
+            (&json!(3), &json!(true))
+        );
+        assert_eq!(poll["answers"][1]["votes"], 0);
+        assert_eq!(written["reactions"].as_array().unwrap().len(), 1);
+        assert_eq!(written["reactions"][0]["me"], true);
     }
 
     #[test]

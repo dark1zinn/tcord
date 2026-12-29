@@ -99,6 +99,18 @@ export class FakeEngine implements EnginePort, world.World {
     this.#emit({ type: "unread", channelIds: [channelId] });
   }
 
+  friendReacts(channelId: string, messageId: string, name: string, added: boolean): void {
+    const messages = this.#histories.get(channelId)?.messages;
+    const reacted = messages?.find(({ id }) => id === messageId);
+    if (!reacted) return;
+    const others = reacted.reactions.filter(({ emoji }) => emoji.name !== name);
+    const known = reacted.reactions.find(({ emoji }) => emoji.name === name);
+    const count = (known?.count ?? 0) + (added ? 1 : -1);
+    const emoji = { id: null, name, animated: false };
+    const changed = count > 0 ? [{ emoji, count, me: known?.me ?? false }] : [];
+    this.#upsert({ ...reacted, reactions: [...others, ...changed] });
+  }
+
   addServer(id: string, name: string): void {
     this.#servers.push({ id, name });
   }

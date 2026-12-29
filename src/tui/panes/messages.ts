@@ -6,6 +6,7 @@ import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
 import type { Row } from "../../render/line.ts";
 import { isGrouped, renderMessage } from "../../render/message.ts";
 import type { MessageOptions } from "../../render/page.ts";
+import { isOver } from "../../render/poll.ts";
 import { clockTime, dayLabel, sameDay } from "../../render/time.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import type { Host } from "../layer.ts";
@@ -225,13 +226,14 @@ export class Messages {
   }
 
   #rowsOf(message: ChatMessage, grouped: boolean, options: MessageOptions, base: string): Row[] {
-    const { state, timestamp, content } = message;
+    const { state, timestamp, content, poll } = message;
     const reveal = this.#revealed.has(message.id);
     const isLate = state === "pending" && options.now - timestamp > 1000;
     if (state === "pending" && !isLate) this.#host.wake(1001 - (options.now - timestamp));
     // "5 minutes ago" changes without anybody doing something.
     const minute = content.includes("<t:") ? Math.floor(options.now / 60_000) : 0;
-    const key = `${base} ${grouped} ${reveal} ${isLate} ${minute}`;
+    const isOpen = poll !== null && !isOver(poll, options.now);
+    const key = `${base} ${grouped} ${reveal} ${isLate} ${minute} ${isOpen}`;
     const known = this.#cache.get(message);
     if (known?.key === key) return known.rows;
     const rows = renderMessage(message, grouped, { ...options, reveal });

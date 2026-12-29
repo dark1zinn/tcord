@@ -331,6 +331,55 @@ describe("the parts of a message", () => {
     expect(text(render(say("", { snapshots: [copy] })))).toContain("│ [ 👍 Accept ] [ Docs ]");
   });
 
+  test("reactions are counted, and the user's own stand out", () => {
+    const emoji = (name: string, id: string | null = null) => ({ id, name, animated: false });
+    const reactions = [
+      { emoji: emoji("👍"), count: 4, me: false },
+      { emoji: emoji("tada", "1"), count: 2, me: true },
+    ];
+    const rows = render(say("hi", { reactions }));
+    expect(text(rows)).toEndWith("hi\n[👍 4] [:tada: 2*]");
+    expect(rows.at(-1)?.spans.at(-1)?.bold).toBe(true);
+    const drawn = render(say("hi", { reactions }), { pictures: true, inline: true }).at(-1);
+    expect(drawn?.spans.find(({ picture }) => picture)?.picture?.url).toContain("/emojis/1.png");
+    expect(text(render(say("hi", { reactions }), { width: 12 }))).toEndWith("[👍 4]\n[:tada: 2*]");
+  });
+
+  test("a poll shows its answers and votes", () => {
+    const answer = (id: number, name: string, votes: number, voted = false) => ({
+      id,
+      text: name,
+      emoji: null,
+      votes,
+      voted,
+    });
+    const poll = {
+      question: "Aliens?",
+      answers: [answer(1, "Yes", 3, true), answer(2, "No", 1)],
+      ends: SENT + 3_600_000,
+      multiple: true,
+      counted: true,
+    };
+    expect(text(render(say("", { poll }), { width: 80 }))).toBe(
+      [
+        "Ana  15:30",
+        "Aliens?",
+        "● Yes  ████████░░  75%  3",
+        "○ No   ███░░░░░░░  25%  1",
+        "4 votes · ends Today 16:30 · several answers possible",
+      ].join("\n"),
+    );
+    expect(text(render(say("", { poll }), { width: 24 }))).toContain(
+      "● Yes\n  ████████░░  75%  3\n○ No\n",
+    );
+    expect(text(render(say("", { poll }), { width: 19 }))).toContain("● Yes\n    75%  3\n");
+    const unknown = { ...poll, counted: false };
+    expect(text(render(say("", { poll: unknown })))).toContain("the votes are not known");
+    expect(text(render(say("", { poll: unknown })))).not.toContain("%");
+    expect(text(render(say("", { poll }), { now: poll.ends }))).toContain("4 votes · ended");
+    expect(plainOf(say("", { poll }))).toBe("Aliens?\n- Yes\n- No");
+  });
+
   test("a compact message starts on the author's line", () => {
     const sent = say("one two three four five six seven eight");
     expect(text(render(sent, { density: "compact", width: 26 }))).toBe(
@@ -490,6 +539,22 @@ test("no row is wider than allowed, whatever the message holds", () => {
       ],
       snapshots: [snapshot(content, { attachments: files, embeds: [parts] })],
       stickers: [{ id: "1", name: content, format: 3 }],
+      reactions: [{ emoji: { id: "1", name: content, animated: false }, count: 1e9, me: true }],
+      poll: {
+        question: content,
+        answers: [
+          {
+            id: 1,
+            text: content,
+            emoji: { id: null, name: content, animated: false },
+            votes: 1e6,
+            voted: true,
+          },
+        ],
+        ends: SENT,
+        multiple: true,
+        counted: true,
+      },
       state: "failed",
     });
     for (const width of [30, 60, 120]) {

@@ -1,7 +1,7 @@
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use super::{Channel, Component, Member, Timestamp, User, de};
+use super::{Channel, Component, Member, Poll, Reaction, Timestamp, User, de};
 use crate::error::Result;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -244,6 +244,16 @@ fn snapshots<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Snapshot>
     Ok(wrapped.into_iter().map(|wrapped| wrapped.message).collect())
 }
 
+fn known_reactions<S: Serializer>(
+    reactions: &Option<Vec<Reaction>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    reactions
+        .as_deref()
+        .unwrap_or_default()
+        .serialize(serializer)
+}
+
 /// A call in a direct message or group.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
@@ -368,6 +378,16 @@ pub struct Message {
         deserialize_with = "snapshots"
     )]
     pub snapshots: Vec<Snapshot>,
+    /// `None` when Discord did not send them along, as in updates.
+    #[serde(
+        default,
+        deserialize_with = "de::optional_list",
+        serialize_with = "known_reactions"
+    )]
+    #[cfg_attr(test, ts(as = "Vec<Reaction>"))]
+    pub reactions: Option<Vec<Reaction>>,
+    #[serde(default, deserialize_with = "de::optional")]
+    pub poll: Option<Poll>,
     #[serde(default, deserialize_with = "de::optional")]
     pub call: Option<Call>,
     #[serde(

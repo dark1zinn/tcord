@@ -731,6 +731,9 @@ msgstr ""
 msgid "Voice message"
 msgstr ""
 
+msgid "Vote"
+msgstr ""
+
 msgid "Welcome"
 msgstr ""
 
@@ -837,6 +840,12 @@ msgid "deleted emoji"
 msgstr ""
 
 msgid "direct message"
+msgstr ""
+
+msgid "ended"
+msgstr ""
+
+msgid "ends {time}"
 msgstr ""
 
 msgid "file"
@@ -985,7 +994,13 @@ msgstr ""
 msgid "settings"
 msgstr ""
 
+msgid "several answers possible"
+msgstr ""
+
 msgid "somebody"
+msgstr ""
+
+msgid "the votes are not known"
 msgstr ""
 
 msgid "try again"
@@ -1178,6 +1193,11 @@ msgstr[1] ""
 
 msgid "{n} second ago"
 msgid_plural "{n} seconds ago"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} vote"
+msgid_plural "{n} votes"
 msgstr[0] ""
 msgstr[1] ""
 

@@ -40,6 +40,10 @@ tcord completions fish > ~/.config/fish/completions/tcord.fish
 tcord completions zsh > ~/.zfunc/_tcord     # with fpath+=(~/.zfunc) before compinit
 ```
 
+Tcord shows embeds, forwards, polls, reactions, system messages and the layouts of apps. Voting,
+reacting and pressing buttons come later. When Discord sends something Tcord does not know, a label
+says so: nothing stays blank.
+
 Pictures need a terminal with kitty graphics, such as kitty or Ghostty, also inside tmux. Other
 terminals show coarse ones or their names.
 

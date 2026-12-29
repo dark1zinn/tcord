@@ -16,6 +16,8 @@ export const MESSAGE_IDS = Array.from({ length: HISTORY }, (_, index) => String(
 export interface World {
   /** A friend writes something. */
   receive(channelId: string, id: string, content: string, mentionsMe?: boolean): void;
+  /** A friend reacts to a message, or takes that back. */
+  friendReacts(channelId: string, messageId: string, emoji: string, added: boolean): void;
   /** A friend starts typing. */
   friendTypes(channelId: string): void;
   /** Refuse the next message sent with HTTP 500. */

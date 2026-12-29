@@ -8,6 +8,8 @@ import type { Member } from "./Member";
 import type { Message } from "./Message";
 import type { NameRef } from "./NameRef";
 import type { Origin } from "./Origin";
+import type { Poll } from "./Poll";
+import type { Reaction } from "./Reaction";
 import type { SendState } from "./SendState";
 import type { Snapshot } from "./Snapshot";
 import type { Sticker } from "./Sticker";
@@ -54,7 +56,11 @@ referenced: Message | null, origin: Origin | null,
 /**
  * What was forwarded.
  */
-snapshots: Array<Snapshot>, call: Call | null, subscription: Subscription | null, 
+snapshots: Array<Snapshot>, 
+/**
+ * `None` when Discord did not send them along, as in updates.
+ */
+reactions: Array<Reaction>, poll: Poll | null, call: Call | null, subscription: Subscription | null, 
 /**
  * What somebody bought in the server's shop.
  */

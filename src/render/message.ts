@@ -5,6 +5,7 @@ import { truncate, width } from "../core/text.ts";
 import type { Attachment } from "../engine/generated/Attachment.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { Embed } from "../engine/generated/Embed.ts";
+import type { Poll } from "../engine/generated/Poll.ts";
 import type { Snapshot } from "../engine/generated/Snapshot.ts";
 import type { Sticker } from "../engine/generated/Sticker.ts";
 import * as cdn from "./cdn.ts";
@@ -28,6 +29,7 @@ import {
   withoutPacked,
 } from "./notice.ts";
 import { indented, type MessageOptions, Page, pictureRows, textRow } from "./page.ts";
+import { pollRows, pollText, reactionRows } from "./poll.ts";
 import { clockTime, dayLabel, sameDay } from "./time.ts";
 
 /** Messages of one author this close together share a header. */
@@ -83,7 +85,14 @@ class Renderer {
     const compact = this.#options.density === "compact";
     const notice = noticeRows(this.#message, this.#page, this.#time());
     const rows = notice ?? (compact ? this.#compact() : this.#cozy(grouped));
-    rows.push(...this.#attached(), ...this.#thread(), ...this.#state());
+    const { poll, reactions } = this.#message;
+    rows.push(
+      ...this.#attached(),
+      ...(poll ? pollRows(poll, this.#page) : []),
+      ...this.#thread(),
+      ...reactionRows(reactions, this.#page),
+      ...this.#state(),
+    );
     if (rows.length === 0) rows.push(textRow());
     return this.#avatarColumn ? this.#withAvatar(rows, grouped || notice !== null) : rows;
   }
@@ -264,11 +273,11 @@ class Renderer {
   }
 
   get #isEmpty(): boolean {
-    const { content, stickers, embeds, components, snapshots, thread } = this.#message;
+    const { content, stickers, embeds, components, snapshots, thread, poll } = this.#message;
     const parts = [stickers, filesOf(this.#message), embeds, components, snapshots].some(
       (list) => list.length > 0,
     );
-    return !content.trim() && !parts && !thread;
+    return !content.trim() && !parts && !thread && !poll;
   }
 
   #text(): Row[] {
@@ -364,11 +373,14 @@ const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
   origin: null,
   snapshots: [],
   thread: null,
+  poll: null,
+  reactions: [],
   state: "sent",
 });
 
 type Content = Pick<Snapshot, "content" | "flags" | "embeds" | "attachments" | "components"> & {
   snapshots?: readonly Snapshot[];
+  poll?: Poll | null;
   kind?: number;
   referenced?: Content | null;
 };
@@ -392,10 +404,11 @@ const embedTexts = ({ title, description, fields }: Embed): string[] => [
 /** The text to copy or to quote: what was written, else what is in embeds and files. */
 export const plainOf = (message: Content): string =>
   layers(message)
-    .flatMap(({ content, embeds, components, attachments }) =>
+    .flatMap(({ content, embeds, components, attachments, poll }) =>
       content.trim()
         ? [content]
         : [
+            ...(poll ? [pollText(poll)] : []),
             ...embeds.flatMap(embedTexts),
             ...flat(components).map(textOf),
             ...attachments.map(({ filename }) => filename),

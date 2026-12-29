@@ -164,6 +164,9 @@ mod tests {
                 "attachments": [{"filename": random.text(), "url": random.address(),
                     "description": random.text()}]}}],
             "sticker_items": [{"id": random.text(), "name": random.text()}],
+            "reactions": [{"emoji": {"name": random.text()}, "count": 1}],
+            "poll": {"question": {"text": random.text()},
+                "answers": [{"answer_id": 1, "poll_media": {"text": random.text()}}]},
             "components": [{"type": 17, "components": [
                 {"type": 10, "content": random.text()},
                 {"type": 13, "file": {"url": random.address()}, "name": random.text()},

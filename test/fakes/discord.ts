@@ -92,6 +92,16 @@ export class FakeDiscord implements World {
     this.#dispatch("MESSAGE_CREATE", received);
   }
 
+  friendReacts(channelId: string, messageId: string, name: string, added: boolean): void {
+    this.#dispatch(added ? "MESSAGE_REACTION_ADD" : "MESSAGE_REACTION_REMOVE", {
+      channel_id: channelId,
+      message_id: messageId,
+      user_id: FRIEND.id,
+      emoji: { id: null, name },
+      type: 0,
+    });
+  }
+
   friendTypes(channelId: string): void {
     this.#dispatch("TYPING_START", { channel_id: channelId, user_id: FRIEND.id, timestamp: 0 });
   }

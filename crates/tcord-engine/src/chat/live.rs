@@ -326,6 +326,8 @@ impl Chat {
                 referenced,
                 origin: None,
                 snapshots: Vec::new(),
+                reactions: None,
+                poll: None,
                 call: None,
                 subscription: None,
                 product_name: None,

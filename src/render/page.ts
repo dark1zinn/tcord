@@ -1,10 +1,18 @@
 /** What every part of a message needs to become rows: its width, the options and the names in it. */
 import { fromNumber, type Hex, readable } from "../core/color.ts";
 import type { Glyphs } from "../core/glyphs.ts";
-import { truncate, width } from "../core/text.ts";
+import { truncate } from "../core/text.ts";
 import type { NameRef } from "../engine/generated/NameRef.ts";
 import * as cdn from "./cdn.ts";
-import { lineWidth, type Picture, type Row, type Span, wrap } from "./line.ts";
+import {
+  type Line,
+  lineWidth,
+  type Picture,
+  plainText,
+  type Row,
+  type Span,
+  wrap,
+} from "./line.ts";
 import { markdown, type MarkdownOptions, type TextLine } from "./markdown.ts";
 import type { Clock } from "./time.ts";
 
@@ -71,7 +79,7 @@ export class Page {
       names: this.names,
       reveal,
       roleInk: (color) => readable(fromNumber(color), background),
-      emoji: (id, animated) => this.#emoji(id, animated),
+      emoji: (id, animated) => this.emoji(id, animated),
     };
   }
 
@@ -79,7 +87,8 @@ export class Page {
     return this.options.pictures && !this.options.broken(url);
   }
 
-  #emoji(id: string, animated: boolean): Span | null {
+  /** A server's emoji as a picture in the text, or null when it cannot be drawn. */
+  emoji(id: string, animated: boolean): Span | null {
     const remote = cdn.emoji(id, animated, 2 * this.options.cell.width);
     if (!this.options.inline || !this.canDraw(remote.url)) return null;
     const picture: Picture = { ...remote, ...INLINE_EMOJI, fit: "contain" };
@@ -118,18 +127,21 @@ export class Page {
     });
   }
 
-  /** Pieces beside each other, on as many rows as they need. A piece is not broken. */
-  flow(pieces: readonly Span[]): Row[] {
+  /** Pieces beside each other, on as many rows as they need. A piece is cut, but not broken. */
+  flow(pieces: readonly Line[]): Row[] {
     const rows: Span[][] = [];
     let used = Infinity;
-    for (const piece of pieces) {
-      const text = truncate(piece.text, this.width);
-      const size = width(text);
+    for (const whole of pieces) {
+      const isLong = lineWidth(whole) > this.width;
+      const piece = isLong
+        ? [{ ...whole[0], text: truncate(plainText(whole), this.width) }]
+        : whole;
+      const size = lineWidth(piece);
       if (used + 1 + size > this.width) {
         rows.push([]);
         used = -1;
       } else rows.at(-1)?.push({ text: " " });
-      rows.at(-1)?.push({ ...piece, text });
+      rows.at(-1)?.push(...piece);
       used += 1 + size;
     }
     return rows.map((spans) => ({ spans }));

@@ -489,6 +489,86 @@ fn updates_and_deletes_touch_only_known_messages() {
 }
 
 #[test]
+fn reactions_and_votes_change_a_message_in_place() {
+    let mut chat = store();
+    let poll = json!({
+        "poll": {"question": {"text": "?"}, "answers": [{"answer_id": 1}, {"answer_id": 2}],
+            "results": {"answer_counts": [{"id": 1, "count": 1}]}},
+        "reactions": [{"emoji": {"name": "👍"}, "count": 1}],
+    });
+    chat.set_history(
+        "10",
+        vec![message("5"), message_with("6", poll)],
+        false,
+        false,
+    );
+    let react = |user: &str, name: &str, added| GatewayEvent::Reaction {
+        channel_id: "10".into(),
+        message_id: "6".into(),
+        user_id: user.into(),
+        emoji: serde_json::from_value(json!({"name": name})).unwrap(),
+        added,
+    };
+    let vote = |user: &str, answer_id, added| GatewayEvent::PollVote {
+        channel_id: "10".into(),
+        message_id: "6".into(),
+        user_id: user.into(),
+        answer_id,
+        added,
+    };
+    let shown = |chat: &ChatStore| {
+        let message = chat.history("10").messages[1].message.clone();
+        let reactions: Vec<_> = message
+            .reactions
+            .unwrap()
+            .into_iter()
+            .map(|reaction| (reaction.emoji.name, reaction.count, reaction.me))
+            .collect();
+        let answers = message.poll.unwrap().answers;
+        let votes: Vec<_> = answers
+            .iter()
+            .map(|answer| (answer.votes, answer.voted))
+            .collect();
+        (reactions, votes)
+    };
+
+    let changes = apply(&mut chat, react(ME, "👍", true));
+    assert_eq!(upserted(&changes).1, Some("5"));
+    apply(&mut chat, react("2", "🎉", true));
+    apply(&mut chat, vote(ME, 2, true));
+    let (up, party) = (("👍".to_owned(), 2, true), ("🎉".to_owned(), 1, false));
+    assert_eq!(
+        shown(&chat),
+        (vec![up.clone(), party], vec![(1, false), (1, true)])
+    );
+
+    // An edit does not repeat them.
+    let edited = json!({"content": "edited", "poll": {"question": {"text": "?"},
+        "answers": [{"answer_id": 1}, {"answer_id": 2}]}});
+    let edited = GatewayEvent::MessageUpdate(Box::new(message_with("6", edited)));
+    apply(&mut chat, edited);
+    apply(&mut chat, react("2", "🎉", false));
+    apply(&mut chat, vote("2", 1, false));
+    assert_eq!(shown(&chat), (vec![up], vec![(0, false), (1, true)]));
+
+    apply(&mut chat, react(ME, "👍", false));
+    assert_eq!(shown(&chat).0, [("👍".to_owned(), 1, false)]);
+    let cleared = GatewayEvent::ReactionsCleared {
+        channel_id: "10".into(),
+        message_id: "6".into(),
+        emoji: None,
+    };
+    apply(&mut chat, cleared);
+    assert!(shown(&chat).0.is_empty());
+    let elsewhere = GatewayEvent::ReactionsCleared {
+        channel_id: "11".into(),
+        message_id: "6".into(),
+        emoji: None,
+    };
+    assert!(apply(&mut chat, elsewhere).is_empty());
+}
+
+#[test]
 fn a_full_history_drops_the_oldest_and_allows_paging() {
     let limits = Limits {
         messages_per_channel: 3,
