@@ -11,8 +11,8 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Move the chat model, text cleaning and image preparation into Rust
 - [x] Call the engine from TypeScript and build a single file
 - [x] Remove the Python version
-- [ ] Base of the interface: canvas, keymaps, themes, icons, configuration
-- [ ] Drafts, message rendering and terminal images
+- [x] Base of the interface: canvas, keymaps, themes, icons, configuration
+- [x] Drafts, message rendering and terminal images
 - [ ] Login, then the chat screen
 - [ ] Quick switcher, commands, help and settings
 - [ ] Brazilian Portuguese and Spanish

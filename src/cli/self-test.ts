@@ -51,17 +51,12 @@ function check(holds: boolean): void {
   if (!holds) throw new Error("unexpected answer");
 }
 
-/** `server` is the address of a test server such as test/fakes/discord.ts. */
-export async function selfTest(server?: string): Promise<number> {
-  const options: EngineOptions = { memoryStore: true };
-  if (server !== undefined) {
-    options.apiBase = server;
-    options.gatewayUrl = `${server.replace(/^http/, "ws")}/gateway?v=9&encoding=json`;
-  }
+/** With a test server, also try everything that needs one. */
+export async function selfTest(server: EngineOptions | null): Promise<number> {
   let engine: EnginePort | undefined;
-  for (const [name, run] of server === undefined ? OFFLINE : [...OFFLINE, ...ONLINE]) {
+  for (const [name, run] of server ? [...OFFLINE, ...ONLINE] : OFFLINE) {
     try {
-      engine ??= openEngine(options);
+      engine ??= openEngine(server ?? { memoryStore: true });
       await run(engine);
       console.log(`ok      ${name}`);
     } catch (error) {

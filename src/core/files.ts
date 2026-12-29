@@ -13,6 +13,14 @@ export async function readText(file: string): Promise<string | null> {
   }
 }
 
+/** A file as something to read and write whole; null is no file. */
+export const textFile = (
+  file: string,
+): { read(): Promise<string | null>; write(text: string | null): Promise<void> } => ({
+  read: () => readText(file),
+  write: (text) => (text === null ? rm(file, { force: true }) : writePrivate(file, text)),
+});
+
 /** Replace `file` in one step, readable by its owner only. A link to it stays a link. */
 export async function writePrivate(file: string, text: string): Promise<void> {
   let target = file;

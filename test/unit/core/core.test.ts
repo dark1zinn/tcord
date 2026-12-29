@@ -28,6 +28,7 @@ test("paths follow the system", () => {
     settings: "/home/me/.config/tcord/settings.toml",
     drafts: "/home/me/.local/state/tcord/drafts.json",
     state: "/home/me/.local/state/tcord/state.json",
+    riskSeen: "/home/me/.local/state/tcord/risk-notice-read",
     log: "/home/me/.local/state/tcord/log/tcord.log",
     media: "/home/me/.cache/tcord/media",
   });

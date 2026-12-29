@@ -1,8 +1,15 @@
 /** Runs a program in a pseudo-terminal, types into it and reads its screen. From `wv`, reduced. */
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Terminal } from "./terminal.ts";
+
+const binary = process.env.TCORD_E2E_BIN;
+
+/** How users start Tcord: the file named by TCORD_E2E_BIN, else the sources. */
+export const TCORD = binary
+  ? [resolve(binary)]
+  : [process.execPath, resolve(import.meta.dir, "../../../src/bin/tcord.ts")];
 
 /** What a classic terminal sends for keys that are not characters. */
 export const KEYS = {

@@ -5,7 +5,7 @@ Tcord is a keyboard-first Discord client for the terminal. The interface is Type
 login, credentials, the connection to Discord, the chat model and media.
 
 > [!IMPORTANT]
-> **This is a rewrite in progress and has no interface yet.** The earlier Python version is kept,
+> **This is a rewrite in progress.** You can log in; the chat screen comes next. The earlier Python version is kept,
 > unmaintained, at the tag [`python-eol`](https://github.com/dark1zinn/tcord/tree/python-eol).
 > [ROADMAP.md](ROADMAP.md) says what comes when.
 
