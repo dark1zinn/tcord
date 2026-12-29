@@ -65,6 +65,15 @@ msgstr "Consultando a Discord…"
 msgid "Authenticator app"
 msgstr "App de autenticación"
 
+msgid "AutoMod blocked something from {author}."
+msgstr "AutoMod bloqueó algo de {author}."
+
+msgid "AutoMod flagged something from {author}."
+msgstr "AutoMod marcó algo de {author}."
+
+msgid "AutoMod sent a notice."
+msgstr "AutoMod envió un aviso."
+
 msgid "Automatic"
 msgstr "Automático"
 
@@ -172,6 +181,9 @@ msgstr "Discord pidió un CAPTCHA. Todavía no se admite resolverlo; prueba a in
 
 msgid "Discord requires phone verification. Finish it in the official app first."
 msgstr "Discord requiere verificación por teléfono. Complétala antes en la app oficial."
+
+msgid "Do you know somebody for this server? Invite them."
+msgstr "¿Conoces a alguien para este servidor? Invítalo."
 
 msgid "Edit your last message, when the box is empty"
 msgstr "Editar tu último mensaje, con el cuadro vacío"
@@ -299,6 +311,9 @@ msgstr "Se está enviando."
 msgid "It is not a reply."
 msgstr "No es una respuesta."
 
+msgid "It reached level {level}."
+msgstr "Alcanzó el nivel {level}."
+
 msgid "Keep me logged in (saved in the system keyring)"
 msgstr "Mantener la sesión (en el llavero del sistema)"
 
@@ -407,6 +422,9 @@ msgstr "Servidor siguiente"
 msgid "Next unread, mentions first"
 msgstr "Siguiente no leído, menciones primero"
 
+msgid "No answer won. Votes: {total}"
+msgstr "No ganó ninguna respuesta. Votos: {total}"
+
 msgid "No channel is open yet."
 msgstr "Aún no hay ningún canal abierto."
 
@@ -433,6 +451,9 @@ msgstr "SIN CONEXIÓN"
 
 msgid "Off"
 msgstr "Desactivado"
+
+msgid "Only you can see this."
+msgstr "Solo tú puedes ver esto."
 
 msgid "Open"
 msgstr "Abrir"
@@ -518,6 +539,9 @@ msgstr "Respuesta a {name}: {text}"
 msgid "Restoring your session…"
 msgstr "Restaurando tu sesión…"
 
+msgid "Rule: {rule}"
+msgstr "Regla: {rule}"
+
 msgid "SMS"
 msgstr "SMS"
 
@@ -602,14 +626,32 @@ msgstr "Eso ya no existe."
 msgid "The QR code expired."
 msgstr "El código QR caducó."
 
+msgid "The app is working on an answer…"
+msgstr "La app está preparando una respuesta…"
+
 msgid "The channel you were in is no longer available."
 msgstr "El canal en el que estabas ya no está disponible."
 
 msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
 msgstr "El código no cabe en esta ventana. Agrándala, o usa el correo con Alt+Q."
 
+msgid "The first message of this thread is not available."
+msgstr "El primer mensaje de este hilo no está disponible."
+
 msgid "The original message is not available."
 msgstr "El mensaje original no está disponible."
+
+msgid "The poll {question} has ended."
+msgstr "La encuesta {question} ha terminado."
+
+msgid "The request to join {content} was accepted."
+msgstr "La solicitud para unirse a {content} fue aceptada."
+
+msgid "The request to join {content} was rejected."
+msgstr "La solicitud para unirse a {content} fue rechazada."
+
+msgid "The request to join {content} was withdrawn."
+msgstr "La solicitud para unirse a {content} fue retirada."
 
 msgid "The system keyring is unavailable."
 msgstr "El llavero del sistema no está disponible."
@@ -628,6 +670,15 @@ msgstr "Este es el inicio de {channel}"
 
 msgid "This message mentions @everyone or @here, which can notify many people."
 msgstr "Este mensaje menciona a @everyone o @here, lo que puede notificar a mucha gente."
+
+msgid "This server is in Server Discovery again."
+msgstr "Este servidor vuelve a estar en Descubrir servidores."
+
+msgid "This server is not active enough for Server Discovery and may be removed from it."
+msgstr "Este servidor no tiene suficiente actividad para Descubrir servidores y podría ser retirado."
+
+msgid "This server was removed from Server Discovery."
+msgstr "Este servidor fue retirado de Descubrir servidores."
 
 msgid "This terminal does not let Tcord copy."
 msgstr "Este terminal no permite que Tcord copie."
@@ -704,23 +755,26 @@ msgstr "No tienes permiso para hacer eso."
 msgid "You don't have permission to write here."
 msgstr "No tienes permiso para escribir aquí."
 
+msgid "You missed a call from {author} that lasted {length}."
+msgstr "Perdiste una llamada de {author} que duró {length}."
+
 msgid "Your draft is safe."
 msgstr "Tu borrador está a salvo."
 
 msgid "Your session expired. Please log in again."
 msgstr "Tu sesión caducó. Inicia sesión de nuevo."
 
-msgid "[a kind of message Tcord cannot show yet]"
-msgstr "[un tipo de mensaje que Tcord aún no muestra]"
-
-msgid "[a notice Tcord cannot show yet]"
-msgstr "[un aviso que Tcord aún no muestra]"
+msgid "[a kind of message Tcord does not know yet: {kind}]"
+msgstr "[un tipo de mensaje que Tcord aún no conoce: {kind}]"
 
 msgid "[spoiler: {name}]"
 msgstr "[spoiler: {name}]"
 
 msgid "[sticker: {name}]"
 msgstr "[sticker: {name}]"
+
+msgid "[this message has something Tcord cannot show yet]"
+msgstr "[este mensaje tiene algo que Tcord aún no muestra]"
 
 msgid "`tcord doctor` says what your terminal can do."
 msgstr "`tcord doctor` dice lo que puede hacer tu terminal."
@@ -907,6 +961,9 @@ msgstr "servidores"
 msgid "settings"
 msgstr "ajustes"
 
+msgid "somebody"
+msgstr "alguien"
+
 msgid "try again"
 msgstr "reintentar"
 
@@ -936,6 +993,120 @@ msgstr "verificar"
 
 msgid "write"
 msgstr "escribir"
+
+msgid "{answer} won with {votes} of {total} votes."
+msgstr "{answer} ganó con {votes} de {total} votos."
+
+msgid "{author} accepted your friend request."
+msgstr "{author} aceptó tu solicitud de amistad."
+
+msgid "{author} added {user}."
+msgstr "{author} añadió a {user}."
+
+msgid "{author} banned {user}."
+msgstr "{author} baneó a {user}."
+
+msgid "{author} boosted the server {times} times."
+msgstr "{author} mejoró el servidor {times} veces."
+
+msgid "{author} boosted the server."
+msgstr "{author} mejoró el servidor."
+
+msgid "{author} bought the premium version of {application} for this server."
+msgstr "{author} compró la versión premium de {application} para este servidor."
+
+msgid "{author} bought {product}."
+msgstr "{author} compró {product}."
+
+msgid "{author} changed the name to {content}."
+msgstr "{author} cambió el nombre a {content}."
+
+msgid "{author} changed the picture of the group."
+msgstr "{author} cambió la imagen del grupo."
+
+msgid "{author} changed the topic of the stage to {content}."
+msgstr "{author} cambió el tema del escenario a {content}."
+
+msgid "{author} closed the report."
+msgstr "{author} cerró el reporte."
+
+msgid "{author} deleted the reported message."
+msgstr "{author} eliminó el mensaje reportado."
+
+msgid "{author} ended the stage {content}."
+msgstr "{author} terminó el escenario {content}."
+
+msgid "{author} follows {content}. Its news will appear here."
+msgstr "{author} sigue {content}. Sus novedades aparecerán aquí."
+
+msgid "{author} is now a speaker."
+msgstr "{author} ahora es orador."
+
+msgid "{author} joined the server."
+msgstr "{author} se unió al servidor."
+
+msgid "{author} kicked {user}."
+msgstr "{author} expulsó a {user}."
+
+msgid "{author} left."
+msgstr "{author} salió."
+
+msgid "{author} pinned a message."
+msgstr "{author} fijó un mensaje."
+
+msgid "{author} removed the name of the group."
+msgstr "{author} quitó el nombre del grupo."
+
+msgid "{author} removed {user}."
+msgstr "{author} quitó a {user}."
+
+msgid "{author} renewed the subscription {tier}."
+msgstr "{author} renovó la suscripción {tier}."
+
+msgid "{author} reported a false alarm."
+msgstr "{author} informó de una falsa alarma."
+
+msgid "{author} reported a raid."
+msgstr "{author} informó de un asalto."
+
+msgid "{author} sent a gift."
+msgstr "{author} envió un regalo."
+
+msgid "{author} sent an invitation to share Nitro."
+msgstr "{author} envió una invitación para compartir Nitro."
+
+msgid "{author} started a call that lasted {length}."
+msgstr "{author} inició una llamada que duró {length}."
+
+msgid "{author} started a call."
+msgstr "{author} inició una llamada."
+
+msgid "{author} started a voice chat."
+msgstr "{author} inició un chat de voz."
+
+msgid "{author} started the stage {content}."
+msgstr "{author} inició el escenario {content}."
+
+msgid "{author} started the thread {content}."
+msgstr "{author} inició el hilo {content}."
+
+msgid "{author} subscribed to {tier}."
+msgstr "{author} se suscribió a {tier}."
+
+msgid "{author} timed out {user}."
+msgstr "{author} aisló temporalmente a {user}."
+
+msgid "{author} turned off security actions."
+msgstr "{author} desactivó las acciones de seguridad."
+
+msgid "{author} turned on HD streaming."
+msgstr "{author} activó la transmisión en HD."
+
+msgid "{author} turned on security actions until {time}."
+msgstr "{author} activó las acciones de seguridad hasta {time}."
+
+msgid "{author} would like to speak."
+msgstr "{author} quiere hablar."
 
 msgid "{a} and {b} are typing…"
 msgstr "{a} y {b} están escribiendo…"

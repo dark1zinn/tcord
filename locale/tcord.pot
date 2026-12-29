@@ -65,6 +65,15 @@ msgstr ""
 msgid "Authenticator app"
 msgstr ""
 
+msgid "AutoMod blocked something from {author}."
+msgstr ""
+
+msgid "AutoMod flagged something from {author}."
+msgstr ""
+
+msgid "AutoMod sent a notice."
+msgstr ""
+
 msgid "Automatic"
 msgstr ""
 
@@ -171,6 +180,9 @@ msgid "Discord asked for a CAPTCHA. CAPTCHA solving isn't supported yet — try 
 msgstr ""
 
 msgid "Discord requires phone verification. Finish it in the official app first."
+msgstr ""
+
+msgid "Do you know somebody for this server? Invite them."
 msgstr ""
 
 msgid "Edit your last message, when the box is empty"
@@ -299,6 +311,9 @@ msgstr ""
 msgid "It is not a reply."
 msgstr ""
 
+msgid "It reached level {level}."
+msgstr ""
+
 msgid "Keep me logged in (saved in the system keyring)"
 msgstr ""
 
@@ -407,6 +422,9 @@ msgstr ""
 msgid "Next unread, mentions first"
 msgstr ""
 
+msgid "No answer won. Votes: {total}"
+msgstr ""
+
 msgid "No channel is open yet."
 msgstr ""
 
@@ -432,6 +450,9 @@ msgid "OFFLINE"
 msgstr ""
 
 msgid "Off"
+msgstr ""
+
+msgid "Only you can see this."
 msgstr ""
 
 msgid "Open"
@@ -518,6 +539,9 @@ msgstr ""
 msgid "Restoring your session…"
 msgstr ""
 
+msgid "Rule: {rule}"
+msgstr ""
+
 msgid "SMS"
 msgstr ""
 
@@ -602,13 +626,31 @@ msgstr ""
 msgid "The QR code expired."
 msgstr ""
 
+msgid "The app is working on an answer…"
+msgstr ""
+
 msgid "The channel you were in is no longer available."
 msgstr ""
 
 msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
 msgstr ""
 
+msgid "The first message of this thread is not available."
+msgstr ""
+
 msgid "The original message is not available."
+msgstr ""
+
+msgid "The poll {question} has ended."
+msgstr ""
+
+msgid "The request to join {content} was accepted."
+msgstr ""
+
+msgid "The request to join {content} was rejected."
+msgstr ""
+
+msgid "The request to join {content} was withdrawn."
 msgstr ""
 
 msgid "The system keyring is unavailable."
@@ -627,6 +669,15 @@ msgid "This is the beginning of {channel}"
 msgstr ""
 
 msgid "This message mentions @everyone or @here, which can notify many people."
+msgstr ""
+
+msgid "This server is in Server Discovery again."
+msgstr ""
+
+msgid "This server is not active enough for Server Discovery and may be removed from it."
+msgstr ""
+
+msgid "This server was removed from Server Discovery."
 msgstr ""
 
 msgid "This terminal does not let Tcord copy."
@@ -704,22 +755,25 @@ msgstr ""
 msgid "You don't have permission to write here."
 msgstr ""
 
+msgid "You missed a call from {author} that lasted {length}."
+msgstr ""
+
 msgid "Your draft is safe."
 msgstr ""
 
 msgid "Your session expired. Please log in again."
 msgstr ""
 
-msgid "[a kind of message Tcord cannot show yet]"
-msgstr ""
-
-msgid "[a notice Tcord cannot show yet]"
+msgid "[a kind of message Tcord does not know yet: {kind}]"
 msgstr ""
 
 msgid "[spoiler: {name}]"
 msgstr ""
 
 msgid "[sticker: {name}]"
+msgstr ""
+
+msgid "[this message has something Tcord cannot show yet]"
 msgstr ""
 
 msgid "`tcord doctor` says what your terminal can do."
@@ -907,6 +961,9 @@ msgstr ""
 msgid "settings"
 msgstr ""
 
+msgid "somebody"
+msgstr ""
+
 msgid "try again"
 msgstr ""
 
@@ -935,6 +992,120 @@ msgid "verify"
 msgstr ""
 
 msgid "write"
+msgstr ""
+
+msgid "{answer} won with {votes} of {total} votes."
+msgstr ""
+
+msgid "{author} accepted your friend request."
+msgstr ""
+
+msgid "{author} added {user}."
+msgstr ""
+
+msgid "{author} banned {user}."
+msgstr ""
+
+msgid "{author} boosted the server {times} times."
+msgstr ""
+
+msgid "{author} boosted the server."
+msgstr ""
+
+msgid "{author} bought the premium version of {application} for this server."
+msgstr ""
+
+msgid "{author} bought {product}."
+msgstr ""
+
+msgid "{author} changed the name to {content}."
+msgstr ""
+
+msgid "{author} changed the picture of the group."
+msgstr ""
+
+msgid "{author} changed the topic of the stage to {content}."
+msgstr ""
+
+msgid "{author} closed the report."
+msgstr ""
+
+msgid "{author} deleted the reported message."
+msgstr ""
+
+msgid "{author} ended the stage {content}."
+msgstr ""
+
+msgid "{author} follows {content}. Its news will appear here."
+msgstr ""
+
+msgid "{author} is now a speaker."
+msgstr ""
+
+msgid "{author} joined the server."
+msgstr ""
+
+msgid "{author} kicked {user}."
+msgstr ""
+
+msgid "{author} left."
+msgstr ""
+
+msgid "{author} pinned a message."
+msgstr ""
+
+msgid "{author} removed the name of the group."
+msgstr ""
+
+msgid "{author} removed {user}."
+msgstr ""
+
+msgid "{author} renewed the subscription {tier}."
+msgstr ""
+
+msgid "{author} reported a false alarm."
+msgstr ""
+
+msgid "{author} reported a raid."
+msgstr ""
+
+msgid "{author} sent a gift."
+msgstr ""
+
+msgid "{author} sent an invitation to share Nitro."
+msgstr ""
+
+msgid "{author} started a call that lasted {length}."
+msgstr ""
+
+msgid "{author} started a call."
+msgstr ""
+
+msgid "{author} started a voice chat."
+msgstr ""
+
+msgid "{author} started the stage {content}."
+msgstr ""
+
+msgid "{author} started the thread {content}."
+msgstr ""
+
+msgid "{author} subscribed to {tier}."
+msgstr ""
+
+msgid "{author} timed out {user}."
+msgstr ""
+
+msgid "{author} turned off security actions."
+msgstr ""
+
+msgid "{author} turned on HD streaming."
+msgstr ""
+
+msgid "{author} turned on security actions until {time}."
+msgstr ""
+
+msgid "{author} would like to speak."
 msgstr ""
 
 msgid "{a} and {b} are typing…"

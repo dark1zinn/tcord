@@ -315,6 +315,7 @@ impl Chat {
                 timestamp: Timestamp::now(),
                 edited_timestamp: None,
                 kind: if referenced.is_some() { 19 } else { 0 },
+                flags: 0,
                 mentions: Vec::new(),
                 mention_role_ids: Vec::new(),
                 mention_everyone: false,
@@ -324,6 +325,10 @@ impl Chat {
                 referenced,
                 origin: None,
                 snapshots: Vec::new(),
+                call: None,
+                subscription: None,
+                product_name: None,
+                application_name: None,
                 thread: None,
                 nonce: Some(nonce),
             }

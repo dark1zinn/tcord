@@ -17,6 +17,14 @@ import {
   preview,
   type TextLine,
 } from "./markdown.ts";
+import {
+  isNotice,
+  isWritten,
+  noticeRows,
+  startOfThread,
+  THREAD_STARTER,
+  withoutPacked,
+} from "./notice.ts";
 import { indented, type MessageOptions, Page, pictureRows, textRow } from "./page.ts";
 import { clockTime, dayLabel, sameDay } from "./time.ts";
 
@@ -28,18 +36,24 @@ const AVATAR = { cols: 4, rows: 2 };
 const LARGE_EMOJI = { cols: 4, rows: 2 };
 const MAX_LARGE_EMOJI = 27;
 const STICKER = { cols: 16, rows: 8 };
-/** Discord's type numbers for ordinary messages: normal, reply, slash command, context menu. */
-const ORDINARY = new Set([0, 19, 20, 23]);
 const REPLY = 19;
+/** Flags of a message: only this user sees it, and the app has not answered yet. */
+const EPHEMERAL = 1 << 6;
+const LOADING = 1 << 7;
 
-export const isGrouped = (previous: ChatMessage | undefined, message: ChatMessage): boolean =>
-  previous !== undefined &&
-  previous.author.id === message.author.id &&
-  message.kind !== REPLY &&
-  message.referenced === null &&
-  ORDINARY.has(previous.kind) &&
-  message.timestamp - previous.timestamp <= GROUP_MS &&
-  sameDay(message.timestamp, previous.timestamp);
+/** Whether it follows the message before without a space and a header. So do notices in a row. */
+export function isGrouped(previous: ChatMessage | undefined, message: ChatMessage): boolean {
+  if (!previous || !sameDay(message.timestamp, previous.timestamp)) return false;
+  if (isNotice(message) && isNotice(previous)) return true;
+  return (
+    previous.author.id === message.author.id &&
+    isWritten(message) &&
+    isWritten(previous) &&
+    message.kind !== REPLY &&
+    message.referenced === null &&
+    message.timestamp - previous.timestamp <= GROUP_MS
+  );
+}
 
 class Renderer {
   readonly #message: ChatMessage;
@@ -63,10 +77,11 @@ class Renderer {
 
   render(grouped: boolean): Row[] {
     const compact = this.#options.density === "compact";
-    const rows = compact ? this.#compact() : this.#cozy(grouped);
+    const notice = noticeRows(this.#message, this.#page, this.#time());
+    const rows = notice ?? (compact ? this.#compact() : this.#cozy(grouped));
     rows.push(...this.#attached(), ...this.#thread(), ...this.#state());
     if (rows.length === 0) rows.push(textRow());
-    return this.#avatarColumn ? this.#withAvatar(rows, grouped) : rows;
+    return this.#avatarColumn ? this.#withAvatar(rows, grouped || notice !== null) : rows;
   }
 
   /** Everything below the text. */
@@ -75,7 +90,7 @@ class Renderer {
     return [
       ...stickers.flatMap((sticker) => this.#sticker(sticker)),
       ...attachments.flatMap((attachment) => fileRows(attachment, this.#page)),
-      ...embeds.flatMap((embed) => this.#embed(embed)),
+      ...withoutPacked(embeds).flatMap((embed) => this.#embed(embed)),
       ...snapshots.flatMap((snapshot) => this.#forward(snapshot)),
     ];
   }
@@ -218,16 +233,19 @@ class Renderer {
   }
 
   #lines(): TextLine[] {
-    const { content, editedTimestamp, kind } = this.#message;
+    const { content, editedTimestamp, kind, flags } = this.#message;
     const { glyphs } = this.#options;
     const lines =
       content.trim() && !this.#isGifLink && !this.#largeEmoji()
         ? markdown(content, this.#page.markdown)
         : [];
-    if (!ORDINARY.has(kind) && !content.trim()) {
-      const text = t("[a notice Tcord cannot show yet]");
+    const say = (text: string): void => {
       lines.push({ spans: [{ text, fg: "muted" }], first: [], rest: [] });
-    }
+    };
+    if (!isWritten(this.#message)) {
+      const text = t("[a kind of message Tcord does not know yet: {kind}]", { kind });
+      say(`${glyphs.warning} ${text}`);
+    } else if (flags & LOADING && this.#isEmpty) say(t("The app is working on an answer…"));
     if (editedTimestamp !== null) {
       const edited: Span = { text: ` ${t("(edited)")}`, fg: "muted" };
       const last = lines.at(-1);
@@ -235,8 +253,7 @@ class Renderer {
       else lines.push({ spans: [{ ...edited, text: edited.text.trim() }], first: [], rest: [] });
     }
     if (lines.length === 0 && this.#isEmpty) {
-      const text = `${glyphs.warning} ${t("[a kind of message Tcord cannot show yet]")}`;
-      lines.push({ spans: [{ text, fg: "muted" }], first: [], rest: [] });
+      say(`${glyphs.warning} ${t("[this message has something Tcord cannot show yet]")}`);
     }
     return lines;
   }
@@ -309,7 +326,7 @@ class Renderer {
   }
 
   #state(): Row[] {
-    const { state, timestamp } = this.#message;
+    const { state, timestamp, flags } = this.#message;
     const { glyphs, now, retryHint } = this.#options;
     if (state === "failed") {
       const text = `${glyphs.warning} ${t("Not sent.")} ${retryHint}`;
@@ -319,7 +336,7 @@ class Renderer {
     if (state === "pending" && now - timestamp > 1000) {
       return [textRow({ text: t("sending…"), fg: "muted" })];
     }
-    return [];
+    return flags & EPHEMERAL ? [textRow({ text: t("Only you can see this."), fg: "muted" })] : [];
   }
 }
 
@@ -327,7 +344,7 @@ export const renderMessage = (
   message: ChatMessage,
   grouped: boolean,
   options: MessageOptions,
-): Row[] => new Renderer(message, options).render(grouped);
+): Row[] => new Renderer(startOfThread(message), options).render(grouped);
 
 /** What a forward carries, as a message of its own. */
 const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
@@ -336,6 +353,7 @@ const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
   timestamp: snapshot.timestamp ?? message.timestamp,
   editedTimestamp: null,
   kind: 0,
+  flags: 0,
   referenced: null,
   origin: null,
   snapshots: [],
@@ -345,10 +363,16 @@ const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
 
 type Content = Pick<Snapshot, "content" | "embeds" | "attachments"> & {
   snapshots?: readonly Snapshot[];
+  kind?: number;
+  referenced?: Content | null;
 };
 
-/** The message and what it carries. */
-const layers = (message: Content): Content[] => [message, ...(message.snapshots ?? [])];
+/** The message and what it carries. The first message of a thread stands for another one. */
+const layers = (message: Content): Content[] => [
+  message,
+  ...(message.snapshots ?? []),
+  ...(message.kind === THREAD_STARTER && message.referenced ? layers(message.referenced) : []),
+];
 
 const embedTexts = ({ title, description, fields }: Embed): string[] => [
   title ?? "",

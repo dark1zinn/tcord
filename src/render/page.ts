@@ -29,6 +29,8 @@ export interface MessageOptions {
   /** Whether a picture could not be loaded, so that its text is shown. */
   broken(url: string): boolean;
   reveal: boolean;
+  /** Id of the signed-in user. */
+  me: string | null;
   /** What to do about a message that was not sent. */
   retryHint: string;
 }

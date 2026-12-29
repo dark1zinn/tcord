@@ -216,6 +216,7 @@ export class Messages {
       cell: pictures.cell,
       broken: pictures.broken,
       reveal: false,
+      me: this.#host.session.connection.auth.user?.id ?? null,
       retryHint: t("{retry} tries again, {discard} discards it.", {
         retry: key("message.retry"),
         discard: key("message.delete"),
