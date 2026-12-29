@@ -322,6 +322,8 @@ impl Chat {
                 embeds: Vec::new(),
                 stickers: Vec::new(),
                 referenced,
+                origin: None,
+                snapshots: Vec::new(),
                 thread: None,
                 nonce: Some(nonce),
             }

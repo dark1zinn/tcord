@@ -209,6 +209,12 @@ msgstr ""
 msgid "Forward"
 msgstr ""
 
+msgid "Forwarded"
+msgstr ""
+
+msgid "Forwarded from {place}"
+msgstr ""
+
 msgid "General"
 msgstr ""
 
@@ -602,7 +608,7 @@ msgstr ""
 msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
 msgstr ""
 
-msgid "The original message was deleted."
+msgid "The original message is not available."
 msgstr ""
 
 msgid "The system keyring is unavailable."
@@ -662,6 +668,9 @@ msgstr ""
 msgid "Voice channels aren't supported yet."
 msgstr ""
 
+msgid "Voice message"
+msgstr ""
+
 msgid "Welcome"
 msgstr ""
 
@@ -705,6 +714,9 @@ msgid "[a kind of message Tcord cannot show yet]"
 msgstr ""
 
 msgid "[a notice Tcord cannot show yet]"
+msgstr ""
+
+msgid "[spoiler: {name}]"
 msgstr ""
 
 msgid "[sticker: {name}]"
@@ -843,6 +855,9 @@ msgid "open"
 msgstr ""
 
 msgid "people"
+msgstr ""
+
+msgid "picture"
 msgstr ""
 
 msgid "preset: {preset}"

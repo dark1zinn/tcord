@@ -3,7 +3,7 @@ import { t, tn } from "../../core/i18n.ts";
 import { truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
-import { linksOf } from "../../render/message.ts";
+import { hasSpoilers, linksOf, plainOf } from "../../render/message.ts";
 import { MAX_MESSAGE } from "../../session/session.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import type { ActionId } from "../keymap/actions.ts";
@@ -383,7 +383,7 @@ export class Chat implements Layer {
         run: () => this.#askToDelete(message),
       },
     ];
-    if (message.content.includes("||")) {
+    if (hasSpoilers(message)) {
       items.push({
         text: this.#messages.isRevealed(message) ? t("Hide spoilers") : t("Show spoilers"),
         run: () => this.#messages.toggleSpoilers(message),
@@ -393,11 +393,12 @@ export class Chat implements Layer {
   }
 
   #copyItem(message: ChatMessage): MenuItem {
+    const text = plainOf(message);
     return {
       text: t("Copy the text"),
       action: "message.copy",
-      blocked: message.content ? null : t("It has no text."),
-      run: () => this.#host.copy(message.content),
+      blocked: text ? null : t("It has no text."),
+      run: () => this.#host.copy(text),
     };
   }
 
@@ -427,7 +428,7 @@ export class Chat implements Layer {
   #reply(message: ChatMessage): void {
     const { session } = this.#host;
     if (session.drafts.edit(message.channelId)) session.cancel();
-    const preview = message.content.split("\n")[0] ?? "";
+    const preview = plainOf(message).split("\n")[0] ?? "";
     const reply = { messageId: message.id, author: message.authorName, preview };
     session.drafts.reply(message.channelId, reply);
     this.#setFocus("composer");
@@ -447,7 +448,7 @@ export class Chat implements Layer {
   }
 
   #askToDelete(message: ChatMessage): void {
-    const start = truncate(message.content.replace(/\s+/g, " "), 50);
+    const start = truncate(plainOf(message).replace(/\s+/g, " "), 50);
     this.#host.push(
       new Confirm(this.#host, {
         title: t("Delete this message?"),

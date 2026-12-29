@@ -209,6 +209,12 @@ msgstr "Filtrar os canais"
 msgid "Forward"
 msgstr "Avançar"
 
+msgid "Forwarded"
+msgstr "Encaminhada"
+
+msgid "Forwarded from {place}"
+msgstr "Encaminhada de {place}"
+
 msgid "General"
 msgstr "Geral"
 
@@ -602,8 +608,8 @@ msgstr "O canal em que você estava não está mais disponível."
 msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
 msgstr "O código não cabe nesta janela. Aumente-a, ou use o e-mail com Alt+Q."
 
-msgid "The original message was deleted."
-msgstr "A mensagem original foi excluída."
+msgid "The original message is not available."
+msgstr "A mensagem original não está disponível."
 
 msgid "The system keyring is unavailable."
 msgstr "O chaveiro do sistema não está disponível."
@@ -662,6 +668,9 @@ msgstr "Verificar"
 msgid "Voice channels aren't supported yet."
 msgstr "Canais de voz ainda não são suportados."
 
+msgid "Voice message"
+msgstr "Mensagem de voz"
+
 msgid "Welcome"
 msgstr "Boas-vindas"
 
@@ -706,6 +715,9 @@ msgstr "[um tipo de mensagem que o Tcord ainda não mostra]"
 
 msgid "[a notice Tcord cannot show yet]"
 msgstr "[um aviso que o Tcord ainda não mostra]"
+
+msgid "[spoiler: {name}]"
+msgstr "[spoiler: {name}]"
 
 msgid "[sticker: {name}]"
 msgstr "[figurinha: {name}]"
@@ -844,6 +856,9 @@ msgstr "abrir"
 
 msgid "people"
 msgstr "pessoas"
+
+msgid "picture"
+msgstr "imagem"
 
 msgid "preset: {preset}"
 msgstr "conjunto: {preset}"

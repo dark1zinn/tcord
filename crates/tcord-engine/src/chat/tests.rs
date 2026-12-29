@@ -585,6 +585,28 @@ fn a_message_carries_the_names_it_mentions() {
 }
 
 #[test]
+fn names_come_from_embeds_and_forwards_too() {
+    let mut chat = store();
+    chat.begin_history("10");
+    let changes = create(
+        &mut chat,
+        message_with(
+            "8",
+            json!({
+                "message_reference": {"type": 1, "message_id": "3", "channel_id": "11"},
+                "message_snapshots": [{"message": {
+                    "content": "<@5>", "mentions": [{"id": "5", "username": "eva"}],
+                }}],
+                "embeds": [{"description": "<@&7>", "fields": [{"name": "a", "value": "<#10>"}]}],
+            }),
+        ),
+    );
+    let (view, _) = upserted(&changes);
+    let names: Vec<&str> = view.names.iter().map(|name| name.name.as_str()).collect();
+    assert_eq!(names, ["eva", "r7", "c10", "c11"]);
+}
+
+#[test]
 fn clearing_forgets_everything() {
     let mut chat = store();
     chat.set_history("10", page(&["5"]), false, false);
