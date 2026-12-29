@@ -15,6 +15,7 @@ jiff = "0.2"
 flate2 = "1"
 futures-util = "0.3"
 getrandom = { version = "0.4", features = ["sys_rng"] }
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 # Keychain, Credential Manager, or the Secret Service over a pure-Rust D-Bus client.
 keyring = "4.2"
 reqwest = { version = "0.12", default-features = false, features = ["gzip", "json", "rustls-tls", "stream"] }
@@ -26,6 +27,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 tokio-util = { version = "0.7", features = ["rt"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 url = "2"
 
 [features]
@@ -35,4 +37,5 @@ test-hosts = []
 [dev-dependencies]
 tcord-engine = { path = ".", features = ["test-hosts"] }
 tokio = { version = "1", features = ["full", "test-util"] }
+ts-rs = { version = "12", default-features = false }
 wiremock = "0.6"

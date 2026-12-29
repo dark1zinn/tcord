@@ -1,0 +1,13 @@
+# `bun fmt` formats the TypeScript project only.
+.agents/
+.github/
+.tack/
+docs/
+new-roadmap/
+pkgs/
+tests/
+*.md
+*.toml
+*.lock
+# Written by ts-rs.
+src/engine/generated/

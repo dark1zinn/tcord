@@ -1,6 +1,6 @@
 # Rust workspace. Python packages are managed by uv (see pyproject.toml).
 [workspace]
-members = ["crates/tcord-engine", "pkgs/tcord-core"]
+members = ["crates/tcord-engine", "crates/tcord-node", "pkgs/tcord-core"]
 resolver = "2"
 
 [workspace.lints.rust]
@@ -37,6 +37,16 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.crypto-primes]
+opt-level = 3
+
+# Decoding pictures is too slow to test unoptimized.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.gif]
+opt-level = 3
+
+[profile.dev.package.weezl]
 opt-level = 3
 
 [profile.release]

@@ -44,9 +44,9 @@ lint: disk-guard
 deny:
     cargo deny --locked check
 
-# Run the Rust engine tests
+# Run the Rust tests
 test-rust: disk-guard
-    {{_nice}} cargo test -j 4 --locked -p tcord-engine
+    {{_nice}} cargo test -j 4 --locked -p tcord-engine -p tcord-node
 
 # Build the extension and run the Python test suites
 test-py: core
@@ -70,8 +70,14 @@ i18n-compile:
 i18n-check: i18n-compile
     git diff --exit-code -- {{_locale}}
 
+# Check and test the TypeScript app
+app: disk-guard
+    bun install --frozen-lockfile
+    {{_nice}} bun run native:dev
+    bun run ci
+
 # Everything CI checks
-check: lint deny test-rust test-py i18n-check
+check: lint deny test-rust test-py i18n-check app
 
 # Create a new pkg
 [arg('name', pattern='^[a-zA-Z0-9_-]+$')]
