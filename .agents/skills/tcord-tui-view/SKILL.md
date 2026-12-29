@@ -13,7 +13,7 @@ are changing. For OpenTUI's API, use its own skill at the pinned version.
 
 - Paint through `Canvas` from session state. A painter reads state; it never changes it.
 - Draw only visible rows. Do no decoding, parsing or awaiting while painting.
-- Measure text with `Bun.stringWidth` and cut it with the helpers in `text.ts`, never `slice`.
+- Measure and cut text with the helpers in `src/core/text.ts`, never `length` or `slice`.
 - Use theme names, not literal colours. Give every state a symbol or word as well as a colour.
 - Icons come from the icon table with all three sets. Layout must not change between sets.
 - Kitty images are placeholder cells from `images/kitty.ts`. Send an image once, delete it on exit.

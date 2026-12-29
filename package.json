@@ -29,5 +29,8 @@
     "dependency-cruiser": "18.9.1",
     "knip": "6.57.0",
     "typescript": "6.0.3"
+  },
+  "dependencies": {
+    "@opentui/core": "0.9.19"
   }
 }
