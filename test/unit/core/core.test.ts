@@ -64,7 +64,7 @@ test("texts are filled in and translated", () => {
     ["{n} day", ["{n} dia", "{n} dias"]],
     ["Untranslated", [""]],
   ]);
-  useCatalogue({ texts, plural: (count) => Number(count > 1) });
+  useCatalogue({ language: "pt-BR", texts, plural: (count) => Number(count > 1) });
   expect(t("Hello {name}", { name: "Ana" })).toBe("Olá, Ana");
   expect(tn("{n} day", "{n} days", 0)).toBe("0 dia");
   expect(tn("{n} day", "{n} days", 2)).toBe("2 dias");

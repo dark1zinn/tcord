@@ -4,7 +4,7 @@ import { defaultSettings } from "../../../src/core/config/settings.ts";
 import { KeyReader, Keymap } from "../../../src/tui/keymap/keymap.ts";
 import { Screen, type ScreenApp } from "../../../src/tui/screen.ts";
 import { resolveThemeName } from "../../../src/tui/theme/detect.ts";
-import { GLYPHS } from "../../../src/tui/theme/glyphs.ts";
+import { GLYPHS } from "../../../src/core/glyphs.ts";
 import { THEMES } from "../../../src/tui/theme/themes.ts";
 
 const { stdin, stdout, env } = process;

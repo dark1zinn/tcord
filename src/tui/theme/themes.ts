@@ -1,29 +1,9 @@
 /** Colours by meaning. test/unit/tui/themes.test.ts checks that every pair can be read. */
 import type { Hex } from "../../core/color.ts";
 import type { THEME_NAMES } from "../../core/config/settings.ts";
+import type { Token } from "../../render/line.ts";
 
-export interface Theme {
-  /** Behind messages. */
-  background: Hex;
-  /** Behind the side panes, popups and code. */
-  surface: Hex;
-  /** Behind the marked row. */
-  selection: Hex;
-  text: Hex;
-  /** Times, hints, and whatever is quiet. */
-  muted: Hex;
-  /** Focus, and what is active. */
-  accent: Hex;
-  link: Hex;
-  /** Mentions of the user. */
-  mention: Hex;
-  error: Hex;
-  success: Hex;
-  /** Quiet lines. */
-  border: Hex;
-}
-
-export type ThemeToken = keyof Theme;
+export type Theme = Readonly<Record<Token, Hex>>;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const THEMES: Readonly<Record<ThemeName, Theme>> = {

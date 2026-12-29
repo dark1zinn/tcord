@@ -10,6 +10,7 @@ import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts"
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
 import type { User } from "../../src/engine/generated/User.ts";
 import { EngineError, type EnginePort, type PreparedImage } from "../../src/engine/port.ts";
+import { channel, message, user } from "./build.ts";
 import * as world from "./world.ts";
 
 const PAGE = 50;
@@ -17,74 +18,8 @@ const PAGE = 50;
 const fail = (code: ErrorCode, message: string = code, status: number | null = null): EngineError =>
   new EngineError({ code, message, retryAfter: null, status, discordCode: null });
 
-const user = (raw: { id: string; username: string; global_name?: string }): User => ({
-  id: raw.id,
-  username: raw.username,
-  globalName: raw.global_name ?? null,
-  avatar: null,
-  avatarDecoration: null,
-  bot: false,
-});
-
 const ME = user(world.ME);
 const FRIEND = user(world.FRIEND);
-
-const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem => ({
-  id,
-  kind: "text",
-  name: null,
-  title: fields.name ?? "",
-  guildId: null,
-  position: 0,
-  parentId: null,
-  lastMessageId: null,
-  lastReadId: null,
-  readable: true,
-  topic: null,
-  recipients: [],
-  ownerId: null,
-  threadMetadata: null,
-  messageCount: null,
-  joined: false,
-  unread: false,
-  mentions: 0,
-  accessible: true,
-  writable: true,
-  ...fields,
-});
-
-const message = (
-  id: string,
-  channelId: string,
-  author: User,
-  content: string,
-  fields: Partial<ChatMessage> = {},
-): ChatMessage => ({
-  id,
-  channelId,
-  guildId: channelId === world.DIRECT ? null : world.GUILD.id,
-  author,
-  authorName: author.globalName ?? author.username,
-  authorColor: null,
-  member: null,
-  content,
-  names: [],
-  timestamp: Date.UTC(2026, 0, 1),
-  editedTimestamp: null,
-  kind: 0,
-  mentions: [],
-  mentionRoleIds: [],
-  mentionEveryone: false,
-  mentionsMe: false,
-  attachments: [],
-  embeds: [],
-  stickers: [],
-  referenced: null,
-  thread: null,
-  nonce: null,
-  state: "sent",
-  ...fields,
-});
 
 const byId = (left: ChatMessage, right: ChatMessage): number =>
   Number(left.state !== "sent") - Number(right.state !== "sent") ||

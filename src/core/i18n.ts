@@ -4,12 +4,17 @@ type Values = Record<string, string | number>;
 
 /** Translations by English text. Texts with a plural have one entry for each of its forms. */
 export interface Catalogue {
+  /** Such as `pt-BR`. */
+  language: string;
   texts: ReadonlyMap<string, readonly string[]>;
   /** Which form a number takes. */
   plural(count: number): number;
 }
 
 let current: Catalogue | null = null;
+
+/** For dates and numbers. */
+export const language = (): string => current?.language ?? "en";
 
 /** Null is English. */
 export function useCatalogue(catalogue: Catalogue | null): void {
