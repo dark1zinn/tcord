@@ -8,6 +8,7 @@ pub mod error;
 pub mod gateway;
 pub mod http;
 pub mod identity;
+mod limits;
 pub mod media;
 pub mod models;
 mod remote_auth;

@@ -3,18 +3,23 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-use reqwest::{Client, Method, Response};
+use reqwest::{Client, Method, Response, redirect};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
 use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::error::{EngineError, Result};
 use crate::identity;
+use crate::limits::{checked_url, server_seconds};
 
 pub const DEFAULT_API_BASE: &str = "https://discord.com/api/v9";
 
 /// 429 waits up to this long are retried transparently (once); longer ones are reported.
-const MAX_TRANSPARENT_RETRY: f64 = 5.0;
+const MAX_TRANSPARENT_RETRY: Duration = Duration::from_secs(5);
+/// Requests wait this long for a used-up limit to reset; longer waits are reported instead.
+const MAX_CAPACITY_WAIT: Duration = Duration::from_secs(60);
+/// Largest response body accepted, after decompression.
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 /// Self-imposed invalid-request budget, far below Discord's 10,000 / 10 min ban threshold.
 const INVALID_REQUEST_LIMIT: usize = 2_000;
 const INVALID_REQUEST_WINDOW: Duration = Duration::from_secs(600);
@@ -49,6 +54,8 @@ impl DiscordHttp {
     }
 
     pub fn with_locale(base: Option<String>, locale: &str) -> Result<Self> {
+        let base = base.unwrap_or_else(|| DEFAULT_API_BASE.into());
+        let https_only = checked_url(&base)?.scheme() == "https";
         let mut headers = HeaderMap::new();
         let header = |value: String| {
             HeaderValue::from_str(&value)
@@ -69,14 +76,15 @@ impl DiscordHttp {
             .user_agent(identity::user_agent())
             .default_headers(headers)
             .gzip(true)
+            // Discord's API never redirects. Following one would send the token or password to
+            // an address the response chose.
+            .redirect(redirect::Policy::none())
+            .https_only(https_only)
             .build()
             .map_err(|error| EngineError::Network(error.to_string()))?;
         Ok(Self {
             client,
-            base: base
-                .unwrap_or_else(|| DEFAULT_API_BASE.into())
-                .trim_end_matches('/')
-                .to_owned(),
+            base: base.trim_end_matches('/').to_owned(),
             limits: Mutex::new(Limits::default()),
         })
     }
@@ -110,13 +118,10 @@ impl DiscordHttp {
             self.record(&route, status, &headers, &body);
 
             if status == 429 && !retried_429 {
-                let retry_after = body
-                    .get("retry_after")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(1.0);
+                let retry_after = retry_after(&body);
                 if retry_after <= MAX_TRANSPARENT_RETRY {
                     retried_429 = true;
-                    sleep(Duration::from_secs_f64(retry_after)).await;
+                    sleep(retry_after).await;
                     continue;
                 }
             }
@@ -176,7 +181,8 @@ impl DiscordHttp {
             .map_err(|error| EngineError::Network(error.without_url().to_string()))
     }
 
-    /// Block until neither the global limit nor the route's bucket forbids a request.
+    /// Block until neither the global limit nor the route's bucket forbids a request. Fails when
+    /// that takes longer than [`MAX_CAPACITY_WAIT`].
     async fn wait_for_capacity(&self, route: &str) -> Result<()> {
         loop {
             let wait_until = {
@@ -204,7 +210,16 @@ impl DiscordHttp {
                     .get(route)
                     .filter(|(remaining, reset)| *remaining == 0 && *reset > now)
                     .map(|(_, reset)| *reset);
-                global.into_iter().chain(bucket).max()
+                let until = global.into_iter().chain(bucket).max();
+                if let Some(wait) = until.map(|until| until - now)
+                    && wait > MAX_CAPACITY_WAIT
+                {
+                    return Err(EngineError::RateLimited {
+                        retry_after: wait.as_secs_f64(),
+                        global: global.is_some(),
+                    });
+                }
+                until
             };
             match wait_until {
                 Some(until) => sleep_until(until).await,
@@ -224,22 +239,14 @@ impl DiscordHttp {
         };
         if let (Some(remaining), Some(reset_after)) = (
             number("x-ratelimit-remaining"),
-            number("x-ratelimit-reset-after"),
+            number("x-ratelimit-reset-after").and_then(server_seconds),
         ) {
-            limits.buckets.insert(
-                route.to_owned(),
-                (
-                    remaining as u64,
-                    now + Duration::from_secs_f64(reset_after.max(0.0)),
-                ),
-            );
+            limits
+                .buckets
+                .insert(route.to_owned(), (remaining as u64, now + reset_after));
         }
         if status == 429 && body.get("global").and_then(Value::as_bool) == Some(true) {
-            let retry_after = body
-                .get("retry_after")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0);
-            limits.global_until = Some(now + Duration::from_secs_f64(retry_after.max(0.0)));
+            limits.global_until = Some(now + retry_after(body));
         }
         let shared = headers
             .get("x-ratelimit-scope")
@@ -250,11 +257,26 @@ impl DiscordHttp {
     }
 }
 
-async fn read_body(response: Response) -> Result<Value> {
-    let bytes = response
-        .bytes()
+/// How long a 429 response asks to wait (one second when it does not say).
+fn retry_after(body: &Value) -> Duration {
+    body.get("retry_after")
+        .and_then(Value::as_f64)
+        .and_then(server_seconds)
+        .unwrap_or(Duration::from_secs(1))
+}
+
+async fn read_body(mut response: Response) -> Result<Value> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|error| EngineError::Network(error.without_url().to_string()))?;
+        .map_err(|error| EngineError::Network(error.without_url().to_string()))?
+    {
+        if bytes.len() + chunk.len() > MAX_BODY_BYTES {
+            return Err(EngineError::Protocol("response too large".into()));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
     Ok(if bytes.is_empty() {
         Value::Null
     } else {

@@ -2301,6 +2301,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
+ "url",
  "wiremock",
 ]
 
