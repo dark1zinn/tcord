@@ -1,29 +1,61 @@
-/** The command line. Commands are loaded when used, so that `--version` answers at once. */
-import { parseArgs } from "node:util";
+/** The command line. */
+import { defineCommand, runCommand } from "citty";
 import { version } from "../../package.json";
-import { type Paths, resolvePaths } from "../core/paths.ts";
+import { resolvePaths } from "../core/paths.ts";
 import type { EngineOptions } from "../engine/client.ts";
+import { type Command, findCommand, type FoundCommand, problemWith, resolved } from "./args.ts";
+import { CliError, type Context, type Interface } from "./context.ts";
 
-const HELP = `Tcord ${version}: Discord in the terminal
+/** Commands are loaded when they are used: most need the engine, which takes a while to unpack. */
+export const rootCommand = (context: Context): Command => {
+  const root: Command = defineCommand({
+    meta: { description: "Discord in the terminal. Without a command, the interface opens." },
+    subCommands: {
+      login: () => import("./commands/account.ts").then(({ login }) => login(context)),
+      logout: () => import("./commands/account.ts").then(({ logout }) => logout(context)),
+      config: () => import("./commands/config.ts").then(({ config }) => config(context)),
+      doctor: () => import("./commands/doctor.ts").then(({ doctor }) => doctor(context)),
+      completions: () =>
+        import("./commands/completions.ts").then(({ completions }) => completions(() => root)),
+      "self-test": () =>
+        import("./commands/self-test.ts").then(({ selfTest }) => selfTest(context)),
+    },
+  });
+  return root;
+};
 
-  tcord                  Open the interface.
-  tcord self-test        Check that this build works, without an account.
-  tcord --version
-  tcord --help
+const OPTIONS = `
+Options:
+  --config FILE     Use other settings
+  --debug           Write a log
+  --server ADDRESS  For tests: use a server on this machine instead of Discord
+  -h, --help        Show this, or the help of a command
+  -v, --version     Print the version`;
 
-  --config <file>        Use other settings.
-  --debug                Write a log.
-  --server <address>     For tests: use a server on this machine instead of Discord,
-                         and do not save the login. With self-test, also log in,
-                         connect, read and send there.
-`;
-
-/** Opens the interface. It is passed in, because commands never load it. */
-type OpenInterface = (options: {
-  paths: Paths;
-  engine: EngineOptions;
-  debug: boolean;
-}) => Promise<number>;
+async function helpFor({ command, path }: FoundCommand): Promise<string> {
+  const commands = Object.entries((await resolved(command.subCommands)) ?? {});
+  const args = Object.entries((await resolved(command.args)) ?? {});
+  const describe = async (name: string, child: Command): Promise<string> =>
+    `  ${name.padEnd(16)}  ${(await resolved(child.meta))?.description ?? ""}`;
+  const usage = [
+    ...path,
+    ...(commands.length > 0 ? ["[command]"] : []),
+    ...args.map(([name, { type }]) => (type === "positional" ? name.toUpperCase() : `[--${name}]`)),
+  ];
+  const lines = [
+    `Usage: ${usage.join(" ")}`,
+    "",
+    (await resolved(command.meta))?.description ?? "",
+  ];
+  if (commands.length > 0) lines.push("", "Commands:");
+  for (const [name, child] of commands) lines.push(await describe(name, await resolved(child)));
+  if (args.length > 0) lines.push("");
+  for (const [name, { type, description = "" }] of args) {
+    const shown = type === "positional" ? name.toUpperCase() : `--${name}`;
+    lines.push(`  ${shown.padEnd(16)}  ${description}`);
+  }
+  return `${lines.join("\n")}\n${path.length === 1 ? OPTIONS : ""}`;
+}
 
 /** The engine's options for a test server such as test/fakes/discord.ts. */
 export const testServer = (address: string): EngineOptions => ({
@@ -33,56 +65,50 @@ export const testServer = (address: string): EngineOptions => ({
   memoryStore: true,
 });
 
-/** Runs a command and returns the exit code. */
-export async function main(argv: string[], openInterface: OpenInterface): Promise<number> {
-  let parsed;
-  try {
-    parsed = parseArgs({
-      args: argv,
-      allowPositionals: true,
-      options: {
-        config: { type: "string" },
-        debug: { type: "boolean", default: false },
-        help: { type: "boolean", short: "h" },
-        server: { type: "string" },
-        version: { type: "boolean", short: "v" },
-      },
-    });
-  } catch (error) {
-    return misused(error instanceof Error ? error.message : String(error));
+/** Options that work with every command, wherever they stand. */
+function takeOptions(argv: readonly string[]) {
+  const options = { config: "", server: "", debug: false, help: false, version: false };
+  const rest: string[] = [];
+  for (let at = 0; at < argv.length; at++) {
+    const arg = argv[at]!;
+    const [name = "", ...value] = arg.split("=");
+    if (name === "--config" || name === "--server") {
+      const given = value.length > 0 ? value.join("=") : argv[++at];
+      if (!given) throw new CliError(`${name} needs a value`, 2);
+      options[name === "--config" ? "config" : "server"] = given;
+    } else if (arg === "--debug") options.debug = true;
+    else if (arg === "--help" || arg === "-h") options.help = true;
+    else if (arg === "--version" || arg === "-v") options.version = true;
+    else rest.push(arg);
   }
-  const { positionals, values } = parsed;
-  const [command, ...rest] = positionals;
-  if (values.version) {
-    console.log(version);
-    return 0;
-  }
-  if (values.help) {
-    console.log(HELP);
-    return 0;
-  }
-  if (rest.length > 0) return misused(`Unexpected argument '${rest[0]}'`);
-  if (command !== undefined && command !== "self-test") {
-    return misused(`Unknown command '${command}'`);
-  }
-  const { config, debug, server } = values;
-  try {
-    if (command === undefined) {
-      const paths = resolvePaths();
-      if (config !== undefined) paths.settings = config;
-      return await openInterface({ paths, debug, engine: server ? testServer(server) : {} });
-    }
-    // Not a static import: that would unpack and load the engine for `--version` as well, and a
-    // failure to load it could not be reported here.
-    const { selfTest } = await import("./self-test.ts");
-    return await selfTest(server === undefined ? null : testServer(server));
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
+  return { options, rest };
 }
 
-function misused(reason: string): number {
-  console.error(`${reason}\n\n${HELP}`);
-  return 2;
+/** Runs a command and returns the exit code. */
+export async function main(argv: readonly string[], tui: Interface): Promise<number> {
+  try {
+    const { options, rest } = takeOptions(argv);
+    if (options.version) {
+      console.log(version);
+      return 0;
+    }
+    const paths = resolvePaths();
+    if (options.config) paths.settings = options.config;
+    const engine = options.server ? testServer(options.server) : {};
+    const { debug } = options;
+    const root = rootCommand({ paths, engine, debug, env: process.env, tui });
+    const found = await findCommand(root, rest);
+    if (options.help) {
+      console.log(await helpFor(found));
+      return 0;
+    }
+    if (rest.length === 0) return await tui.open({ paths, engine, debug });
+    const problem = await problemWith(found);
+    if (problem) throw new CliError(`${problem}\n\n${await helpFor(found)}`, 2);
+    await runCommand(found.command, { rawArgs: found.args });
+    return 0;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return error instanceof CliError ? error.exitCode : 1;
+  }
 }

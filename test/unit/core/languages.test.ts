@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { problemsOf, textsOf } from "../../../scripts/locale.ts";
 import { t, tn, useCatalogue } from "../../../src/core/i18n.ts";
-import { systemLanguage, useLanguage } from "../../../src/core/languages.ts";
+import { localeOf, systemLanguage, useLanguage } from "../../../src/core/languages.ts";
 import { parsePo } from "../../../src/core/po.ts";
 
 afterEach(() => useCatalogue(null));
@@ -10,9 +10,11 @@ test("the system's language is used unless another one is chosen", () => {
   expect(systemLanguage({ LANG: "pt_BR.UTF-8" })).toBe("pt_BR");
   expect(systemLanguage({ LANG: "pt_BR.UTF-8", LC_ALL: "es_AR.UTF-8" })).toBe("es");
   expect(systemLanguage({ LANG: "de_DE.UTF-8", LC_ALL: "" })).toBe("en");
-  expect(useLanguage("auto", { LANG: "es_ES.UTF-8" })).toBe("es-ES");
+  expect(localeOf("auto", { LANG: "es_ES.UTF-8" })).toBe("es-ES");
+  useLanguage("auto", { LANG: "es_ES.UTF-8" });
   expect(t("Reply")).toBe("Responder");
-  expect(useLanguage("en", { LANG: "es_ES.UTF-8" })).toBe("en-US");
+  expect(localeOf("en", { LANG: "es_ES.UTF-8" })).toBe("en-US");
+  useLanguage("en", { LANG: "es_ES.UTF-8" });
   expect(t("Reply")).toBe("Reply");
 });
 

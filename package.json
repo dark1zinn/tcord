@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@opentui/core": "0.9.19",
-    "@opentui/qrcode": "0.9.19"
+    "@opentui/qrcode": "0.9.19",
+    "citty": "0.2.2"
   }
 }

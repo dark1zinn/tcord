@@ -1,11 +1,11 @@
 /** Everything before the chat: the account risk, logging in, connecting, and what failed. */
-import { ErrorCorrectionLevel, QRCode } from "@opentui/qrcode";
 import { version } from "../../../package.json";
 import { t } from "../../core/i18n.ts";
 import { textFile } from "../../core/files.ts";
 import { truncate, width, wrapWords } from "../../core/text.ts";
 import type { MfaMethod } from "../../engine/generated/MfaMethod.ts";
 import { RISK } from "../../core/risk.ts";
+import { qrSquares } from "../../render/qr.ts";
 import { describeFailure } from "../../session/errors.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import { TextInput } from "../input.ts";
@@ -18,19 +18,6 @@ const CARD_WIDTH = 60;
 
 const methodName = (method: MfaMethod): string =>
   ({ totp: t("Authenticator app"), sms: t("SMS"), backup: t("Backup code") })[method];
-
-/** The dark squares of a code, with the light border that cameras need. */
-function qrModules(text: string): boolean[][] {
-  const code = QRCode.encodeText(text, ErrorCorrectionLevel.L, { boostEcl: false });
-  const border = 2;
-  return Array.from({ length: code.size + 2 * border }, (_, y) =>
-    Array.from({ length: code.size + 2 * border }, (_unused, x) => {
-      const [column, row] = [x - border, y - border];
-      const isInside = column >= 0 && row >= 0 && column < code.size && row < code.size;
-      return isInside && code.getModule(column, row);
-    }),
-  );
-}
 
 export class Login implements Layer {
   readonly #host: Host;
@@ -526,7 +513,7 @@ export class Login implements Layer {
         problem ? [problem, "", t("Press Enter for a new code.")] : [t("Generating QR code…")],
       );
     }
-    if (this.#qr?.url !== qrUrl) this.#qr = { url: qrUrl, modules: qrModules(qrUrl) };
+    if (this.#qr?.url !== qrUrl) this.#qr = { url: qrUrl, modules: qrSquares(qrUrl) };
     const { modules } = this.#qr;
     const rows = Math.ceil(modules.length / 2);
     const left = 2;
