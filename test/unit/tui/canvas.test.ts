@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Canvas, hitAt } from "../../../src/tui/canvas.ts";
-import { GLYPHS } from "../../../src/tui/theme/glyphs.ts";
+import { GLYPHS } from "../../../src/core/glyphs.ts";
 import { THEMES } from "../../../src/tui/theme/themes.ts";
 import { PlainSurface } from "../../fakes/surface.ts";
 

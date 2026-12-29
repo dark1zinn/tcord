@@ -10,7 +10,7 @@ import {
 } from "@opentui/core";
 import { Canvas, type Hit, hitAt } from "./canvas.ts";
 import { type Key, keysFromEvent } from "./keymap/keys.ts";
-import type { Glyphs } from "./theme/glyphs.ts";
+import type { Glyphs } from "../core/glyphs.ts";
 import type { Theme } from "./theme/themes.ts";
 
 export interface ScreenApp {

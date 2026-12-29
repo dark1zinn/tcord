@@ -3,22 +3,10 @@
  * registered on the way, so they always match the screen. Copied from `wv` and reduced.
  */
 import { type OptimizedBuffer, RGBA, TextAttributes } from "@opentui/core";
-import type { Hex } from "../core/color.ts";
 import { cells, skipCells, takeCells, truncate, width } from "../core/text.ts";
-import type { Glyphs } from "./theme/glyphs.ts";
-import type { Theme, ThemeToken } from "./theme/themes.ts";
-
-/** A colour of the theme, or a fixed one such as a role's. */
-export type Color = ThemeToken | Hex;
-
-export interface TextStyle {
-  bg?: Color;
-  bold?: boolean;
-  dim?: boolean;
-  italic?: boolean;
-  underline?: boolean;
-  strike?: boolean;
-}
+import type { Glyphs } from "../core/glyphs.ts";
+import type { Color, Line, TextStyle, Token } from "../render/line.ts";
+import type { Theme } from "./theme/themes.ts";
 
 export interface Rect {
   x: number;
@@ -85,7 +73,7 @@ export class Canvas {
   }
 
   ink(color: Color): RGBA {
-    return ink(color.startsWith("#") ? color : this.theme[color as ThemeToken]);
+    return ink(color.startsWith("#") ? color : this.theme[color as Token]);
   }
 
   fill(rect: Rect, color: Color): void {
@@ -119,6 +107,16 @@ export class Canvas {
     return width(shown);
   }
 
+  /** Draw styled text and return its width. `base` is for spans without a colour of their own. */
+  line(x: number, y: number, line: Line, base: Color = "text"): number {
+    let at = x;
+    for (const span of line) {
+      this.text(at, y, span.text, span.fg ?? base, span);
+      at += width(span.text);
+    }
+    return at - x;
+  }
+
   /** Text that ends before column `right`. Returns the column it starts in. */
   textRight(right: number, y: number, text: string, color: Color, style: TextStyle = {}): number {
     const x = right - width(cells(text));
@@ -126,8 +124,8 @@ export class Canvas {
     return x;
   }
 
-  /** A line across `rect.w` cells. */
-  line(x: number, y: number, length: number, glyph: string, color: Color): void {
+  /** One character over and over. */
+  rule(x: number, y: number, length: number, glyph: string, color: Color): void {
     if (length > 0) this.text(x, y, takeCells(glyph.repeat(length), length), color);
   }
 

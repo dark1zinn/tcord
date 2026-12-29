@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { contrast } from "../../../src/core/color.ts";
 import { width } from "../../../src/core/text.ts";
-import { drawsNerdIcons, GLYPHS } from "../../../src/tui/theme/glyphs.ts";
+import { drawsNerdIcons, GLYPHS } from "../../../src/core/glyphs.ts";
 import { type ThemeName, THEMES } from "../../../src/tui/theme/themes.ts";
 
 describe.each(Object.keys(THEMES) as ThemeName[])("%s", (name) => {
