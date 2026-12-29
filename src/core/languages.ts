@@ -19,18 +19,19 @@ export function systemLanguage(env: Record<string, string | undefined>): Exclude
   return /^es/i.test(locale) ? "es" : "en";
 }
 
-/** Returns Discord's name for the language. */
-export function useLanguage(wanted: Language, env: Record<string, string | undefined>): string {
+/** Discord's name for the language. */
+export function localeOf(wanted: Language, env: Record<string, string | undefined>): string {
   const language = wanted === "auto" ? systemLanguage(env) : wanted;
-  if (language === "en") {
-    useCatalogue(null);
-    return "en-US";
-  }
+  return language === "en" ? "en-US" : CATALOGUES[language].tag;
+}
+
+export function useLanguage(wanted: Language, env: Record<string, string | undefined>): void {
+  const language = wanted === "auto" ? systemLanguage(env) : wanted;
+  if (language === "en") return useCatalogue(null);
   const { source, tag, plural } = CATALOGUES[language];
   const texts = new Map(
     parsePo(source).map((entry): [string, string[]] => [entry.id, entry.texts]),
   );
   const catalogue: Catalogue = { language: tag, texts, plural };
   useCatalogue(catalogue);
-  return tag;
 }

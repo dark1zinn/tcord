@@ -2,9 +2,8 @@
 import { defineCommand } from "citty";
 import { loadSettings } from "../../core/config/settings.ts";
 import { textFile } from "../../core/files.ts";
-import { useLanguage } from "../../core/languages.ts";
+import { localeOf } from "../../core/languages.ts";
 import { RISK } from "../../core/risk.ts";
-import { useCatalogue } from "../../core/i18n.ts";
 import { wrapWords } from "../../core/text.ts";
 import { openEngine } from "../../engine/client.ts";
 import type { AuthSnapshot } from "../../engine/generated/AuthSnapshot.ts";
@@ -27,9 +26,7 @@ async function withEngine(
   work: (engine: EnginePort) => Promise<void>,
 ): Promise<void> {
   const { settings } = await loadSettings(paths.settings);
-  const locale = useLanguage(settings.general.language, env);
-  // The commands themselves speak English.
-  useCatalogue(null);
+  const locale = localeOf(settings.general.language, env);
   const engine = openEngine({ locale, cacheDir: paths.media, ...options });
   try {
     await work(engine);
@@ -151,6 +148,20 @@ export const login = (context: Context) =>
       }),
   });
 
+/** What to say after a logout; throws when it was not complete. */
+export function logoutResult(saved: AuthSnapshot, answer: AuthSnapshot): string {
+  if (answer.failure) throw new CliError(describeFailure(answer.failure, answer.retryAfter));
+  if (answer.revokeFailed) {
+    throw new CliError(
+      "Logged out here, but Discord did not confirm that the session ended. " +
+        "You can end it in Discord under Settings > Devices.",
+    );
+  }
+  if (saved.kind === "authenticated") return `Logged out ${saved.user?.username}.`;
+  // There was a login, but Discord could not be asked whose.
+  return saved.failure === "network" ? "Logged out." : "Nobody was logged in.";
+}
+
 export const logout = (context: Context) =>
   defineCommand({
     meta: { description: "End the session on Discord and delete what is saved of it" },
@@ -160,14 +171,6 @@ export const logout = (context: Context) =>
         const saved = await engine.resume();
         const answer = await engine.logout();
         await Promise.all([textFile(paths.drafts).write(null), textFile(paths.state).write(null)]);
-        if (answer.failure) throw new CliError(describeFailure(answer.failure, answer.retryAfter));
-        if (answer.revokeFailed) {
-          throw new CliError(
-            "Logged out here, but Discord did not confirm that the session ended. " +
-              "You can end it in Discord under Settings > Devices.",
-          );
-        }
-        const wasIn = saved.kind === "authenticated";
-        console.log(wasIn ? `Logged out ${saved.user?.username}.` : "Nobody was logged in.");
+        console.log(logoutResult(saved, answer));
       }),
   });

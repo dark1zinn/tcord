@@ -3,6 +3,7 @@ import { defineCommand } from "citty";
 import { tmpdir } from "node:os";
 import { version } from "../../../package.json";
 import { loadSettings, type Settings } from "../../core/config/settings.ts";
+import { localeOf } from "../../core/languages.ts";
 import type { Finding } from "../../core/finding.ts";
 import { wrapWords } from "../../core/text.ts";
 import type * as Client from "../../engine/client.ts";
@@ -25,7 +26,10 @@ async function settingsFile({ paths, tui }: Context): Promise<[Settings, Finding
 }
 
 /** The engine is unpacked into the temporary folder, which must allow running it. */
-async function engineAndLogin({ engine: options }: Context): Promise<Finding[]> {
+async function engineAndLogin(
+  { engine: options, env }: Context,
+  { general }: Settings,
+): Promise<Finding[]> {
   let client: typeof Client;
   try {
     client = await import("../../engine/client.ts");
@@ -41,7 +45,7 @@ async function engineAndLogin({ engine: options }: Context): Promise<Finding[]> 
     state: "ok",
     text: `runs from ${process.env.BUN_TMPDIR ?? tmpdir()}`,
   };
-  const engine = client.openEngine(options);
+  const engine = client.openEngine({ locale: localeOf(general.language, env), ...options });
   try {
     // This asks the keyring, and Discord whether the login is still good.
     const { kind, user, failure, retryAfter } = await engine.resume();
@@ -98,7 +102,7 @@ export const doctor = (context: Context) =>
       });
       const [settings, file] = await settingsFile(context);
       const findings = [
-        ...(await engineAndLogin(context)),
+        ...(await engineAndLogin(context, settings)),
         file,
         ...(await tui.inspectTerminal(settings)),
         browser(env),

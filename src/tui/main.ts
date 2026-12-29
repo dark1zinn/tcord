@@ -1,7 +1,7 @@
 /** Runs the interface from the first question to the terminal until the user leaves. */
 import { createCliRenderer } from "@opentui/core";
 import { loadSettings } from "../core/config/settings.ts";
-import { useLanguage } from "../core/languages.ts";
+import { localeOf, useLanguage } from "../core/languages.ts";
 import { fileLog, type Log } from "../core/log.ts";
 import { openUrl } from "../core/open.ts";
 import type { Paths } from "../core/paths.ts";
@@ -30,12 +30,12 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
   }
   const { paths, debug } = options;
   const { settings, warnings } = await loadSettings(paths.settings);
-  const locale = useLanguage(settings.general.language, env);
+  useLanguage(settings.general.language, env);
   const log: Log = debug ? fileLog(paths.log) : () => {};
   // First, so that a missing module is reported on an ordinary screen.
   const engine = openEngine({
     // Discord hears of another language after a restart.
-    locale,
+    locale: localeOf(settings.general.language, env),
     cacheDir: paths.media,
     ...(debug && { logFile: paths.log, logLevel: "debug" }),
     ...options.engine,

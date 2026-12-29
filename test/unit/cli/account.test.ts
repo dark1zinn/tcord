@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { withQrCode } from "../../../src/cli/commands/account.ts";
+import { logoutResult, withQrCode } from "../../../src/cli/commands/account.ts";
 import { FakeEngine } from "../../fakes/engine.ts";
 
 const printed = spyOn(console, "error").mockImplementation(() => {});
@@ -35,4 +35,15 @@ test("a refusal on the phone ends the wait, too", async () => {
   const login = withQrCode(engine);
   engine.progress({ kind: "waitingForCredentials", failure: "qrCancelled" });
   expect((await login).failure).toBe("qrCancelled");
+});
+
+test("logging out says what happened, also when the login could not be checked before", async () => {
+  const engine = new FakeEngine();
+  const nobody = await engine.resume();
+  const done = await engine.logout();
+  expect(logoutResult(nobody, done)).toBe("Nobody was logged in.");
+  expect(logoutResult({ ...nobody, kind: "failed", failure: "network" }, done)).toBe("Logged out.");
+  engine.remembered = true;
+  expect(logoutResult(await engine.resume(), done)).toBe("Logged out me.");
+  expect(() => logoutResult(nobody, { ...done, revokeFailed: true })).toThrow("did not confirm");
 });
