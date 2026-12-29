@@ -1,48 +1,15 @@
 import { expect, test } from "bun:test";
-import { EventEmitter } from "node:events";
 import {
   colorFgBgIsLight,
   parseOsc11,
   queryBackground,
   resolveThemeName,
 } from "../../../src/tui/theme/detect.ts";
+import { FakeTty as Tty } from "../../fakes/tty.ts";
 
-/** A TTY stdin whose terminal answers each query write with `reply` (or nothing). */
-class FakeTty extends EventEmitter {
-  isTTY = true;
-  isRaw = false;
-  rawCalls: boolean[] = [];
-  paused = true;
-  written: string[] = [];
-  constructor(private readonly reply: string | null) {
-    super();
-  }
-  setRawMode(on: boolean) {
-    this.isRaw = on;
-    this.rawCalls.push(on);
-  }
-  resume() {
-    this.paused = false;
-  }
-  pause() {
-    this.paused = true;
-  }
-  /** The output side: the terminal answers on stdin. */
-  out = {
-    isTTY: true,
-    write: (s: string) => {
-      this.written.push(s);
-      // Split the reply in two chunks: real terminals may deliver it piecewise.
-      if (this.reply !== null) {
-        const r = this.reply;
-        queueMicrotask(() => {
-          this.emit("data", Buffer.from(r.slice(0, 5), "latin1"));
-          this.emit("data", Buffer.from(r.slice(5), "latin1"));
-        });
-      }
-    },
-  };
-}
+/** Answers in two parts, as terminals may do. */
+const terminal = (reply: string | null): Tty =>
+  new Tty(() => (reply === null ? [] : [reply.slice(0, 5), reply.slice(5)]));
 
 const DA1 = "\x1b[?62;22c";
 
@@ -56,7 +23,7 @@ test("parseOsc11 reads 1–4 hex digits per channel, BEL or ST terminated", () =
 });
 
 test("queryBackground restores raw mode and pauses stdin after a reply", async () => {
-  const tty = new FakeTty(`\x1b]11;rgb:f7f7/f8f8/fafa\x1b\\${DA1}`);
+  const tty = terminal(`\x1b]11;rgb:f7f7/f8f8/fafa\x1b\\${DA1}`);
   const rgb = await queryBackground(tty, tty.out, 1000);
   expect(rgb).toBe("#f7f8fa");
   expect(tty.written.join("")).toBe("\x1b]11;?\x1b\\\x1b[c");
@@ -66,20 +33,20 @@ test("queryBackground restores raw mode and pauses stdin after a reply", async (
 });
 
 test("a DA1 reply without OSC 11 ends the query at once (no timeout wait)", async () => {
-  const tty = new FakeTty(DA1);
+  const tty = terminal(DA1);
   const started = performance.now();
   expect(await queryBackground(tty, tty.out, 10_000)).toBeNull();
   expect(performance.now() - started).toBeLessThan(1000);
 });
 
 test("silence times out to null", async () => {
-  const tty = new FakeTty(null);
+  const tty = terminal(null);
   expect(await queryBackground(tty, tty.out, 5)).toBeNull();
   expect(tty.listenerCount("data")).toBe(0);
 });
 
 test("no query without a TTY on both ends", async () => {
-  const tty = new FakeTty(DA1);
+  const tty = terminal(DA1);
   tty.isTTY = false;
   expect(await queryBackground(tty, tty.out)).toBeNull();
   expect(tty.written).toEqual([]);
@@ -91,7 +58,7 @@ test("resolveThemeName: auto picks by background, NO_COLOR → mono, explicit wi
     reply: string | null,
     env: Record<string, string> = {},
   ) => {
-    const tty = new FakeTty(reply);
+    const tty = terminal(reply);
     return resolveThemeName(configured, { env, input: tty, output: tty.out, timeoutMs: 5 });
   };
   expect(await run("auto", `\x1b]11;rgb:ffff/ffff/ffff\x07${DA1}`)).toBe("tcord-light");
