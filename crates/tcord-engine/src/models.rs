@@ -124,6 +124,9 @@ pub struct AuthSnapshot {
     pub failure: Option<AuthFailure>,
     pub retry_after: Option<f64>,
     pub session_persisted: bool,
+    /// The last logout removed the session from this computer, but Discord did not confirm that
+    /// it revoked the token.
+    pub revoke_failed: bool,
 }
 
 impl Default for AuthSnapshot {
@@ -139,6 +142,7 @@ impl Default for AuthSnapshot {
             failure: None,
             retry_after: None,
             session_persisted: false,
+            revoke_failed: false,
         }
     }
 }

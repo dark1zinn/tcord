@@ -35,7 +35,7 @@ pub struct SessionConfig {
 pub struct Session {
     auth: Arc<AuthController>,
     http: Arc<DiscordHttp>,
-    media: MediaCache,
+    media: Arc<MediaCache>,
     gateway_config: GatewayConfig,
     gateway: Mutex<Option<Arc<GatewayHandle>>>,
     /// Last ack token Discord returned, with the user it belongs to.
@@ -52,21 +52,21 @@ impl Session {
         } else {
             Arc::new(KeyringStore::new())
         };
-        let auth = Arc::new(AuthController::new(
-            Arc::clone(&http),
-            store,
-            config.remote_auth_url,
-        ));
+        let media = Arc::new(MediaCache::new(
+            config.cache_dir,
+            config.media_hosts.unwrap_or(HostPolicy::Discord),
+        )?);
+        let cache = Arc::clone(&media);
+        let auth = Arc::new(
+            AuthController::new(Arc::clone(&http), store, config.remote_auth_url)
+                .with_cleanup(Arc::new(move || cache.clear())),
+        );
         let defaults = GatewayConfig::default();
         let gateway_config = GatewayConfig {
             url: config.gateway_url.unwrap_or(defaults.url),
             locale,
             reconnect_base: config.reconnect_base.unwrap_or(defaults.reconnect_base),
         };
-        let media = MediaCache::new(
-            config.cache_dir,
-            config.media_hosts.unwrap_or(HostPolicy::Discord),
-        )?;
         Ok(Self {
             auth,
             http,
@@ -318,14 +318,18 @@ impl Session {
         Ok(())
     }
 
-    /// Download Discord-hosted media through the on-disk cache.
+    /// Download Discord-hosted media through the on-disk cache. Nothing is written to disk
+    /// unless the session that asked for it is still signed in when the download ends.
     pub async fn fetch_media(&self, url: &str) -> Result<Vec<u8>> {
         if self.closed.is_cancelled() {
             return Err(EngineError::Cancelled);
         }
+        // Read before the token: a logout in between then makes the epoch stale.
+        let epoch = self.media.epoch();
+        let epoch = self.auth.token().map(|_| epoch);
         tokio::select! {
             _ = self.closed.cancelled() => Err(EngineError::Cancelled),
-            result = self.media.fetch(url) => result,
+            result = self.media.fetch(url, epoch) => result,
         }
     }
 

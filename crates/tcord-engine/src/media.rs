@@ -1,11 +1,14 @@
 //! Download of Discord-hosted media (avatars, icons, emojis, stickers, attachments) with a
 //! size-capped on-disk cache.
 //!
+//! Cached files are private to the user and are deleted when the session ends.
+//!
 //! Only Discord's CDN and media proxy hosts are fetched, so message content can never make
 //! the client contact arbitrary servers (which would leak the user's IP address).
 
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -66,8 +69,10 @@ pub struct MediaCache {
     policy: HostPolicy,
     /// Numbers temporary files.
     writes: AtomicU32,
-    /// Bytes in the cache directory (`None` until first measured).
+    /// Bytes in the cache directory (`None` until first measured). Held while files change.
     usage: Arc<Mutex<Option<u64>>>,
+    /// Increases every time the cache is cleared.
+    epoch: Arc<AtomicU64>,
     limit: u64,
 }
 
@@ -96,12 +101,44 @@ impl MediaCache {
             policy,
             writes: AtomicU32::new(0),
             usage: Arc::new(Mutex::new(None)),
+            epoch: Arc::default(),
             limit: CACHE_LIMIT_BYTES,
         })
     }
 
-    /// Bytes of `url`, from the cache when present.
-    pub async fn fetch(&self, url: &str) -> Result<Vec<u8>> {
+    /// The current epoch; [`Self::clear`] ends it.
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    /// Delete every cached file. Downloads of an earlier epoch are no longer stored.
+    pub fn clear(&self) -> std::io::Result<()> {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        let Some(dir) = &self.dir else {
+            return Ok(());
+        };
+        // Wait for a file being written, which then gets deleted as well.
+        let mut usage = self.usage.lock().unwrap_or_else(|error| error.into_inner());
+        *usage = None;
+        let entries = match std::fs::read_dir(dir) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            entries => entries?,
+        };
+        let mut result = Ok(());
+        for path in entries.flatten().map(|entry| entry.path()) {
+            if is_cache_file(&path)
+                && let Err(error) = std::fs::remove_file(&path)
+                && error.kind() != ErrorKind::NotFound
+            {
+                result = Err(error);
+            }
+        }
+        result
+    }
+
+    /// Bytes of `url`, from the cache when present. A download is stored when `epoch` is given
+    /// and has not ended.
+    pub async fn fetch(&self, url: &str, epoch: Option<u64>) -> Result<Vec<u8>> {
         let parsed =
             Url::parse(url).map_err(|error| EngineError::InvalidInput(error.to_string()))?;
         if !self.policy.allows(&parsed) {
@@ -117,8 +154,8 @@ impl MediaCache {
             return Ok(bytes);
         }
         let bytes = self.download(parsed).await?;
-        if let Some(path) = path {
-            self.store(path, bytes.clone()).await;
+        if let (Some(path), Some(epoch)) = (path, epoch) {
+            self.store(path, bytes.clone(), epoch).await;
         }
         Ok(bytes)
     }
@@ -161,21 +198,26 @@ impl MediaCache {
         Ok(bytes)
     }
 
-    async fn store(&self, path: PathBuf, bytes: Vec<u8>) {
+    async fn store(&self, path: PathBuf, bytes: Vec<u8>, epoch: u64) {
         let write = self.writes.fetch_add(1, Ordering::Relaxed);
         let usage = Arc::clone(&self.usage);
+        let current = Arc::clone(&self.epoch);
         let limit = self.limit;
         // Cache failures only cost a re-download, so they are ignored.
         let _ = tokio::task::spawn_blocking(move || {
             let Some(dir) = path.parent() else {
                 return;
             };
-            if std::fs::create_dir_all(dir).is_err() {
+            let Ok(mut usage) = usage.lock() else {
+                return;
+            };
+            if current.load(Ordering::SeqCst) != epoch || create_private_dir(dir).is_err() {
                 return;
             }
             // Concurrent fetches of one URL each write their own file; the rename is atomic.
             let temporary = path.with_extension(format!("{}-{write}.part", std::process::id()));
-            if std::fs::write(&temporary, &bytes).is_err() {
+            if write_private(&temporary, &bytes).is_err() {
+                let _ = std::fs::remove_file(&temporary);
                 return;
             }
             let replaced = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
@@ -183,10 +225,39 @@ impl MediaCache {
                 let _ = std::fs::remove_file(&temporary);
                 return;
             }
-            enforce_budget(&usage, dir, bytes.len() as u64, replaced, limit);
+            enforce_budget(&mut usage, dir, bytes.len() as u64, replaced, limit);
         })
         .await;
     }
+}
+
+/// Whether `path` is named like a file of this cache: a [`cache_key`], or one with an extension
+/// while it is being written.
+fn is_cache_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.split('.').next())
+        .is_some_and(|key| key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+/// Create `dir` so that only its owner can enter it, tightening one that already exists.
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Write a new file only its owner can read.
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
 }
 
 /// Stable file name for a URL, ignoring the volatile signature parameters.
@@ -225,10 +296,7 @@ async fn read_cached(path: &Path) -> Option<Vec<u8>> {
 ///
 /// The directory is scanned once to learn its size and again only when the budget is
 /// exceeded, so every write is checked without listing the cache each time.
-fn enforce_budget(usage: &Mutex<Option<u64>>, dir: &Path, added: u64, removed: u64, limit: u64) {
-    let Ok(mut usage) = usage.lock() else {
-        return;
-    };
+fn enforce_budget(usage: &mut Option<u64>, dir: &Path, added: u64, removed: u64, limit: u64) {
     let total = match *usage {
         Some(total) => total.saturating_sub(removed).saturating_add(added),
         None => cache_files(dir).iter().map(|(_, size, _)| size).sum(),
@@ -325,25 +393,25 @@ mod tests {
     #[test]
     fn every_write_stays_within_the_budget() {
         let dir = temp_cache("each");
-        let usage = Mutex::new(None);
+        let mut usage = None;
         write(&dir, "old", 600, 30);
-        enforce_budget(&usage, &dir, 600, 0, 1000);
-        assert_eq!(*usage.lock().unwrap(), Some(600)); // first write measures, no eviction
+        enforce_budget(&mut usage, &dir, 600, 0, 1000);
+        assert_eq!(usage, Some(600)); // first write measures, no eviction
         write(&dir, "new", 600, 0);
-        enforce_budget(&usage, &dir, 600, 0, 1000); // the second write already overflows
+        enforce_budget(&mut usage, &dir, 600, 0, 1000); // the second write already overflows
         assert!(!dir.join("old").exists());
         assert!(dir.join("new").exists());
-        assert_eq!(*usage.lock().unwrap(), Some(600));
+        assert_eq!(usage, Some(600));
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn rewriting_a_file_counts_only_the_difference() {
         let dir = temp_cache("rewrite");
-        let usage = Mutex::new(Some(900));
+        let mut usage = Some(900);
         write(&dir, "a", 900, 0);
-        enforce_budget(&usage, &dir, 900, 900, 1000);
-        assert_eq!(*usage.lock().unwrap(), Some(900));
+        enforce_budget(&mut usage, &dir, 900, 900, 1000);
+        assert_eq!(usage, Some(900));
         assert!(dir.join("a").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -351,9 +419,9 @@ mod tests {
     #[test]
     fn unremovable_files_do_not_fail_eviction() {
         let dir = temp_cache("missing");
-        let usage = Mutex::new(Some(5000)); // stale count: the files are already gone
-        enforce_budget(&usage, &dir, 10, 0, 1000);
-        assert_eq!(*usage.lock().unwrap(), Some(0));
+        let mut usage = Some(5000); // stale count: the files are already gone
+        enforce_budget(&mut usage, &dir, 10, 0, 1000);
+        assert_eq!(usage, Some(0));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
