@@ -22,7 +22,7 @@ test("logging in, and leaving the terminal as it was", async () => {
     const command = [...TCORD, "--server", discord.apiBase];
     await using tcord = await TerminalSession.start(command, { cols: 80, rows: 24 });
     await fillIn(tcord);
-    await tcord.shows("Logged in as");
+    await tcord.shows("No channel is open yet.");
     expect(tcord.output).not.toContain(LOGIN.password);
     await tcord.press("Ctrl+Q");
     expect(await tcord.exited).toBe(0);

@@ -18,13 +18,14 @@ import { Session } from "../session/session.ts";
 import type { Canvas } from "./canvas.ts";
 import type { Write } from "./images/kitty.ts";
 import type { Pictures } from "./images/pictures.ts";
+import type { ActionId } from "./keymap/actions.ts";
 import { KeyReader, Keymap } from "./keymap/keymap.ts";
 import { displaySequence, type Key } from "./keymap/keys.ts";
 import type { Hint, Host, Layer } from "./layer.ts";
 import type { ScreenApp } from "./screen.ts";
 import { type Theme, type ThemeName, THEMES } from "./theme/themes.ts";
 import { Login } from "./views/login.ts";
-import { Online } from "./views/online.ts";
+import { Chat } from "./views/chat.ts";
 
 export interface AppOptions {
   engine: EnginePort;
@@ -38,6 +39,11 @@ export interface AppOptions {
   write: Write;
   /** Draw the screen again soon. */
   redraw(): void;
+  /** Send text to the clipboard. Returns false when the terminal does not take it. */
+  copy(text: string): boolean;
+  openUrl(url: string): Promise<void>;
+  /** Of the terminal window. */
+  setTitle(title: string): void;
   quit(): void;
   log: Log;
 }
@@ -67,7 +73,12 @@ export class App implements ScreenApp, Host {
   theme: Theme;
   glyphs: Glyphs;
   readonly #login: Login;
-  readonly #online: Online;
+  readonly #chat: Chat;
+  /** The terminal window has the keyboard, as far as it says. */
+  #present = true;
+  #title = "";
+  /** Whether an account is logged in, to notice when that ends. */
+  #wasOnline = false;
   /** What lies over the screen; the last one has the keyboard. */
   readonly #layers: Layer[] = [];
   #toasts: Toast[] = [];
@@ -98,7 +109,7 @@ export class App implements ScreenApp, Host {
     this.theme = this.#theme();
     this.glyphs = this.#glyphs();
     this.#login = new Login(this);
-    this.#online = new Online(this);
+    this.#chat = new Chat(this);
   }
 
   start(): Promise<void> {
@@ -180,11 +191,33 @@ export class App implements ScreenApp, Host {
   }
 
   get #base(): Layer {
-    return this.session.connection.stage.kind === "online" ? this.#online : this.#login;
+    return this.session.connection.stage.kind === "online" ? this.#chat : this.#login;
   }
 
   get #top(): Layer {
     return this.#layers.at(-1) ?? this.#base;
+  }
+
+  /** What the state means for things outside of the screen. */
+  #settle(): void {
+    const { session } = this;
+    const isOnline = session.connection.stage.kind === "online";
+    if (this.#wasOnline && session.connection.stage.kind === "signedOut") {
+      this.#wasOnline = false;
+      this.#layers.length = 0;
+      this.#chat.reset();
+      // They belong to the account that logged out.
+      this.pictures.clear(this.#options.write);
+    }
+    if (isOnline) this.#wasOnline = true;
+    session.reading =
+      isOnline && this.#present && this.#layers.length === 0 && this.#chat.showsNewest;
+    const mentions = isOnline
+      ? session.view.unread.reduce((sum, item) => sum + item.mentions, 0)
+      : 0;
+    const title = mentions > 0 ? `(${mentions}) Tcord` : "Tcord";
+    if (title !== this.#title) this.#options.setTitle(title);
+    this.#title = title;
   }
 
   paint(canvas: Canvas): void {
@@ -204,6 +237,7 @@ export class App implements ScreenApp, Host {
       this.#paintToasts(canvas);
     });
     this.#paintHints(canvas);
+    this.#settle();
     // What does not fit into the output now goes out with the next frame.
     if (!this.pictures.end(this.#options.write)) this.wake(20);
     if (this.pictures.nextFrame !== null) this.wake(this.pictures.nextFrame);
@@ -266,6 +300,22 @@ export class App implements ScreenApp, Host {
 
   // ----- keys --------------------------------------------------------------------------------
 
+  run(action: ActionId): void {
+    if (action === "app.quit") this.quit();
+    else if (this.session.connection.stage.kind === "online") this.#chat.run(action);
+  }
+
+  copy(text: string): void {
+    if (this.#options.copy(text)) this.notify(t("Copied."));
+    else this.notify(t("This terminal does not let Tcord copy."), "warning");
+  }
+
+  openUrl(url: string): void {
+    this.#options.openUrl(url).catch(() => {
+      this.notify(t("Couldn't open a browser for {url}", { url }), "error");
+    });
+  }
+
   key(key: Key): void {
     if (this.keys.keymap.find([key], "composer") === "app.quit") return this.quit();
     if (key === "ctrl+c") {
@@ -282,5 +332,8 @@ export class App implements ScreenApp, Host {
     this.redraw();
   }
 
-  attention(_present: boolean): void {}
+  attention(present: boolean): void {
+    this.#present = present;
+    this.redraw();
+  }
 }

@@ -64,7 +64,7 @@ describe("email and password", () => {
     tcord.press("enter");
     await tcord.shows("invalid");
     tcord.press("backspace", "enter");
-    await tcord.shows("Logged in as me.");
+    await tcord.shows("No channel is open yet.");
   });
 
   test("an incomplete form says what is missing", async () => {
@@ -126,7 +126,7 @@ describe("the second factor", () => {
     await tcord.shows("! Invalid code. Try again.");
     tcord.type("123456");
     tcord.press("enter");
-    await tcord.shows("Logged in as me.");
+    await tcord.shows("No channel is open yet.");
     expect(tcord.engine.calls).toEqual(["submitMfa totp", "submitMfa totp"]);
   });
 
@@ -143,7 +143,7 @@ describe("the second factor", () => {
     await tcord.shows("Code sent to +******89");
     tcord.type("123456");
     tcord.press("enter");
-    await tcord.shows("Logged in as me.");
+    await tcord.shows("No channel is open yet.");
     expect(tcord.engine.calls).toEqual(["submitMfa sms"]);
   });
 
@@ -246,12 +246,12 @@ describe("connecting", () => {
     await tcord.shows("! Not connected.", "r try again", "l use another account");
     tcord.engine.recover();
     tcord.press("r");
-    await tcord.shows("Logged in as");
+    await tcord.shows("No channel is open yet.");
   });
 
   test("an ended session says why", async () => {
     await using tcord = await TestApp.online();
-    await tcord.shows("Logged in as me.");
+    await tcord.shows("No channel is open yet.");
     tcord.engine.expire();
     await tcord.shows("Your session expired. Please log in again.", "Password");
   });

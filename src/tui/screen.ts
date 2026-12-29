@@ -62,6 +62,7 @@ export class Screen extends Renderable {
       const direction = event.scroll?.direction;
       if (direction !== "up" && direction !== "down") return;
       hitAt(this.#hits, event.x, event.y, true)?.wheel?.(direction === "up" ? -1 : 1);
-    }
+    } else return;
+    this.requestRender();
   }
 }
