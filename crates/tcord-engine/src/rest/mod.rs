@@ -1,7 +1,6 @@
 //! Discord's REST API: the client and the endpoints Tcord uses.
 
 pub(crate) mod client;
-mod guilds;
 mod messages;
 mod ratelimit;
 mod threads;

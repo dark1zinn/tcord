@@ -4,8 +4,6 @@
 .tack/
 docs/
 new-roadmap/
-pkgs/
-tests/
 *.md
 *.toml
 *.lock

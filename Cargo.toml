@@ -1,6 +1,5 @@
-# Rust workspace. Python packages are managed by uv (see pyproject.toml).
 [workspace]
-members = ["crates/tcord-engine", "crates/tcord-node", "pkgs/tcord-core"]
+members = ["crates/tcord-engine", "crates/tcord-node"]
 resolver = "2"
 
 [workspace.lints.rust]
