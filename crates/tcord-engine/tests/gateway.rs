@@ -28,6 +28,8 @@ enum Script {
     SlowHello,
     /// Accepts the socket and never says anything.
     Silent,
+    /// Sends more events than the engine keeps, then asks for a heartbeat.
+    Flood,
 }
 
 #[derive(Default)]
@@ -189,6 +191,15 @@ async fn serve(stream: TcpStream, connection: usize, script: Script, url: String
                 }
                 Script::DropThenResume | Script::SlowHello => return,
                 Script::Silent => unreachable!(),
+                Script::Flood if connection == 0 => {
+                    for seq in 2..6000 {
+                        peer.dispatch(seq, "MESSAGE_CREATE", message(&seq.to_string()))
+                            .await;
+                    }
+                    peer.send(json!({"op": 1, "d": null})).await;
+                    while peer.expect(1).await != json!(5999) {}
+                }
+                Script::Flood => {}
                 Script::InvalidSession => {
                     peer.send(json!({"op": 9, "d": false})).await;
                 }
@@ -538,6 +549,27 @@ async fn commands_wait_until_discord_accepts_the_connection() {
     let log = log.lock().unwrap();
     let first = log.payloads.iter().find(|(on, _)| *on == 1).unwrap();
     assert_eq!(first.1["op"], 6);
+}
+
+#[tokio::test]
+async fn a_stalled_reader_does_not_stop_heartbeats() {
+    let (url, log) = fake_gateway(Script::Flood).await;
+    let (_api, session) = session(url).await;
+    session.connect_gateway().await.unwrap();
+
+    // Nobody reads events, yet the server's heartbeat request is answered.
+    eventually(&log, "heartbeat", |log| {
+        log.payloads
+            .iter()
+            .any(|(_, p)| p["op"] == 1 && p["d"] == 5999)
+    })
+    .await;
+
+    // Reading again brings a complete new picture, not a stream with a hole in it.
+    match next_non_status(&session).await {
+        Some(GatewayEvent::Ready(ready)) => assert_eq!(ready.user.id, "1"),
+        other => panic!("unexpected {other:?}"),
+    }
 }
 
 #[tokio::test]

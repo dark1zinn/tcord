@@ -28,6 +28,7 @@ use crate::error::{EngineError, Result};
 use crate::identity;
 use crate::limits::{checked_url, heartbeat_interval, resume_allowed};
 use crate::models::{AuthKind, User};
+use crate::outbox::{Next, Outbox};
 
 pub const DEFAULT_GATEWAY_URL: &str =
     "wss://gateway.discord.gg/?v=9&encoding=json&compress=zlib-stream";
@@ -35,6 +36,7 @@ pub const DEFAULT_GATEWAY_URL: &str =
 /// LAZY_USER_NOTES | NO_AFFINE_USER_IDS | VERSIONED_READ_STATES | DEDUPE_USER_OBJECTS |
 /// CLIENT_STATE_V2.
 const CAPABILITIES: u64 = 1 | 1 << 1 | 1 << 2 | 1 << 4 | 1 << 10;
+/// Events kept for an interface that does not read them. See [`GatewayHandle::next_event`].
 const EVENT_BUFFER: usize = 4096;
 const MAX_BACKOFF_STEPS: u32 = 6;
 const ZLIB_SUFFIX: [u8; 4] = [0, 0, 0xff, 0xff];
@@ -186,12 +188,14 @@ enum Command {
         guild_id: String,
         user_ids: Vec<String>,
     },
+    /// Start a new session to get a fresh READY.
+    Reidentify,
 }
 
 /// A running gateway connection owned by a session.
 pub struct GatewayHandle {
     commands: mpsc::UnboundedSender<Command>,
-    events: tokio::sync::Mutex<mpsc::Receiver<GatewayEvent>>,
+    events: Arc<Outbox<GatewayEvent>>,
     cancel: CancellationToken,
 }
 
@@ -207,7 +211,7 @@ impl GatewayHandle {
     ) -> Result<(Self, Ready)> {
         checked_url(&config.url)?;
         let token = auth.token().ok_or(EngineError::Unauthorized)?;
-        let (events_tx, events_rx) = mpsc::channel(EVENT_BUFFER);
+        let events = Arc::new(Outbox::new(EVENT_BUFFER));
         let (commands_tx, commands_rx) = mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = oneshot::channel();
         let ready_timeout = config.ready_timeout;
@@ -215,7 +219,7 @@ impl GatewayHandle {
             config,
             auth,
             token,
-            events: events_tx,
+            events: Arc::clone(&events),
             commands: commands_rx,
             cancel: cancel.clone(),
             ready: Some(ready_tx),
@@ -238,7 +242,7 @@ impl GatewayHandle {
         Ok((
             Self {
                 commands: commands_tx,
-                events: tokio::sync::Mutex::new(events_rx),
+                events,
                 cancel,
             },
             ready,
@@ -246,8 +250,17 @@ impl GatewayHandle {
     }
 
     /// Next event, or `None` once the gateway has stopped.
+    ///
+    /// The connection never waits for its reader. When thousands of events pile up they are
+    /// dropped, and the next call asks Discord for a fresh [`GatewayEvent::Ready`] instead.
     pub async fn next_event(&self) -> Option<GatewayEvent> {
-        self.events.lock().await.recv().await
+        loop {
+            match self.events.next().await {
+                Next::Item(event) => return Some(event),
+                Next::Lagged => drop(self.commands.send(Command::Reidentify)),
+                Next::Closed => return None,
+            }
+        }
     }
 
     pub fn subscribe_guild(&self, guild_id: String) {
@@ -287,7 +300,7 @@ struct Runner {
     config: GatewayConfig,
     auth: Arc<AuthController>,
     token: SecretString,
-    events: mpsc::Sender<GatewayEvent>,
+    events: Arc<Outbox<GatewayEvent>>,
     commands: mpsc::UnboundedReceiver<Command>,
     cancel: CancellationToken,
     ready: Option<oneshot::Sender<Result<Ready>>>,
@@ -301,6 +314,12 @@ struct Runner {
     live: bool,
     last_identify: Option<Instant>,
     members: MemberRequests,
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.events.close();
+    }
 }
 
 impl Runner {
@@ -332,8 +351,7 @@ impl Runner {
                     ConnectionStatus::Connecting
                 },
                 None,
-            )
-            .await;
+            );
             let outcome = match self.connect().await {
                 Ok(socket) => self.drive(socket, &mut failures).await,
                 Err(_) => Outcome::Resume,
@@ -342,13 +360,13 @@ impl Runner {
                 Outcome::Stopped => break,
                 Outcome::Fatal => {
                     self.fail_ready(EngineError::Network("gateway rejected the session".into()));
-                    self.status(ConnectionStatus::Disconnected, None).await;
+                    self.status(ConnectionStatus::Disconnected, None);
                     break;
                 }
                 Outcome::AuthFailed => {
                     self.fail_ready(EngineError::Unauthorized);
                     self.auth.invalidate_if_current(&self.token);
-                    let _ = self.events.send(GatewayEvent::SessionInvalidated).await;
+                    self.events.push_essential(GatewayEvent::SessionInvalidated);
                     break;
                 }
                 Outcome::Reidentify => {
@@ -363,8 +381,7 @@ impl Runner {
             }
             failures += 1;
             let delay = self.backoff(failures);
-            self.status(ConnectionStatus::Reconnecting, Some(delay.as_secs_f64()))
-                .await;
+            self.status(ConnectionStatus::Reconnecting, Some(delay.as_secs_f64()));
             if self.pause(delay).await.is_err() {
                 break;
             }
@@ -393,11 +410,13 @@ impl Runner {
         delay.min(cap) + self.config.reconnect_base.mul_f64(random_fraction())
     }
 
-    async fn status(&self, status: ConnectionStatus, retry_in: Option<f64>) {
-        let _ = self
-            .events
-            .send(GatewayEvent::Status { status, retry_in })
-            .await;
+    fn status(&self, status: ConnectionStatus, retry_in: Option<f64>) {
+        let event = GatewayEvent::Status { status, retry_in };
+        if status == ConnectionStatus::Disconnected {
+            self.events.push_essential(event); // the last word; no fresh READY follows
+        } else {
+            self.events.push(event);
+        }
     }
 
     async fn connect(&self) -> Result<Socket> {
@@ -457,6 +476,10 @@ impl Runner {
                         if self.flush_member_requests(&mut socket).await.is_err() {
                             return Outcome::Resume;  // retried after reconnecting
                         }
+                    }
+                    Command::Reidentify => {
+                        close(&mut socket, 4000).await;
+                        return Outcome::Reidentify;
                     }
                 },
                 frame = socket.next() => {
@@ -588,8 +611,8 @@ impl Runner {
         Ok(())
     }
 
-    async fn emit(&self, event: GatewayEvent) {
-        let _ = self.events.send(event).await;
+    fn emit(&self, event: GatewayEvent) {
+        self.events.push(event);
     }
 
     /// Handle a dispatch. Returns an outcome only when the connection must end.
@@ -621,24 +644,23 @@ impl Runner {
                     .filter(|resume| resume_allowed(resume, &self.config.url))
                     .map(str::to_owned);
                 *failures = 0;
-                self.status(ConnectionStatus::Connected, None).await;
+                self.status(ConnectionStatus::Connected, None);
                 self.accepted(socket).await;
                 match self.ready.take() {
                     Some(first) => {
                         let _ = first.send(Ok(ready));
                     }
-                    None => self.emit(GatewayEvent::Ready(Box::new(ready))).await,
+                    None => self.emit(GatewayEvent::Ready(Box::new(ready))),
                 }
             }
             "RESUMED" => {
                 *failures = 0;
-                self.status(ConnectionStatus::Connected, None).await;
+                self.status(ConnectionStatus::Connected, None);
                 self.accepted(socket).await;
             }
             "MESSAGE_CREATE" => {
                 if let Ok(message) = Message::from_value(&parse()?) {
-                    self.emit(GatewayEvent::MessageCreate(Box::new(message)))
-                        .await;
+                    self.emit(GatewayEvent::MessageCreate(Box::new(message)));
                 }
             }
             "MESSAGE_UPDATE" => {
@@ -647,8 +669,7 @@ impl Runner {
                     && value.get("content").is_some()
                     && let Ok(message) = Message::from_value(&value)
                 {
-                    self.emit(GatewayEvent::MessageUpdate(Box::new(message)))
-                        .await;
+                    self.emit(GatewayEvent::MessageUpdate(Box::new(message)));
                 }
             }
             "MESSAGE_DELETE" => {
@@ -660,8 +681,7 @@ impl Runner {
                         id,
                         channel_id,
                         guild_id: text(&value, "guild_id"),
-                    })
-                    .await;
+                    });
                 }
             }
             "MESSAGE_DELETE_BULK" => {
@@ -680,8 +700,7 @@ impl Runner {
                         id,
                         channel_id: channel_id.clone(),
                         guild_id: guild_id.clone(),
-                    })
-                    .await;
+                    });
                 }
             }
             "TYPING_START" => {
@@ -691,8 +710,7 @@ impl Runner {
                     guild_id: text(&value, "guild_id"),
                     user_id: text(&value, "user_id")?,
                     timestamp: value.get("timestamp").and_then(Value::as_i64).unwrap_or(0),
-                })
-                .await;
+                });
             }
             "MESSAGE_ACK" => {
                 let value = parse()?;
@@ -703,13 +721,11 @@ impl Runner {
                         .get("mention_count")
                         .and_then(Value::as_u64)
                         .map(|count| count as u32),
-                })
-                .await;
+                });
             }
             "CHANNEL_CREATE" | "CHANNEL_UPDATE" => {
                 if let Ok(channel) = Channel::from_value(&parse()?, None, &[]) {
-                    self.emit(GatewayEvent::ChannelUpsert(Box::new(channel)))
-                        .await;
+                    self.emit(GatewayEvent::ChannelUpsert(Box::new(channel)));
                 }
             }
             "CHANNEL_DELETE" => {
@@ -717,13 +733,12 @@ impl Runner {
                 self.emit(GatewayEvent::ChannelDelete {
                     id: text(&value, "id")?,
                     guild_id: text(&value, "guild_id"),
-                })
-                .await;
+                });
             }
             "GUILD_CREATE" | "GUILD_UPDATE" => {
                 let me = self.auth.snapshot().user.map(|user| user.id);
                 if let Ok(guild) = Guild::parse(&parse()?, me.as_deref()) {
-                    self.emit(GatewayEvent::GuildUpsert(Box::new(guild))).await;
+                    self.emit(GatewayEvent::GuildUpsert(Box::new(guild)));
                 }
             }
             "GUILD_DELETE" => {
@@ -734,13 +749,11 @@ impl Runner {
                         .get("unavailable")
                         .and_then(Value::as_bool)
                         .unwrap_or(false),
-                })
-                .await;
+                });
             }
             "THREAD_CREATE" | "THREAD_UPDATE" => {
                 if let Ok(thread) = Channel::from_value(&parse()?, None, &[]) {
-                    self.emit(GatewayEvent::ThreadUpsert(Box::new(thread)))
-                        .await;
+                    self.emit(GatewayEvent::ThreadUpsert(Box::new(thread)));
                 }
             }
             "THREAD_DELETE" => {
@@ -749,8 +762,7 @@ impl Runner {
                     id: text(&value, "id")?,
                     guild_id: text(&value, "guild_id"),
                     parent_id: text(&value, "parent_id"),
-                })
-                .await;
+                });
             }
             "THREAD_LIST_SYNC" => {
                 let value = parse()?;
@@ -786,8 +798,7 @@ impl Runner {
                     guild_id,
                     channel_ids,
                     threads,
-                })
-                .await;
+                });
             }
             "THREAD_MEMBER_UPDATE" => {
                 // Always about the signed-in user (e.g. after joining or unarchiving).
@@ -796,8 +807,7 @@ impl Runner {
                     thread_id: text(&value, "id")?,
                     guild_id: text(&value, "guild_id"),
                     joined: true,
-                })
-                .await;
+                });
             }
             "THREAD_MEMBERS_UPDATE" => {
                 let value = parse()?;
@@ -819,8 +829,7 @@ impl Runner {
                         thread_id: text(&value, "id")?,
                         guild_id: text(&value, "guild_id"),
                         joined: added,
-                    })
-                    .await;
+                    });
                 }
             }
             "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" => {
@@ -831,8 +840,7 @@ impl Runner {
                     self.emit(GatewayEvent::Members {
                         guild_id,
                         members: vec![member],
-                    })
-                    .await;
+                    });
                 }
             }
             "GUILD_MEMBERS_CHUNK" => {
@@ -845,13 +853,13 @@ impl Runner {
                     .flatten()
                     .filter_map(Member::from_value)
                     .collect();
-                self.emit(GatewayEvent::Members { guild_id, members }).await;
+                self.emit(GatewayEvent::Members { guild_id, members });
             }
             "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => {
                 let value = parse()?;
                 let guild_id = text(&value, "guild_id")?;
                 if let Some(Ok(role)) = value.get("role").map(Role::from_value) {
-                    self.emit(GatewayEvent::RoleUpsert { guild_id, role }).await;
+                    self.emit(GatewayEvent::RoleUpsert { guild_id, role });
                 }
             }
             "GUILD_ROLE_DELETE" => {
@@ -859,8 +867,7 @@ impl Runner {
                 self.emit(GatewayEvent::RoleDelete {
                     guild_id: text(&value, "guild_id")?,
                     role_id: text(&value, "role_id")?,
-                })
-                .await;
+                });
             }
             _ => {}
         }
