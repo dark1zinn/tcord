@@ -208,6 +208,16 @@ impl Engine {
         self.run(self.chat.connect()).await
     }
 
+    /// Give up the connection, or the attempt to connect, and stay logged in.
+    #[napi]
+    pub fn disconnect(&self) -> napi::Result<()> {
+        guard(|| {
+            self.chat.disconnect();
+            Ok(())
+        })
+        .map_err(thrown)
+    }
+
     // ----- reading -------------------------------------------------------------------------
 
     #[napi]
@@ -230,6 +240,12 @@ impl Engine {
     #[napi]
     pub fn private_channels(&self) -> napi::Result<Buffer> {
         self.read(ChatStore::private_channels)
+    }
+
+    /// Everything unread or with mentions, direct messages first, then server by server.
+    #[napi]
+    pub fn unread_channels(&self) -> napi::Result<Buffer> {
+        self.read(ChatStore::unread_channels)
     }
 
     #[napi]

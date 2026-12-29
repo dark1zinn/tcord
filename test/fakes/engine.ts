@@ -38,6 +38,8 @@ const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem => ({
   position: 0,
   parentId: null,
   lastMessageId: null,
+  lastReadId: null,
+  readable: true,
   topic: null,
   recipients: [],
   ownerId: null,
@@ -121,7 +123,14 @@ export class FakeEngine implements EnginePort, world.World {
   #typing = new Set<string>();
   #nextId = 5000;
   #failNextSend = false;
+  #failNextLoad = false;
   #hanging = false;
+  /** Ends an attempt to connect. */
+  #giveUp: ((error: EngineError) => void) | null = null;
+  /** The system keyring has a login. */
+  remembered = false;
+  /** Every call that Discord would notice, with its first argument. */
+  readonly calls: string[] = [];
 
   constructor() {
     // Only running calls look at this.
@@ -155,6 +164,36 @@ export class FakeEngine implements EnginePort, world.World {
 
   hang(): void {
     this.#hanging = true;
+  }
+
+  /** Answer again. Requests that got no answer stay without one. */
+  recover(): void {
+    this.#hanging = false;
+  }
+
+  /** Refuse the next request for a history. */
+  failNextLoad(): void {
+    this.#failNextLoad = true;
+  }
+
+  /** The connection drops. */
+  drop(retryIn: number): void {
+    this.#emit({ type: "connection", status: "reconnecting", retryIn });
+  }
+
+  /** The connection is back, but Discord started a new session, so the engine starts over. */
+  startOver(): void {
+    for (const history of this.#histories.values()) {
+      history.messages = history.messages.filter((other) => other.state !== "sent");
+      history.loaded = false;
+    }
+    this.#emit({ type: "connection", status: "connected", retryIn: null });
+    this.#emit({ type: "reset" });
+  }
+
+  /** Discord no longer accepts the login. */
+  expire(): void {
+    this.#signOut({ kind: "loggedOut", user: null, failure: "sessionExpired" });
   }
 
   // ----- the engine --------------------------------------------------------------------------
@@ -204,7 +243,10 @@ export class FakeEngine implements EnginePort, world.World {
 
   async resume(): Promise<AuthSnapshot> {
     if (this.#isClosed) throw fail("cancelled");
-    return this.#setAuth({ kind: "waitingForCredentials" });
+    if (!this.remembered) return this.#setAuth({ kind: "waitingForCredentials" });
+    this.#setAuth({ kind: "restoring" });
+    await this.#request();
+    return this.#setAuth({ kind: "authenticated", user: ME, sessionPersisted: true });
   }
 
   async loginPassword(login: string, password: string): Promise<AuthSnapshot> {
@@ -238,32 +280,50 @@ export class FakeEngine implements EnginePort, world.World {
 
   async logout(): Promise<AuthSnapshot> {
     await this.#request();
+    return this.#signOut({ kind: "loggedOut", user: null, sessionPersisted: false });
+  }
+
+  #signOut(fields: Partial<AuthSnapshot>): AuthSnapshot {
     this.#connected = false;
     this.#channels.clear();
     this.#histories.clear();
     this.#emit({ type: "sessionEnded" });
-    return this.#setAuth({ kind: "loggedOut", user: null, sessionPersisted: false });
+    return this.#setAuth(fields);
+  }
+
+  disconnect(): void {
+    this.#giveUp?.(fail("cancelled"));
+    this.#emit({ type: "connection", status: "disconnected", retryIn: null });
   }
 
   async connect(): Promise<void> {
     this.#emit({ type: "connection", status: "connecting", retryIn: null });
-    await this.#signedIn();
+    const { promise: givenUp, reject } = Promise.withResolvers<never>();
+    this.#giveUp = reject;
+    await Promise.race([this.#signedIn(), givenUp]);
     this.#connected = true;
     const last = (id: string) => this.#remote.get(id)?.at(-1)?.id ?? null;
     const guildId = world.GUILD.id;
     this.#channels = new Map(
       [
-        channel(world.GENERAL, { name: "general", guildId, lastMessageId: last(world.GENERAL) }),
+        channel(world.GENERAL, {
+          name: "general",
+          guildId,
+          lastMessageId: last(world.GENERAL),
+          lastReadId: last(world.GENERAL),
+        }),
         channel(world.QUIET, { name: "quiet", guildId, position: 1 }),
         channel(world.DIRECT, {
           kind: "dm",
           title: FRIEND.globalName ?? "",
           recipients: [FRIEND],
           lastMessageId: last(world.DIRECT),
+          lastReadId: last(world.DIRECT),
         }),
       ].map((item) => [item.id, item]),
     );
     this.#histories.clear();
+    this.#emit({ type: "connection", status: "connected", retryIn: null });
     this.#emit({ type: "reset" });
   }
 
@@ -291,6 +351,13 @@ export class FakeEngine implements EnginePort, world.World {
 
   privateChannels(): ChannelItem[] {
     return structuredClone([...this.#channels.values()].filter((item) => item.guildId === null));
+  }
+
+  unreadChannels(): ChannelItem[] {
+    const news = [...this.#channels.values()].filter((item) => item.unread || item.mentions > 0);
+    return structuredClone(
+      news.sort((one, other) => Number(!!one.guildId) - Number(!!other.guildId)),
+    );
   }
 
   channel(channelId: string): ChannelItem | null {
@@ -348,7 +415,12 @@ export class FakeEngine implements EnginePort, world.World {
   }
 
   async loadHistory(channelId: string, older = false): Promise<void> {
+    this.calls.push(`loadHistory ${channelId}`);
     await this.#signedIn();
+    if (this.#failNextLoad) {
+      this.#failNextLoad = false;
+      throw fail("network");
+    }
     const remote = this.#known(channelId);
     const history = this.#opened(channelId);
     const oldest = older ? history.messages.find((other) => other.state === "sent") : undefined;
@@ -393,6 +465,8 @@ export class FakeEngine implements EnginePort, world.World {
       this.#nextId += 1;
       const sent: ChatMessage = { ...outgoing, id: String(this.#nextId), state: "sent" };
       remote.push(sent);
+      const known = this.#channels.get(sent.channelId);
+      if (known) known.lastMessageId = known.lastReadId = sent.id;
       this.#remove(outgoing.channelId, outgoing.id);
       this.#upsert(sent);
     } catch (error) {
@@ -439,9 +513,11 @@ export class FakeEngine implements EnginePort, world.World {
     this.#remove(channelId, messageId);
   }
 
-  async markRead(channelId: string, _messageId: string): Promise<void> {
+  async markRead(channelId: string, messageId: string): Promise<void> {
     const known = this.#channels.get(channelId);
     if (!known?.unread) return;
+    this.calls.push(`markRead ${channelId}`);
+    known.lastReadId = messageId;
     known.unread = false;
     known.mentions = 0;
     this.#emit({ type: "unread", channelIds: [channelId] });
@@ -449,6 +525,7 @@ export class FakeEngine implements EnginePort, world.World {
   }
 
   async typing(channelId: string): Promise<void> {
+    this.calls.push(`typing ${channelId}`);
     await this.#signedIn();
     this.#known(channelId);
   }

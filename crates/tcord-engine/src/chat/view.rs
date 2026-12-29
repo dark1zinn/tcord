@@ -91,6 +91,10 @@ pub struct ChannelItem {
     pub title: String,
     pub unread: bool,
     pub mentions: u32,
+    /// The newest message the user has seen, if any.
+    pub last_read_id: Option<String>,
+    /// Whether it holds messages, unlike a category, forum or voice channel.
+    pub readable: bool,
     /// Whether the signed-in user may see it.
     pub accessible: bool,
     /// Whether the signed-in user may write in it.

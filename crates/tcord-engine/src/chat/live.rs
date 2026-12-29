@@ -204,6 +204,13 @@ impl Chat {
         }
     }
 
+    /// Give up the connection or the attempt to connect, and stay logged in.
+    pub fn disconnect(&self) {
+        self.set_pump(None);
+        self.session().disconnect_gateway();
+        self.set_status(ConnectionStatus::Disconnected);
+    }
+
     /// End the connection and every running call. [`Self::next_changes`] ends once the
     /// remaining changes are read.
     pub fn close(&self) {
