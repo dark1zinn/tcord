@@ -22,6 +22,9 @@ interface RawMessage {
   mentions?: object[];
 }
 
+/** The tests' account and the one of `tcord self-test`. */
+const LOGINS = [LOGIN, { login: "self-test@example.test", password: "self-test" }];
+
 const message = (id: string, channel_id: string, author: object, content: string): RawMessage => ({
   id,
   channel_id,
@@ -142,7 +145,7 @@ export class FakeDiscord implements World {
         ? {}
         : ((await request.json().catch(() => ({}))) as Record<string, string>);
     if (pathname === "/auth/login") {
-      return body.login === LOGIN.login && body.password === LOGIN.password
+      return LOGINS.some((known) => body.login === known.login && body.password === known.password)
         ? Response.json({ token: "token" })
         : Response.json({ code: 50_035, message: "Invalid Form Body" }, { status: 400 });
     }
