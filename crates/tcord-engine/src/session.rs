@@ -11,7 +11,7 @@ use crate::auth::AuthController;
 use crate::credentials::{CredentialStore, KeyringStore, MemoryStore};
 use crate::discord::{Channel, Guild, Message, MessageReference};
 use crate::error::{EngineError, Result};
-use crate::gateway::{GatewayConfig, GatewayEvent, GatewayHandle, Ready};
+use crate::gateway::{GatewayConfig, GatewayEvent, GatewayHandle, Ready, Subscriptions};
 use crate::http::DiscordHttp;
 use crate::media::{HostPolicy, MediaCache};
 
@@ -25,10 +25,22 @@ pub struct SessionConfig {
     pub locale: Option<String>,
     /// Base reconnect delay; defaults to one second (tests shrink it).
     pub reconnect_base: Option<Duration>,
+    /// How long connecting to the gateway may take; defaults to 30 seconds.
+    pub gateway_timeout: Option<Duration>,
     /// Directory for the media cache; `None` disables on-disk caching.
     pub cache_dir: Option<PathBuf>,
     /// Hosts media may be fetched from; defaults to Discord's CDN and proxy.
     pub media_hosts: Option<HostPolicy>,
+}
+
+/// The gateway connection, or the attempt to open one. There is at most one.
+#[derive(Default)]
+struct GatewaySlot {
+    /// Ends the current connection or attempt.
+    cancel: CancellationToken,
+    handle: Option<Arc<GatewayHandle>>,
+    /// Whose servers `Session::subscriptions` lists.
+    user_id: Option<String>,
 }
 
 /// A Discord account session: authentication, REST operations and the gateway.
@@ -37,7 +49,8 @@ pub struct Session {
     http: Arc<DiscordHttp>,
     media: Arc<MediaCache>,
     gateway_config: GatewayConfig,
-    gateway: Mutex<Option<Arc<GatewayHandle>>>,
+    gateway: Mutex<GatewaySlot>,
+    subscriptions: Subscriptions,
     /// Last ack token Discord returned, with the user it belongs to.
     ack_token: Mutex<Option<(String, Option<String>)>>,
     closed: CancellationToken,
@@ -66,13 +79,15 @@ impl Session {
             url: config.gateway_url.unwrap_or(defaults.url),
             locale,
             reconnect_base: config.reconnect_base.unwrap_or(defaults.reconnect_base),
+            ready_timeout: config.gateway_timeout.unwrap_or(defaults.ready_timeout),
         };
         Ok(Self {
             auth,
             http,
             media,
             gateway_config,
-            gateway: Mutex::new(None),
+            gateway: Mutex::default(),
+            subscriptions: Subscriptions::default(),
             ack_token: Mutex::new(None),
             closed: CancellationToken::new(),
         })
@@ -89,19 +104,50 @@ impl Session {
         self.auth.begin_op();
     }
 
-    fn current_gateway(&self) -> Option<Arc<GatewayHandle>> {
-        self.gateway.lock().expect("gateway slot poisoned").clone()
+    fn gateway_slot(&self) -> std::sync::MutexGuard<'_, GatewaySlot> {
+        self.gateway.lock().expect("gateway slot poisoned")
     }
 
-    /// Open the gateway (replacing any previous connection) and return the first READY.
+    fn current_gateway(&self) -> Option<Arc<GatewayHandle>> {
+        self.gateway_slot().handle.clone()
+    }
+
+    /// Open the gateway and return the first READY. This replaces the previous connection or
+    /// attempt, whose call returns [`EngineError::Cancelled`]. So do [`Self::close`],
+    /// [`Self::disconnect_gateway`] and a logout.
     pub async fn connect_gateway(&self) -> Result<Ready> {
-        if self.closed.is_cancelled() {
+        let cancel = self.closed.child_token();
+        if cancel.is_cancelled() {
             return Err(EngineError::Cancelled);
         }
-        self.disconnect_gateway();
-        let (handle, ready) =
-            GatewayHandle::connect(self.gateway_config.clone(), Arc::clone(&self.auth)).await?;
-        *self.gateway.lock().expect("gateway slot poisoned") = Some(Arc::new(handle));
+        let user_id = self.auth.snapshot().user.map(|user| user.id);
+        {
+            let mut slot = self.gateway_slot();
+            slot.cancel.cancel();
+            if slot.user_id != user_id {
+                self.subscriptions
+                    .lock()
+                    .expect("subscriptions poisoned")
+                    .clear();
+            }
+            *slot = GatewaySlot {
+                cancel: cancel.clone(),
+                handle: None,
+                user_id,
+            };
+        }
+        let (handle, ready) = GatewayHandle::connect(
+            self.gateway_config.clone(),
+            Arc::clone(&self.auth),
+            Arc::clone(&self.subscriptions),
+            cancel.clone(),
+        )
+        .await?;
+        let mut slot = self.gateway_slot();
+        if cancel.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        slot.handle = Some(Arc::new(handle));
         Ok(ready)
     }
 
@@ -114,16 +160,22 @@ impl Session {
         }
     }
 
+    /// Ask for a guild's live events, on this connection and on every later one.
     pub fn subscribe_guild(&self, guild_id: String) {
-        if let Some(gateway) = self.current_gateway() {
+        let added = self
+            .subscriptions
+            .lock()
+            .expect("subscriptions poisoned")
+            .insert(guild_id.clone());
+        if added && let Some(gateway) = self.current_gateway() {
             gateway.subscribe_guild(guild_id);
         }
     }
 
     pub fn disconnect_gateway(&self) {
-        if let Some(gateway) = self.gateway.lock().expect("gateway slot poisoned").take() {
-            gateway.disconnect();
-        }
+        let mut slot = self.gateway_slot();
+        slot.cancel.cancel();
+        slot.handle = None;
     }
 
     fn token(&self) -> Result<SecretString> {

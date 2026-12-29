@@ -7,7 +7,7 @@ use flate2::{Compress, Compression, FlushCompress};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tcord_engine::gateway::{GatewayEvent, parse_ready};
-use tcord_engine::{AuthFailure, AuthKind, Guild, Session, SessionConfig};
+use tcord_engine::{AuthFailure, AuthKind, EngineError, Guild, Session, SessionConfig};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -24,10 +24,16 @@ enum Script {
     InvalidSession,
     AuthFailed,
     ThreadsMembersRoles,
+    /// Drops the first connection, then says hello late on the second.
+    SlowHello,
+    /// Accepts the socket and never says anything.
+    Silent,
 }
 
 #[derive(Default)]
 struct Log {
+    /// Connections open right now.
+    open: usize,
     paths: Vec<String>,
     payloads: Vec<(usize, Value)>,
 }
@@ -65,18 +71,24 @@ impl Peer {
             .await;
     }
 
+    /// Next client payload, logged.
+    async fn next(&mut self) -> Value {
+        let Some(Ok(Message::Text(text))) = self.socket.next().await else {
+            panic!("client closed while a payload was expected");
+        };
+        let value: Value = serde_json::from_str(&text).unwrap();
+        self.log
+            .lock()
+            .unwrap()
+            .payloads
+            .push((self.connection, value.clone()));
+        value
+    }
+
     /// Next client payload with the given opcode (others are logged and skipped).
     async fn expect(&mut self, op: u64) -> Value {
         loop {
-            let Some(Ok(Message::Text(text))) = self.socket.next().await else {
-                panic!("client closed while waiting for op {op}");
-            };
-            let value: Value = serde_json::from_str(&text).unwrap();
-            self.log
-                .lock()
-                .unwrap()
-                .payloads
-                .push((self.connection, value.clone()));
+            let value = self.next().await;
             if value["op"] == op {
                 return value["d"].clone();
             }
@@ -138,9 +150,24 @@ async fn serve(stream: TcpStream, connection: usize, script: Script, url: String
         connection,
         log,
     };
+    peer.log.lock().unwrap().open += 1;
+    if script == Script::Silent {
+        while let Some(Ok(_)) = peer.socket.next().await {}
+        peer.log.lock().unwrap().open -= 1;
+        return;
+    }
+    if script == Script::SlowHello && connection == 1 {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
     peer.send(json!({"op": 10, "d": {"heartbeat_interval": 45000}}))
         .await;
     match (script, connection) {
+        (Script::SlowHello, 1) => {
+            // Whatever comes first must be the resume; `expect` would skip other payloads.
+            let first = peer.next().await;
+            assert_eq!(first["op"], 6, "{first}");
+            peer.dispatch(2, "RESUMED", json!({})).await;
+        }
         (Script::DropThenResume, 1) => {
             peer.expect(6).await;
             peer.dispatch(2, "RESUMED", json!({})).await;
@@ -160,7 +187,8 @@ async fn serve(stream: TcpStream, connection: usize, script: Script, url: String
                     // A jittered regular heartbeat may come first; log until the reply.
                     while peer.expect(1).await != json!(2) {}
                 }
-                Script::DropThenResume => return,
+                Script::DropThenResume | Script::SlowHello => return,
+                Script::Silent => unreachable!(),
                 Script::InvalidSession => {
                     peer.send(json!({"op": 9, "d": false})).await;
                 }
@@ -231,8 +259,39 @@ async fn serve(stream: TcpStream, connection: usize, script: Script, url: String
             }
         }
     }
-    // Keep the connection open until the client goes away.
-    while let Some(Ok(_)) = peer.socket.next().await {}
+    // Keep the connection open until the client goes away, logging what it still sends.
+    while let Some(Ok(message)) = peer.socket.next().await {
+        if let Message::Text(text) = message {
+            let value = serde_json::from_str(&text).unwrap();
+            let connection = peer.connection;
+            peer.log.lock().unwrap().payloads.push((connection, value));
+        }
+    }
+    peer.log.lock().unwrap().open -= 1;
+}
+
+/// Wait up to five seconds until the fake gateway saw `condition`.
+async fn eventually(log: &SharedLog, what: &str, condition: impl Fn(&Log) -> bool) {
+    for _ in 0..250 {
+        if condition(&log.lock().unwrap()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let log = log.lock().unwrap();
+    panic!("{what}: open={} payloads={:?}", log.open, log.payloads);
+}
+
+/// Guilds subscribed to (op 37) on `connection`.
+fn subscribed(log: &Log, connection: usize) -> Vec<String> {
+    log.payloads
+        .iter()
+        .filter(|(on, payload)| *on == connection && payload["op"] == 37)
+        .flat_map(|(_, payload)| {
+            let guilds = payload["d"]["subscriptions"].as_object().unwrap();
+            guilds.keys().cloned().collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 async fn fake_gateway(script: Script) -> (String, SharedLog) {
@@ -279,6 +338,7 @@ async fn session(gateway_url: String) -> (MockServer, Session) {
         gateway_url: Some(gateway_url),
         memory_store: true,
         reconnect_base: Some(Duration::from_millis(10)),
+        gateway_timeout: Some(Duration::from_secs(5)),
         ..SessionConfig::default()
     })
     .unwrap();
@@ -404,6 +464,101 @@ async fn auth_failed_close_logs_out() {
     assert_eq!(snapshot.kind, AuthKind::LoggedOut);
     assert_eq!(snapshot.failure, Some(AuthFailure::SessionExpired));
     assert_eq!(next_non_status(&session).await, None);
+}
+
+#[tokio::test]
+async fn an_unreachable_gateway_fails_after_the_deadline() {
+    // A port nothing listens on.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let (_api, session) = session(url).await;
+
+    let started = tokio::time::Instant::now();
+    let error = session.connect_gateway().await.unwrap_err();
+
+    assert!(matches!(error, EngineError::Network(_)), "{error:?}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[tokio::test]
+async fn an_attempt_ends_when_closed_replaced_dropped_or_logged_out() {
+    for how in ["disconnect", "close", "logout", "drop", "replace"] {
+        let (url, log) = fake_gateway(Script::Silent).await;
+        let (_api, session) = session(url).await;
+        let session = Arc::new(session);
+        let connect = |session: &Arc<Session>| {
+            let session = Arc::clone(session);
+            tokio::spawn(async move { session.connect_gateway().await })
+        };
+        let attempt = connect(&session);
+        eventually(&log, "connected", |log| log.open == 1).await;
+
+        match how {
+            "disconnect" => session.disconnect_gateway(),
+            "close" => session.close(),
+            "logout" => drop(session.auth().logout().await),
+            "drop" => attempt.abort(),
+            _ => {
+                let second = connect(&session);
+                eventually(&log, "replaced", |log| log.paths.len() == 2).await;
+                eventually(&log, "the first one closed", |log| log.open == 1).await;
+                second.abort();
+            }
+        }
+
+        if how != "drop" {
+            let result = tokio::time::timeout(Duration::from_secs(1), attempt).await;
+            let error = result.expect(how).unwrap().unwrap_err();
+            assert_eq!(error, EngineError::Cancelled, "{how}");
+        }
+        eventually(&log, how, |log| log.open == 0).await;
+        let attempts = log.lock().unwrap().paths.len();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(log.lock().unwrap().paths.len(), attempts, "{how}: retried");
+    }
+}
+
+#[tokio::test]
+async fn commands_wait_until_discord_accepts_the_connection() {
+    let (url, log) = fake_gateway(Script::SlowHello).await;
+    let (_api, session) = session(url).await;
+    session.connect_gateway().await.unwrap();
+    eventually(&log, "second connection", |log| log.paths.len() == 2).await;
+
+    // The new socket is open, but Discord has not said hello yet.
+    session.subscribe_guild("100".into());
+    session.request_members("100".into(), vec!["2".into()]);
+
+    eventually(&log, "commands sent", |log| {
+        subscribed(log, 1).contains(&"100".to_owned())
+            && log.payloads.iter().any(|(on, p)| *on == 1 && p["op"] == 8)
+    })
+    .await;
+    let log = log.lock().unwrap();
+    let first = log.payloads.iter().find(|(on, _)| *on == 1).unwrap();
+    assert_eq!(first.1["op"], 6);
+}
+
+#[tokio::test]
+async fn a_manual_reconnect_subscribes_to_visited_servers_again() {
+    let (url, log) = fake_gateway(Script::ReadyThenMessage).await;
+    let (_api, session) = session(url).await;
+    session.connect_gateway().await.unwrap();
+    session.subscribe_guild("100".into());
+    eventually(&log, "first subscription", |log| {
+        subscribed(log, 0) == ["100"]
+    })
+    .await;
+
+    session.disconnect_gateway();
+    session.subscribe_guild("200".into()); // visited while offline
+    session.connect_gateway().await.unwrap();
+
+    eventually(&log, "subscribed again", |log| {
+        subscribed(log, 1) == ["100", "200"]
+    })
+    .await;
 }
 
 #[test]
