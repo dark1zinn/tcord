@@ -30,10 +30,12 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
   }
   const { paths, debug } = options;
   const { settings, warnings } = await loadSettings(paths.settings);
-  useLanguage(settings.general.language, env);
+  const locale = useLanguage(settings.general.language, env);
   const log: Log = debug ? fileLog(paths.log) : () => {};
   // First, so that a missing module is reported on an ordinary screen.
   const engine = openEngine({
+    // Discord hears of another language after a restart.
+    locale,
     cacheDir: paths.media,
     ...(debug && { logFile: paths.log, logLevel: "debug" }),
     ...options.engine,

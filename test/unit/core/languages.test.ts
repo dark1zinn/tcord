@@ -10,9 +10,9 @@ test("the system's language is used unless another one is chosen", () => {
   expect(systemLanguage({ LANG: "pt_BR.UTF-8" })).toBe("pt_BR");
   expect(systemLanguage({ LANG: "pt_BR.UTF-8", LC_ALL: "es_AR.UTF-8" })).toBe("es");
   expect(systemLanguage({ LANG: "de_DE.UTF-8", LC_ALL: "" })).toBe("en");
-  useLanguage("auto", { LANG: "es_ES.UTF-8" });
+  expect(useLanguage("auto", { LANG: "es_ES.UTF-8" })).toBe("es-ES");
   expect(t("Reply")).toBe("Responder");
-  useLanguage("en", { LANG: "es_ES.UTF-8" });
+  expect(useLanguage("en", { LANG: "es_ES.UTF-8" })).toBe("en-US");
   expect(t("Reply")).toBe("Reply");
 });
 
