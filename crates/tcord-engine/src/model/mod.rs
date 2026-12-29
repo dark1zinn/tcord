@@ -2,7 +2,9 @@
 //! interface receives. The TypeScript types in `src/engine/generated` come from here.
 
 mod channel;
+mod component;
 pub(crate) mod de;
+mod emoji;
 mod guild;
 mod message;
 mod user;
@@ -13,6 +15,8 @@ use serde_json::Value;
 use crate::error::{EngineError, Result};
 
 pub use channel::{Channel, ChannelKind, PermissionOverwrite, ThreadMetadata};
+pub use component::Component;
+pub use emoji::Emoji;
 pub(crate) use guild::RawGuild;
 pub use guild::{Guild, Role};
 pub use message::{
@@ -126,6 +130,62 @@ mod tests {
         );
         // One odd id does not hide who took part.
         assert_eq!(written["call"]["participants"], json!(["1"]));
+    }
+
+    #[test]
+    fn components_are_read_with_everything_in_them() {
+        let message = Message::from_value(&json!({
+            "id": "5", "channel_id": "10", "author": {"id": "2", "username": "bot"},
+            "timestamp": "2026-01-01T00:00:00+00:00", "flags": 32768,
+            "components": [
+                {"type": 17, "accent_color": 255, "components": [
+                    {"type": 9, "components": [{"type": 10, "content": "# Hi <@3>"}],
+                        "accessory": {"type": 11, "description": "logo",
+                            "media": {"url": "https://a.test/logo.png?x=1", "width": 9}}},
+                    {"type": 14, "divider": false},
+                    {"type": 12, "items": [{"media": {"url": "attachment://no"}, "spoiler": true}, 3]},
+                    {"type": 13, "file": {"url": "https://a.test/f"}, "name": "game.zip", "size": 7},
+                ]},
+                {"type": 1, "components": [
+                    {"type": 2, "label": "Go", "url": "javascript:x", "emoji": {"name": "🐜"}},
+                    {"type": 6, "placeholder": "Role"},
+                ]},
+                {"type": 99, "content": 1}, "odd", {"no": "type"},
+            ],
+        }))
+        .unwrap();
+        let written = serde_json::to_value(&message.components).unwrap();
+        assert_eq!(written.as_array().unwrap().len(), 3);
+        let inside = &written[0]["components"];
+        assert_eq!(
+            (&written[0]["type"], &written[0]["color"]),
+            (&json!("container"), &json!(255))
+        );
+        assert_eq!(inside[0]["components"][0]["content"], "# Hi <@3>");
+        let logo = &inside[0]["accessory"]["items"][0];
+        assert_eq!(
+            (&logo["filename"], &logo["description"]),
+            (&json!("logo.png"), &json!("logo"))
+        );
+        assert_eq!(inside[1], json!({"type": "separator", "divider": false}));
+        let hidden = &inside[2]["items"];
+        assert_eq!(hidden.as_array().unwrap().len(), 1);
+        assert_eq!(
+            (&hidden[0]["url"], &hidden[0]["spoiler"]),
+            (&json!(""), &json!(true))
+        );
+        assert_eq!(
+            (&inside[3]["file"]["filename"], &inside[3]["file"]["size"]),
+            (&json!("game.zip"), &json!(7))
+        );
+        let button = &written[1]["components"][0];
+        assert_eq!(
+            (&button["label"], &button["url"]),
+            (&json!("Go"), &Value::Null)
+        );
+        assert_eq!(written[1]["components"][1]["placeholder"], "Role");
+        assert_eq!(written[2], json!({"type": "unknown", "kind": 99}));
+        assert!(message.texts().contains(&"# Hi <@3>"));
     }
 
     #[test]

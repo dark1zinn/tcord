@@ -164,6 +164,11 @@ mod tests {
                 "attachments": [{"filename": random.text(), "url": random.address(),
                     "description": random.text()}]}}],
             "sticker_items": [{"id": random.text(), "name": random.text()}],
+            "components": [{"type": 17, "components": [
+                {"type": 10, "content": random.text()},
+                {"type": 13, "file": {"url": random.address()}, "name": random.text()},
+                {"type": 1, "components": [{"type": 2, "label": random.text(),
+                    "url": random.address(), "emoji": {"name": random.text()}}]}]}],
             "thread": {"id": "51", "type": 11, "name": random.text(), "topic": random.text()},
         })
     }

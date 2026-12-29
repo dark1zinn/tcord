@@ -1,7 +1,7 @@
 /** What every part of a message needs to become rows: its width, the options and the names in it. */
 import { fromNumber, type Hex, readable } from "../core/color.ts";
 import type { Glyphs } from "../core/glyphs.ts";
-import { truncate } from "../core/text.ts";
+import { truncate, width } from "../core/text.ts";
 import type { NameRef } from "../engine/generated/NameRef.ts";
 import * as cdn from "./cdn.ts";
 import { lineWidth, type Picture, type Row, type Span, wrap } from "./line.ts";
@@ -116,6 +116,23 @@ export class Page {
       }
       return rows;
     });
+  }
+
+  /** Pieces beside each other, on as many rows as they need. A piece is not broken. */
+  flow(pieces: readonly Span[]): Row[] {
+    const rows: Span[][] = [];
+    let used = Infinity;
+    for (const piece of pieces) {
+      const text = truncate(piece.text, this.width);
+      const size = width(text);
+      if (used + 1 + size > this.width) {
+        rows.push([]);
+        used = -1;
+      } else rows.at(-1)?.push({ text: " " });
+      rows.at(-1)?.push({ ...piece, text });
+      used += 1 + size;
+    }
+    return rows.map((spans) => ({ spans }));
   }
 
   text(content: string): Row[] {
