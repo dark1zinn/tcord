@@ -374,6 +374,11 @@ impl ChatStore {
             title: self.title(channel),
             unread: self.is_unread(&channel.id),
             mentions: self.mention_count(&channel.id),
+            last_read_id: self
+                .read_marks
+                .get(&channel.id)
+                .and_then(|mark| mark.last_message_id.clone()),
+            readable: channel.kind.is_readable(),
             accessible: allowed(VIEW_CHANNEL),
             writable: channel.kind.is_readable() && allowed(send),
             channel: channel.clone(),
@@ -443,22 +448,42 @@ impl ChatStore {
     /// Unread state and mentions of a server, leaving out what the user cannot see and threads
     /// they did not join.
     pub fn guild_badge(&self, guild_id: &str) -> (bool, u32) {
-        self.badge(
-            self.guild_channel_refs(guild_id)
-                .filter(|channel| !channel.kind.is_thread() || channel.joined),
-        )
+        self.badge(self.followed(guild_id))
     }
 
     /// Unread state and mentions of the direct messages.
     pub fn private_badge(&self) -> (bool, u32) {
-        self.badge(
-            self.private_channels
-                .iter()
-                .filter_map(|id| self.channels.get(id)),
-        )
+        self.badge(self.private_refs())
     }
 
-    fn badge<'a>(&'a self, channels: impl Iterator<Item = &'a Channel>) -> (bool, u32) {
+    /// Everything unread or with mentions, direct messages first, then server by server.
+    pub fn unread_channels(&self) -> Vec<ChannelItem> {
+        let in_guilds = self
+            .guild_order
+            .iter()
+            .flat_map(|guild_id| self.followed(guild_id));
+        self.with_news(self.private_refs().chain(in_guilds))
+            .map(|(channel, ..)| self.channel_item(channel))
+            .collect()
+    }
+
+    fn private_refs(&self) -> impl Iterator<Item = &Channel> {
+        self.private_channels
+            .iter()
+            .filter_map(|id| self.channels.get(id))
+    }
+
+    /// Channels of a server without the threads the user did not join.
+    fn followed(&self, guild_id: &str) -> impl Iterator<Item = &Channel> {
+        self.guild_channel_refs(guild_id)
+            .filter(|channel| !channel.kind.is_thread() || channel.joined)
+    }
+
+    /// The channels that are unread or have mentions and can be seen, with both.
+    fn with_news<'a>(
+        &'a self,
+        channels: impl Iterator<Item = &'a Channel>,
+    ) -> impl Iterator<Item = (&'a Channel, bool, u32)> {
         channels
             .map(|channel| {
                 let id = &channel.id;
@@ -467,6 +492,10 @@ impl ChatStore {
             .filter(|(channel, unread, mentions)| {
                 (*unread || *mentions > 0) && self.can_view(&channel.id)
             })
+    }
+
+    fn badge<'a>(&'a self, channels: impl Iterator<Item = &'a Channel>) -> (bool, u32) {
+        self.with_news(channels)
             .fold((false, 0), |(any, sum), (_, unread, mentions)| {
                 (any || unread, sum + mentions)
             })

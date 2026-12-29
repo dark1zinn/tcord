@@ -280,6 +280,36 @@ fn every_direct_message_counts_as_a_mention() {
 }
 
 #[test]
+fn unread_channels_leave_out_what_does_not_concern_the_user() {
+    let news = |id: &str, more: Value| {
+        let mut channel = channel(id, 0, json!({"last_message_id": "5"}));
+        channel.permission_overwrites = text(id, more).permission_overwrites;
+        channel
+    };
+    let mut followed = joined(thread("13", 11));
+    followed.last_message_id = Some("6".into());
+    let mut other = thread("14", 11);
+    other.last_message_id = Some("6".into());
+    let mut chat = ChatStore::default();
+    let mut guild = guild(
+        vec![news("10", json!([])), news("11", json!([hidden()]))],
+        VIEW_CHANNEL,
+    );
+    guild.threads = Some(vec![followed, other]);
+    let mut ready = ready_with(guild);
+    ready.private_channels = self::ready().private_channels;
+    chat.load_ready(ready);
+    let mut ids: Vec<_> = chat
+        .unread_channels()
+        .into_iter()
+        .map(|item| item.channel.id)
+        .collect();
+    assert_eq!(ids.remove(0), "20");
+    ids.sort();
+    assert_eq!(ids, ["10", "13"]);
+}
+
+#[test]
 fn an_own_message_clears_unread() {
     let mut chat = store();
     create(

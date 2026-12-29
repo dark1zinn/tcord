@@ -9,6 +9,14 @@ export type ChannelItem = {
  */
 title: string, unread: boolean, mentions: number, 
 /**
+ * The newest message the user has seen, if any.
+ */
+lastReadId: string | null, 
+/**
+ * Whether it holds messages, unlike a category, forum or voice channel.
+ */
+readable: boolean, 
+/**
  * Whether the signed-in user may see it.
  */
 accessible: boolean, 

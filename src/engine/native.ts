@@ -18,10 +18,12 @@ export interface NativeEngine {
   setRememberSession(remember: boolean): Promise<Json>;
   logout(): Promise<Json>;
   connect(): Promise<void>;
+  disconnect(): void;
   me(): Json;
   guilds(): Json;
   guildChannels(guildId: string): Json;
   privateChannels(): Json;
+  unreadChannels(): Json;
   channel(channelId: string): Json;
   history(channelId: string): Json;
   typingUsers(channelId: string): Json;

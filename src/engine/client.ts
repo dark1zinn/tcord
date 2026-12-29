@@ -147,6 +147,10 @@ class Client implements EnginePort {
     return later(() => this.#native.connect());
   }
 
+  disconnect(): void {
+    now(() => this.#native.disconnect());
+  }
+
   me(): User | null {
     return this.#read(() => this.#native.me());
   }
@@ -161,6 +165,10 @@ class Client implements EnginePort {
 
   privateChannels(): ChannelItem[] {
     return this.#read(() => this.#native.privateChannels());
+  }
+
+  unreadChannels(): ChannelItem[] {
+    return this.#read(() => this.#native.unreadChannels());
   }
 
   channel(channelId: string): ChannelItem | null {

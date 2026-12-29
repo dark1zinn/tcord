@@ -1,0 +1,191 @@
+/**
+ * Unsent text, one draft for each channel. Editing a message sets the draft aside until the edit is
+ * saved or given up. Everything survives a restart, unless the user turned that off.
+ */
+
+/** Where drafts are kept between runs. */
+export interface TextStore {
+  read(): Promise<string | null>;
+  /** Null removes it. */
+  write(text: string | null): Promise<void>;
+}
+
+export interface Reply {
+  messageId: string;
+  author: string;
+  /** The start of the message replied to. */
+  preview: string;
+}
+
+export interface Typed {
+  text: string;
+  /** Position in `text`. */
+  cursor: number;
+}
+
+export interface Draft extends Typed {
+  reply: Reply | null;
+}
+
+export interface Edit extends Typed {
+  messageId: string;
+  /** The text before the edit. */
+  original: string;
+}
+
+interface Entry {
+  draft: Draft;
+  edit: Edit | null;
+}
+
+interface Saved {
+  version: 1;
+  /** Drafts of another account are not shown. */
+  userId: string;
+  channels: Record<string, Entry>;
+}
+
+const SAVE_AFTER_MS = 500;
+const NOTHING: Draft = { text: "", cursor: 0, reply: null };
+
+export class Drafts {
+  readonly #store: TextStore;
+  readonly #failed: (error: unknown) => void;
+  #entries = new Map<string, Entry>();
+  #userId: string | null = null;
+  #saved = true;
+  #timer: Timer | undefined;
+  /** Writes happen one after the other. */
+  #writing: Promise<void> = Promise.resolve();
+  #enabled: boolean;
+
+  /** `failed` hears of drafts that could not be saved. */
+  constructor(store: TextStore, enabled: boolean, failed: (error: unknown) => void) {
+    this.#store = store;
+    this.#enabled = enabled;
+    this.#failed = failed;
+  }
+
+  /** Read what this account left. Text typed since then wins. */
+  async load(userId: string): Promise<void> {
+    if (this.#userId === userId) return;
+    if (this.#userId !== null) this.#entries.clear();
+    this.#userId = userId;
+    if (!this.#enabled) return;
+    try {
+      const saved = JSON.parse((await this.#store.read()) ?? "null") as Saved | null;
+      if (saved?.version !== 1 || saved.userId !== userId || this.#userId !== userId) return;
+      for (const [channelId, entry] of Object.entries(saved.channels)) {
+        if (!this.#entries.has(channelId)) this.#entries.set(channelId, entry);
+      }
+    } catch (error) {
+      this.#failed(error);
+    }
+  }
+
+  draft(channelId: string): Readonly<Draft> {
+    return this.#entries.get(channelId)?.draft ?? NOTHING;
+  }
+
+  edit(channelId: string): Readonly<Edit> | null {
+    return this.#entries.get(channelId)?.edit ?? null;
+  }
+
+  /** What the text box shows for a channel. */
+  current(channelId: string): Readonly<Typed> {
+    return this.edit(channelId) ?? this.draft(channelId);
+  }
+
+  /** Whether something unsent is waiting there. */
+  has(channelId: string): boolean {
+    return this.draft(channelId).text.trim() !== "" || this.edit(channelId) !== null;
+  }
+
+  #change(channelId: string, change: (entry: Entry) => void): void {
+    const entry = this.#entries.get(channelId) ?? { draft: NOTHING, edit: null };
+    change(entry);
+    if (!entry.edit && !entry.draft.text && !entry.draft.reply) this.#entries.delete(channelId);
+    else this.#entries.set(channelId, entry);
+    this.#saved = false;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.flush(), SAVE_AFTER_MS);
+    this.#timer.unref();
+  }
+
+  /** The text box changed. */
+  type(channelId: string, text: string, cursor: number): void {
+    this.#change(channelId, (entry) => {
+      if (entry.edit) entry.edit = { ...entry.edit, text, cursor };
+      else entry.draft = { ...entry.draft, text, cursor };
+    });
+  }
+
+  /** Answer a message; the text already typed stays. Null takes it back. */
+  reply(channelId: string, reply: Reply | null): void {
+    this.#change(channelId, (entry) => (entry.draft = { ...entry.draft, reply }));
+  }
+
+  /** Put a text into the draft, in front of what was typed in the meantime. */
+  restore(channelId: string, lost: Draft): void {
+    this.#change(channelId, (entry) => {
+      const { draft } = entry;
+      const text = draft.text ? `${lost.text}\n${draft.text}` : lost.text;
+      entry.draft = { text, cursor: text.length, reply: draft.reply ?? lost.reply };
+    });
+  }
+
+  startEdit(channelId: string, messageId: string, original: string, text = original): void {
+    this.#change(channelId, (entry) => {
+      entry.edit = { messageId, original, text, cursor: text.length };
+    });
+  }
+
+  /** The draft from before the edit is back. */
+  endEdit(channelId: string): void {
+    this.#change(channelId, (entry) => (entry.edit = null));
+  }
+
+  /** The draft was sent. */
+  sent(channelId: string): void {
+    this.#change(channelId, (entry) => (entry.draft = NOTHING));
+  }
+
+  /** Save now what is not saved yet. */
+  flush(): Promise<void> {
+    clearTimeout(this.#timer);
+    if (!this.#saved && this.#enabled && this.#userId !== null) {
+      this.#saved = true;
+      const saved: Saved = {
+        version: 1,
+        userId: this.#userId,
+        channels: Object.fromEntries(this.#entries),
+      };
+      this.#write(this.#entries.size > 0 ? JSON.stringify(saved) : null);
+    }
+    return this.#writing;
+  }
+
+  /** Whether drafts are kept on disk. Turning it off removes the file. */
+  enable(enabled: boolean): Promise<void> {
+    if (enabled === this.#enabled) return this.#writing;
+    this.#enabled = enabled;
+    this.#saved = false;
+    if (enabled) return this.flush();
+    this.#write(null);
+    return this.#writing;
+  }
+
+  /** The user logged out: forget everything, on disk too. */
+  clear(): Promise<void> {
+    clearTimeout(this.#timer);
+    this.#entries.clear();
+    this.#userId = null;
+    this.#saved = true;
+    this.#write(null);
+    return this.#writing;
+  }
+
+  #write(text: string | null): void {
+    this.#writing = this.#writing.then(() => this.#store.write(text)).catch(this.#failed);
+  }
+}

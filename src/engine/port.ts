@@ -68,6 +68,8 @@ export interface EnginePort {
   logout(): Promise<AuthSnapshot>;
   /** Connect to the gateway and fill the chat data. Later drops are repaired by the engine. */
   connect(): Promise<void>;
+  /** Give up the connection, or the attempt to connect, and stay logged in. */
+  disconnect(): void;
 
   /** The signed-in user, once connected. */
   me(): User | null;
@@ -76,6 +78,8 @@ export interface EnginePort {
   guildChannels(guildId: string): ChannelItem[];
   /** Direct messages, most recent first. */
   privateChannels(): ChannelItem[];
+  /** Everything unread or with mentions, direct messages first, then server by server. */
+  unreadChannels(): ChannelItem[];
   channel(channelId: string): ChannelItem | null;
   history(channelId: string): HistoryView;
   typingUsers(channelId: string): TypingUser[];

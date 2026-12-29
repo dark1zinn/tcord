@@ -126,6 +126,34 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(engine.channel("404")).toBeNull();
   });
 
+  test("an attempt to connect can be given up", async () => {
+    await engine.loginPassword(LOGIN.login, LOGIN.password);
+    discord.hang();
+    const attempt = failure(engine.connect());
+    await Bun.sleep(20);
+    engine.disconnect();
+    expect(await attempt).toBe("cancelled");
+    expect(engine.auth().kind).toBe("authenticated");
+  });
+
+  test("everything unread is in one list, direct messages first", async () => {
+    await signIn();
+    expect(engine.unreadChannels()).toEqual([]);
+    discord.receive(QUIET, "2000", "@me look", true);
+    discord.receive(GENERAL, "2001", "news");
+    discord.receive(DIRECT, "2002", "hi");
+    await until("three unread channels", () => engine.unreadChannels().length === 3);
+    const [direct, ...others] = engine.unreadChannels();
+    expect(direct).toMatchObject({ id: DIRECT, mentions: 1, lastReadId: "900", readable: true });
+    expect(others.map((item) => [item.id, item.mentions, item.lastReadId]).sort()).toEqual([
+      [GENERAL, 0, MESSAGE_IDS.at(-1)!],
+      [QUIET, 1, null],
+    ]);
+    await engine.markRead(DIRECT, "2002");
+    expect(engine.channel(DIRECT)).toMatchObject({ unread: false, lastReadId: "2002" });
+    expect(engine.unreadChannels()).toHaveLength(2);
+  });
+
   test("a history loads page by page", async () => {
     await signIn();
     engine.open(GENERAL);
