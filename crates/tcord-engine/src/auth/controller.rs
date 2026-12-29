@@ -26,6 +26,8 @@ pub(super) struct AuthInner {
     generation: u64,
     op_cancel: CancellationToken,
     token: Option<SecretString>,
+    /// A token Discord could not be asked about. It only serves to be revoked.
+    unchecked: Option<SecretString>,
     pub(super) mfa_ticket: Option<String>,
     pub(super) login_instance_id: Option<String>,
     remember: bool,
@@ -75,6 +77,7 @@ impl AuthController {
                 generation: 0,
                 op_cancel: CancellationToken::new(),
                 token: None,
+                unchecked: None,
                 mfa_ticket: None,
                 login_instance_id: None,
                 remember: true,
@@ -190,7 +193,8 @@ impl AuthController {
         let op = self.begin_op();
         let mut token = None;
         self.commit(&op, |inner, snapshot| {
-            token = inner.token.take();
+            let unchecked = inner.unchecked.take();
+            token = inner.token.take().or(unchecked);
             inner.mfa_ticket = None;
             inner.login_instance_id = None;
             set_kind(snapshot, AuthKind::LoggedOut, None);
@@ -298,13 +302,17 @@ impl AuthController {
                 return;
             }
             Err(_) => {
-                self.publish(op, AuthKind::Failed, Some(AuthFailure::Network));
+                self.commit(op, |inner, snapshot| {
+                    inner.unchecked = Some(token);
+                    set_kind(snapshot, AuthKind::Failed, Some(AuthFailure::Network));
+                });
                 return;
             }
         };
         let persisted = !save || self.save_stored(op.generation, token.clone()).await;
         self.commit(op, |inner, snapshot| {
             inner.token = Some(token);
+            inner.unchecked = None;
             inner.mfa_ticket = None;
             inner.login_instance_id = None;
             set_kind(snapshot, AuthKind::Authenticated, None);
