@@ -112,11 +112,25 @@ test("the colours follow the terminal", async () => {
   }
 });
 
-test("a dropped connection is said so and repaired", async () => {
+test("news are one key away", async () => {
   await using tcord = await start();
   discord.receive(GENERAL, "6000", "ping", true);
   await tcord.shows("read 1 unread channel");
-  // The next unread channel, without looking for it.
   tcord.write("n");
   await tcord.shows("ping");
+});
+
+test("it speaks the language of the system, dates included", async () => {
+  const command = [...TCORD, "--server", discord.apiBase];
+  await using tcord = await TerminalSession.start(command, { home, env: { LANG: "pt_BR.UTF-8" } });
+  await tcord.shows("E-mail ou número de telefone");
+  tcord.paste(LOGIN.login);
+  await tcord.press("Tab");
+  tcord.paste(LOGIN.password);
+  await tcord.press("Enter");
+  await tcord.shows("Nenhum canal aberto ainda.");
+  await tcord.press("Alt+C", "Enter");
+  await tcord.shows("hello");
+  discord.receive(DIRECT, "6000", "<t:1767268800:D>");
+  await tcord.shows("1 de janeiro de 2026");
 });
