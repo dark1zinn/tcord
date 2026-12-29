@@ -117,6 +117,26 @@ describe("the parts of a message", () => {
     );
   });
 
+  test("a quote never shows what is hidden", () => {
+    const box = (spoiler: boolean) => ({
+      type: "container" as const,
+      color: null,
+      spoiler,
+      components: [{ type: "text" as const, content: "the butler" }],
+    });
+    const hidden = message("49", "101", BRUNO, "", { components: [box(true)] });
+    const quote = (referenced: ChatMessage, reveal = false): string =>
+      text(render(say("Yes.", { referenced, kind: 19 }), { width: 60, reveal }));
+    expect(quote(hidden)).toContain("╭ bruno: [spoiler]");
+    expect(quote({ ...hidden, components: [box(false)] })).toContain("╭ bruno: the butler");
+    // Copying is a wish to have the text.
+    expect(plainOf(hidden)).toBe("the butler");
+    // Longer than any quote, so its end is far from its start.
+    const long = message("49", "101", BRUNO, `||${"butler ".repeat(200)}||`);
+    expect(quote(long)).not.toContain("butler");
+    expect(quote(long, true)).toContain("butler");
+  });
+
   test("lists, quotes and code keep their shape when they wrap", () => {
     const rows = render(say("- one two three\n> four five six\n```js\nlet a = 1234567;\n```"), {
       width: 12,

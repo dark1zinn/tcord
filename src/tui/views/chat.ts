@@ -3,7 +3,8 @@ import { t, tn } from "../../core/i18n.ts";
 import { truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
-import { hasControls, hasSpoilers, linksOf, plainOf } from "../../render/message.ts";
+import type { MarkdownOptions } from "../../render/markdown.ts";
+import { hasControls, hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
 import { isOver } from "../../render/poll.ts";
 import { MAX_MESSAGE } from "../../session/session.ts";
 import type { Canvas, Rect } from "../canvas.ts";
@@ -327,7 +328,7 @@ export class Chat implements Layer {
       ];
     }
     const { thread, referenced } = message;
-    const links = this.#linksOf(message);
+    const links = linksOf(message, this.#markdown(message));
     const readOnly = channel?.writable ? null : t("You don't have permission to write here.");
     const items: MenuItem[] = [
       {
@@ -436,7 +437,7 @@ export class Chat implements Layer {
   #reply(message: ChatMessage): void {
     const { session } = this.#host;
     if (session.drafts.edit(message.channelId)) session.cancel();
-    const preview = plainOf(message).split("\n")[0] ?? "";
+    const preview = truncate(quoteOf(message, this.#markdown(message)), 200);
     const reply = { messageId: message.id, author: message.authorName, preview };
     session.drafts.reply(message.channelId, reply);
     this.#setFocus("composer");
@@ -456,7 +457,7 @@ export class Chat implements Layer {
   }
 
   #askToDelete(message: ChatMessage): void {
-    const start = truncate(plainOf(message).replace(/\s+/g, " "), 50);
+    const start = truncate(quoteOf(message, this.#markdown(message)), 50);
     this.#host.push(
       new Confirm(this.#host, {
         title: t("Delete this message?"),
@@ -467,10 +468,10 @@ export class Chat implements Layer {
     );
   }
 
-  #linksOf(message: ChatMessage): string[] {
+  #markdown(message: ChatMessage): MarkdownOptions {
     const { glyphs, settings } = this.#host;
     const clock = settings.appearance.time_format;
-    return linksOf(message, { glyphs, clock, now: Date.now(), names: message.names });
+    return { glyphs, clock, now: Date.now(), names: message.names };
   }
 
   #openLink(links: readonly string[]): void {

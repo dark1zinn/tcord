@@ -432,6 +432,25 @@ describe("messages", () => {
     expect(tcord.text).not.toContain("Reply to");
   });
 
+  test("answering and deleting do not give spoilers away", async () => {
+    await using tcord = await inGeneral();
+    tcord.engine.receive(GENERAL, "2000", "it was ||the butler||");
+    await tcord.shows("it was");
+    tcord.press("r");
+    expect(tcord.text).toContain("Reply to A Friend: it was");
+    expect(tcord.text).not.toContain("butler");
+    tcord.press("escape");
+    tcord.type("me: ||the gardener||");
+    tcord.press("enter");
+    await tcord.until("the message", () => {
+      const last = tcord.app.session.view.history.messages.at(-1);
+      return last?.content === "me: ||the gardener||" && last.state === "sent";
+    });
+    tcord.press("escape", "d");
+    expect(tcord.text).toContain("Delete this message?");
+    expect(tcord.text).not.toContain("gardener");
+  });
+
   test("editing sets the draft aside", async () => {
     await using tcord = await inGeneral();
     tcord.press("i");

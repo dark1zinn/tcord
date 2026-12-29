@@ -112,7 +112,16 @@ export const isHidden = (component: Component): boolean =>
   (component.type === "file" && isSpoiler(component.file)) ||
   (component.type === "gallery" && component.items.some(isSpoiler));
 
-/** Its texts, for copying and for finding links. */
+/** All texts in order. With `hide`, a hidden box only says that it is one. */
+export const textsIn = (components: readonly Component[], hide: boolean): string[] =>
+  components.flatMap((component) => {
+    if (component.type === "container") {
+      return hide && component.spoiler ? [t("[spoiler]")] : textsIn(component.components, hide);
+    }
+    return component.type === "section" ? textsIn(component.components, hide) : [textOf(component)];
+  });
+
+/** Its own text, for finding links and spoilers. */
 export const textOf = (component: Component): string =>
   component.type === "text" ? component.content : "";
 

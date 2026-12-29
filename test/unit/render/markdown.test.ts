@@ -194,6 +194,28 @@ test("spoilers are hidden until they are asked for", () => {
   expect(plain("||secret||")).toBe("██████");
   expect(plain("||漢字||")).toBe("████");
   expect(plain("||a **b**||", { reveal: true })).toBe("a b");
+  // Whatever Discord takes for a spoiler must not be readable here.
+  for (const hidden of [
+    "|| secret ||",
+    "||secret\nmore secret||",
+    "||```\nsecret\n```||",
+    "||`secret`||",
+    "**||secret||** ||more **secret**||",
+    "> || secret ||",
+    "||secret||||secret||",
+    "- a ||secret|| b\n- ||\nsecret\n||",
+    "https://a.test/||secret||",
+    `${"*".repeat(20)}||secret||${"*".repeat(20)}`,
+  ]) {
+    expect(plain(hidden)).not.toContain("secret");
+    expect(plain(hidden, { reveal: true })).toContain("secret");
+  }
+  expect(plain("||one\ntwo||")).toBe("███\n███");
+  expect(plain("|| one\ntwo ||", { reveal: true })).toBe("one\ntwo");
+  // These are not spoilers there either.
+  expect(plain("\\||a||")).toBe("||a||");
+  expect(plain("`a || b || c`")).toBe("a || b || c");
+  expect(plain("a || b")).toBe("a || b");
 });
 
 describe("blocks", () => {
