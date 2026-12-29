@@ -11,6 +11,11 @@ use pyo3::types::PyBytes;
 use pyo3_async_runtimes::tokio::future_into_py;
 use tcord_engine::{AuthSnapshot, EngineError, MfaMethod, SessionConfig};
 
+/// PyO3 converts the times of jiff 0.2 only; the engine uses jiff 1.
+fn python_time(time: tcord_engine::Timestamp) -> Option<Timestamp> {
+    Timestamp::from_nanosecond(time.as_nanosecond()).ok()
+}
+
 /// Wrapper converting engine errors into the matching `tcord_core._errors` exception.
 struct EngineErr(EngineError);
 
@@ -220,7 +225,7 @@ impl From<tcord_engine::Channel> for Channel {
             thread_metadata: channel.thread_metadata.map(|meta| ThreadMetadata {
                 archived: meta.archived,
                 locked: meta.locked,
-                archive_timestamp: meta.archive_timestamp,
+                archive_timestamp: meta.archive_timestamp.and_then(python_time),
             }),
             message_count: channel.message_count,
             joined: channel.joined,
@@ -412,8 +417,8 @@ impl From<tcord_engine::Message> for Message {
             author: message.author.into(),
             member: message.member.map(Member::from),
             content: message.content,
-            timestamp: message.timestamp,
-            edited_timestamp: message.edited_timestamp,
+            timestamp: python_time(message.timestamp).unwrap_or_default(),
+            edited_timestamp: message.edited_timestamp.and_then(python_time),
             kind: message.kind,
             mention_ids: message.mentions.into_iter().map(|user| user.id).collect(),
             mention_role_ids: message.mention_role_ids,
