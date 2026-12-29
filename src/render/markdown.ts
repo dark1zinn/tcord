@@ -269,8 +269,58 @@ function* segments(text: string): Generator<Segment> {
   if (at < text.length || at === 0) yield { text: text.slice(at), code: null };
 }
 
+/**
+ * What stands between two `||`, as positions in the text. Like Discord, this allows spaces, line
+ * breaks and code in it; markers in code or after a backslash do not count.
+ */
+function spoilers(text: string): [start: number, end: number][] {
+  const found: [number, number][] = [];
+  let at = 0;
+  while (at < text.length) {
+    if (text.charAt(at) === "\\") at += 2;
+    else if (text.charAt(at) === "`") {
+      const fence = text.startsWith("```", at) ? "```" : "`";
+      const end = text.indexOf(fence, at + fence.length);
+      at = end < 0 ? at + fence.length : end + fence.length;
+    } else if (text.startsWith("||", at)) {
+      const end = text.indexOf("||", at + 3);
+      if (end < 0) break;
+      found.push([at + 2, end]);
+      at = end + 2;
+    } else at++;
+  }
+  return found;
+}
+
+export const hasSpoiler = (text: string): boolean => spoilers(text).length > 0;
+
+/**
+ * Give every line of a spoiler markers of its own, because lines are read one by one. Unless it is
+ * revealed, its text is replaced here, so that nothing that follows can show it.
+ */
+function markSpoilers(text: string, reveal: boolean): string {
+  let marked = "";
+  let at = 0;
+  for (const [start, end] of spoilers(text)) {
+    const inside = text.slice(start, end);
+    marked += text.slice(at, start - 2);
+    // Markers around the lines of a code block would become part of the code.
+    if (reveal && inside.includes("```")) marked += inside;
+    else {
+      const lines = inside.split("\n").map((line) => {
+        const shown = line.trim();
+        return shown && `||${reveal ? shown : "x".repeat(width(shown))}||`;
+      });
+      marked += lines.join("\n");
+    }
+    at = end + 2;
+  }
+  return marked + text.slice(at);
+}
+
 /** Read a message text into lines. */
-export function markdown(text: string, options: MarkdownOptions): TextLine[] {
+export function markdown(source: string, options: MarkdownOptions): TextLine[] {
+  const text = markSpoilers(source, options.reveal ?? false);
   const { glyphs } = options;
   const lines: TextLine[] = [];
   const bar: Span = { text: `${glyphs.wall} `, fg: "border" };
@@ -285,8 +335,8 @@ export function markdown(text: string, options: MarkdownOptions): TextLine[] {
       });
       continue;
     }
-    for (const source of segment.text.split("\n")) {
-      let line = source;
+    for (const whole of segment.text.split("\n")) {
+      let line = whole;
       let quoted: boolean = quoteAll;
       if (line.startsWith(">>> ")) {
         quoteAll = quoted = true;

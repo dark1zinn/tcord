@@ -249,6 +249,26 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(engine.guilds()).toMatchObject([{ unread: false, mentions: 0 }]);
   });
 
+  test("reactions of others are counted while a message is on screen", async () => {
+    await signIn();
+    await engine.loadHistory(DIRECT);
+    const reactions = (): string[] =>
+      engine
+        .history(DIRECT)
+        .messages.flatMap((message) => message.reactions)
+        .map(({ emoji, count, me }) => `${emoji.name} ${count} ${me}`);
+    expect(reactions()).toEqual([]);
+    changes = [];
+    discord.friendReacts(DIRECT, "900", "👍", true);
+    discord.friendReacts(DIRECT, "900", "🎉", true);
+    await until("both", () => reactions().length === 2);
+    expect(reactions()).toEqual(["👍 1 false", "🎉 1 false"]);
+    await until("changes", () => changes.some(({ type }) => type === "messageUpserted"));
+    discord.friendReacts(DIRECT, "900", "👍", false);
+    await until("one", () => reactions().length === 1);
+    expect(reactions()).toEqual(["🎉 1 false"]);
+  });
+
   test("typing is shown until the message arrives", async () => {
     await signIn();
     await engine.typing(GENERAL);

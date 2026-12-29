@@ -114,6 +114,8 @@ export const message = (
   referenced: null,
   origin: null,
   snapshots: [],
+  reactions: [],
+  poll: null,
   call: null,
   subscription: null,
   productName: null,

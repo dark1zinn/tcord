@@ -10,7 +10,7 @@ use super::event::{ConnectionStatus, GatewayEvent, ReadState, Ready};
 use super::supervisor::Runner;
 use crate::error::{EngineError, Result};
 use crate::limits::resume_allowed;
-use crate::model::{Channel, Member, Message, RawGuild, Role, User, de};
+use crate::model::{Channel, Emoji, Member, Message, RawGuild, Role, User, de};
 
 impl Runner {
     /// Handle a dispatch. Returns an outcome only when the connection must end.
@@ -101,6 +101,57 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                     })
                     .collect(),
             );
+        }
+        "MESSAGE_REACTION_ADD" | "MESSAGE_REACTION_REMOVE" => {
+            let changed: ReactionChanged = read(data)?;
+            GatewayEvent::Reaction {
+                channel_id: changed.channel_id,
+                message_id: changed.message_id,
+                user_id: changed.user_id?,
+                emoji: changed.emoji?,
+                added: kind == "MESSAGE_REACTION_ADD",
+            }
+        }
+        "MESSAGE_REACTION_ADD_MANY" => {
+            let many: ManyReactions = read(data)?;
+            let (channel_id, message_id) = (&many.channel_id, &many.message_id);
+            let events = many
+                .reactions
+                .into_iter()
+                .flat_map(|Reacted { users, emoji }| {
+                    users
+                        .into_iter()
+                        .map(move |user_id| GatewayEvent::Reaction {
+                            channel_id: channel_id.clone(),
+                            message_id: message_id.clone(),
+                            user_id,
+                            emoji: emoji.clone(),
+                            added: true,
+                        })
+                });
+            return Some(events.collect());
+        }
+        "MESSAGE_REACTION_REMOVE_ALL" | "MESSAGE_REACTION_REMOVE_EMOJI" => {
+            let cleared: ReactionChanged = read(data)?;
+            // Without its emoji, the second kind must not clear everything.
+            if kind == "MESSAGE_REACTION_REMOVE_EMOJI" && cleared.emoji.is_none() {
+                return None;
+            }
+            GatewayEvent::ReactionsCleared {
+                channel_id: cleared.channel_id,
+                message_id: cleared.message_id,
+                emoji: cleared.emoji,
+            }
+        }
+        "MESSAGE_POLL_VOTE_ADD" | "MESSAGE_POLL_VOTE_REMOVE" => {
+            let vote: Vote = read(data)?;
+            GatewayEvent::PollVote {
+                channel_id: vote.channel_id,
+                message_id: vote.message_id,
+                user_id: vote.user_id,
+                answer_id: vote.answer_id,
+                added: kind == "MESSAGE_POLL_VOTE_ADD",
+            }
         }
         "TYPING_START" => {
             let typing: Typing = read(data)?;
@@ -253,6 +304,46 @@ struct BulkDeleted {
     channel_id: String,
     #[serde(default, deserialize_with = "de::text")]
     guild_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ReactionChanged {
+    #[serde(deserialize_with = "de::id")]
+    channel_id: String,
+    #[serde(deserialize_with = "de::id")]
+    message_id: String,
+    #[serde(default, deserialize_with = "de::text")]
+    user_id: Option<String>,
+    #[serde(default, deserialize_with = "de::optional")]
+    emoji: Option<Emoji>,
+}
+
+#[derive(Deserialize)]
+struct ManyReactions {
+    #[serde(deserialize_with = "de::id")]
+    channel_id: String,
+    #[serde(deserialize_with = "de::id")]
+    message_id: String,
+    #[serde(default, deserialize_with = "de::list")]
+    reactions: Vec<Reacted>,
+}
+
+#[derive(Deserialize)]
+struct Reacted {
+    #[serde(default, deserialize_with = "de::list")]
+    users: Vec<String>,
+    emoji: Emoji,
+}
+
+#[derive(Deserialize)]
+struct Vote {
+    #[serde(deserialize_with = "de::id")]
+    channel_id: String,
+    #[serde(deserialize_with = "de::id")]
+    message_id: String,
+    #[serde(deserialize_with = "de::id")]
+    user_id: String,
+    answer_id: u32,
 }
 
 #[derive(Deserialize)]
@@ -439,4 +530,65 @@ pub fn parse_ready(value: &Value) -> Result<Ready> {
     RawReady::deserialize(value)
         .map(RawReady::into_ready)
         .map_err(|_| EngineError::Protocol("unreadable READY".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn decoded(kind: &str, data: &Value) -> Vec<GatewayEvent> {
+        let text = data.to_string();
+        decode(kind, serde_json::from_str(&text).unwrap(), Some("1"))
+    }
+
+    fn reaction(user_id: &str, name: &str, added: bool) -> GatewayEvent {
+        GatewayEvent::Reaction {
+            channel_id: "10".into(),
+            message_id: "5".into(),
+            user_id: user_id.into(),
+            emoji: Emoji {
+                id: None,
+                name: name.into(),
+                animated: false,
+            },
+            added,
+        }
+    }
+
+    #[test]
+    fn reactions_come_one_by_one_or_many_at_once() {
+        let one = json!({"channel_id": "10", "message_id": "5", "user_id": "2",
+            "emoji": {"id": null, "name": "👍"}, "type": 0});
+        assert_eq!(
+            decoded("MESSAGE_REACTION_ADD", &one),
+            [reaction("2", "👍", true)]
+        );
+        assert_eq!(
+            decoded("MESSAGE_REACTION_REMOVE", &one),
+            [reaction("2", "👍", false)]
+        );
+        let many = json!({"channel_id": "10", "message_id": "5", "reactions": [
+            {"users": ["2", "3"], "emoji": {"name": "👍"}}, {"users": ["4"]},
+            {"users": ["2"], "emoji": {"name": "🎉"}},
+        ]});
+        assert_eq!(
+            decoded("MESSAGE_REACTION_ADD_MANY", &many),
+            [
+                reaction("2", "👍", true),
+                reaction("3", "👍", true),
+                reaction("2", "🎉", true)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_removal_does_not_clear_everything() {
+        let broken = json!({"channel_id": "10", "message_id": "5", "emoji": 7});
+        assert!(decoded("MESSAGE_REACTION_REMOVE_EMOJI", &broken).is_empty());
+        assert!(decoded("MESSAGE_REACTION_ADD", &broken).is_empty());
+        assert!(decoded("MESSAGE_POLL_VOTE_ADD", &broken).is_empty());
+        assert_eq!(decoded("MESSAGE_REACTION_REMOVE_ALL", &broken).len(), 1);
+    }
 }

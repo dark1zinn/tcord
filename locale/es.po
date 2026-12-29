@@ -731,6 +731,9 @@ msgstr "Los canales de voz todavía no son compatibles."
 msgid "Voice message"
 msgstr "Mensaje de voz"
 
+msgid "Vote"
+msgstr "Votar"
+
 msgid "Welcome"
 msgstr "Te damos la bienvenida"
 
@@ -838,6 +841,12 @@ msgstr "emoji eliminado"
 
 msgid "direct message"
 msgstr "mensaje directo"
+
+msgid "ended"
+msgstr "terminada"
+
+msgid "ends {time}"
+msgstr "termina {time}"
 
 msgid "file"
 msgstr "archivo"
@@ -985,8 +994,14 @@ msgstr "servidores"
 msgid "settings"
 msgstr "ajustes"
 
+msgid "several answers possible"
+msgstr "se permiten varias respuestas"
+
 msgid "somebody"
 msgstr "alguien"
+
+msgid "the votes are not known"
+msgstr "no se conocen los votos"
 
 msgid "try again"
 msgstr "reintentar"
@@ -1180,6 +1195,11 @@ msgid "{n} second ago"
 msgid_plural "{n} seconds ago"
 msgstr[0] "hace {n} segundo"
 msgstr[1] "hace {n} segundos"
+
+msgid "{n} vote"
+msgid_plural "{n} votes"
+msgstr[0] "{n} voto"
+msgstr[1] "{n} votos"
 
 msgid "{n} year ago"
 msgid_plural "{n} years ago"

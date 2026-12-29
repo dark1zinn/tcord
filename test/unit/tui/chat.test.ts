@@ -370,6 +370,18 @@ test("pictures take their own rows, and a broken one leaves its name", async () 
 });
 
 describe("messages", () => {
+  test("reactions appear without moving the marked message", async () => {
+    await using tcord = await inGeneral();
+    tcord.press("k", "k");
+    const before = marked(tcord);
+    tcord.engine.friendReacts(GENERAL, MESSAGE_IDS.at(-1)!, "👍", true);
+    tcord.engine.friendReacts(GENERAL, MESSAGE_IDS.at(-3)!, "🎉", true);
+    await tcord.shows("[👍 1]", "[🎉 1]");
+    expect(marked(tcord)).toBe(`${before} [🎉 1]`);
+    tcord.engine.friendReacts(GENERAL, MESSAGE_IDS.at(-1)!, "👍", false);
+    await tcord.hides("[👍 1]");
+  });
+
   test("spoilers in files and forwards are shown on request", async () => {
     const secret = attachment("SPOILER_end.png", { contentType: "image/png" });
     await using tcord = await TestApp.online({
@@ -418,6 +430,25 @@ describe("messages", () => {
     tcord.press("enter");
     await tcord.shows("╭ A Friend: message 1058", "draft!");
     expect(tcord.text).not.toContain("Reply to");
+  });
+
+  test("answering and deleting do not give spoilers away", async () => {
+    await using tcord = await inGeneral();
+    tcord.engine.receive(GENERAL, "2000", "it was ||the butler||");
+    await tcord.shows("it was");
+    tcord.press("r");
+    expect(tcord.text).toContain("Reply to A Friend: it was");
+    expect(tcord.text).not.toContain("butler");
+    tcord.press("escape");
+    tcord.type("me: ||the gardener||");
+    tcord.press("enter");
+    await tcord.until("the message", () => {
+      const last = tcord.app.session.view.history.messages.at(-1);
+      return last?.content === "me: ||the gardener||" && last.state === "sent";
+    });
+    tcord.press("escape", "d");
+    expect(tcord.text).toContain("Delete this message?");
+    expect(tcord.text).not.toContain("gardener");
   });
 
   test("editing sets the draft aside", async () => {

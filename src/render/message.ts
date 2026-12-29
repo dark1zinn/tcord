@@ -5,15 +5,25 @@ import { truncate, width } from "../core/text.ts";
 import type { Attachment } from "../engine/generated/Attachment.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { Embed } from "../engine/generated/Embed.ts";
+import type { Poll } from "../engine/generated/Poll.ts";
 import type { Snapshot } from "../engine/generated/Snapshot.ts";
 import type { Sticker } from "../engine/generated/Sticker.ts";
 import * as cdn from "./cdn.ts";
-import { componentRows, flat, isHidden, isInteractive, linksIn, textOf } from "./component.ts";
+import {
+  componentRows,
+  flat,
+  isHidden,
+  isInteractive,
+  linksIn,
+  textOf,
+  textsIn,
+} from "./component.ts";
 import { embedPicture, embedRows } from "./embed.ts";
 import { fileRows, isSpoiler } from "./files.ts";
 import { type Line, type Picture, type Row, type Span, wrap } from "./line.ts";
 import {
   CUSTOM_EMOJI,
+  hasSpoiler,
   markdown,
   type MarkdownOptions,
   preview,
@@ -28,6 +38,7 @@ import {
   withoutPacked,
 } from "./notice.ts";
 import { indented, type MessageOptions, Page, pictureRows, textRow } from "./page.ts";
+import { pollRows, pollText, reactionRows } from "./poll.ts";
 import { clockTime, dayLabel, sameDay } from "./time.ts";
 
 /** Messages of one author this close together share a header. */
@@ -83,7 +94,14 @@ class Renderer {
     const compact = this.#options.density === "compact";
     const notice = noticeRows(this.#message, this.#page, this.#time());
     const rows = notice ?? (compact ? this.#compact() : this.#cozy(grouped));
-    rows.push(...this.#attached(), ...this.#thread(), ...this.#state());
+    const { poll, reactions } = this.#message;
+    rows.push(
+      ...this.#attached(),
+      ...(poll ? pollRows(poll, this.#page) : []),
+      ...this.#thread(),
+      ...reactionRows(reactions, this.#page),
+      ...this.#state(),
+    );
     if (rows.length === 0) rows.push(textRow());
     return this.#avatarColumn ? this.#withAvatar(rows, grouped || notice !== null) : rows;
   }
@@ -220,9 +238,7 @@ class Renderer {
     const { author } = referenced;
     const known = names.find((name) => name.kind === "user" && name.id === author.id);
     const name = known?.name ?? author.globalName ?? author.username;
-    const options = this.#page.markdown;
-    delete options.emoji;
-    const content = preview(plainOf(referenced).slice(0, 400), options);
+    const content = quoteOf(referenced, this.#page.markdown);
     const text = truncate(`${name}: ${content || t("(no text)")}`, this.#width - 2);
     return [textRow(mark, { text, fg: "muted" })];
   }
@@ -264,11 +280,11 @@ class Renderer {
   }
 
   get #isEmpty(): boolean {
-    const { content, stickers, embeds, components, snapshots, thread } = this.#message;
+    const { content, stickers, embeds, components, snapshots, thread, poll } = this.#message;
     const parts = [stickers, filesOf(this.#message), embeds, components, snapshots].some(
       (list) => list.length > 0,
     );
-    return !content.trim() && !parts && !thread;
+    return !content.trim() && !parts && !thread && !poll;
   }
 
   #text(): Row[] {
@@ -364,11 +380,14 @@ const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
   origin: null,
   snapshots: [],
   thread: null,
+  poll: null,
+  reactions: [],
   state: "sent",
 });
 
 type Content = Pick<Snapshot, "content" | "flags" | "embeds" | "attachments" | "components"> & {
   snapshots?: readonly Snapshot[];
+  poll?: Poll | null;
   kind?: number;
   referenced?: Content | null;
 };
@@ -389,20 +408,28 @@ const embedTexts = ({ title, description, fields }: Embed): string[] => [
   ...fields.flatMap(({ name, value }) => [name, value]),
 ];
 
-/** The text to copy or to quote: what was written, else what is in embeds and files. */
-export const plainOf = (message: Content): string =>
+/** The text to copy: what was written, else what is in embeds and files. */
+export const plainOf = (message: Content, hide = false): string =>
   layers(message)
-    .flatMap(({ content, embeds, components, attachments }) =>
+    .flatMap(({ content, embeds, components, attachments, poll }) =>
       content.trim()
         ? [content]
         : [
+            ...(poll ? [pollText(poll)] : []),
             ...embeds.flatMap(embedTexts),
-            ...flat(components).map(textOf),
+            ...textsIn(components, hide),
             ...attachments.map(({ filename }) => filename),
           ],
     )
     .filter((text) => text.trim() !== "")
     .join("\n");
+
+/** The message in one line, to quote it. What is hidden stays hidden. */
+export function quoteOf(message: Content, options: MarkdownOptions): string {
+  // Pictures of emoji have no place in it. Nothing is cut before the marks of spoilers are read.
+  const { emoji: _, ...plain } = options;
+  return preview(plainOf(message, !options.reveal), plain);
+}
 
 /** Whether something is hidden until the reader asks for it. */
 export const hasSpoilers = (message: Content): boolean =>
@@ -410,9 +437,7 @@ export const hasSpoilers = (message: Content): boolean =>
     ({ content, embeds, components, attachments }) =>
       attachments.some(isSpoiler) ||
       flat(components).some(isHidden) ||
-      [content, ...embeds.flatMap(embedTexts), ...flat(components).map(textOf)].some((text) =>
-        /\|\|.+?\|\|/s.test(text),
-      ),
+      [content, ...embeds.flatMap(embedTexts), ...flat(components).map(textOf)].some(hasSpoiler),
   );
 
 /** Whether it has buttons or menus that Tcord cannot use. */

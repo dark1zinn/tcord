@@ -15,3 +15,10 @@ pub struct Emoji {
     #[serde(default, deserialize_with = "de::or_default")]
     pub animated: bool,
 }
+
+impl Emoji {
+    /// Whether both are the same emoji. The name of a server's emoji can change.
+    pub fn is(&self, other: &Self) -> bool {
+        self.id == other.id && (self.id.is_some() || self.name == other.name)
+    }
+}

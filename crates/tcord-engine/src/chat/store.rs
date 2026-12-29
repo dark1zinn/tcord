@@ -15,7 +15,7 @@ use super::view::{
     ChannelItem, ChatMessage, GuildItem, HistoryView, NameKind, NameRef, SendState, TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
-use crate::model::{Channel, ChannelKind, Guild, Member, Message, Role, User};
+use crate::model::{Channel, ChannelKind, Guild, Member, Message, Role, User, react};
 
 /// Discord repeats a typing event at least this often while someone types.
 const TYPING_FOR: Duration = Duration::from_secs(10);
@@ -871,12 +871,15 @@ impl ChatStore {
             GatewayEvent::MessageCreate(message) => self.message_created(*message),
             GatewayEvent::MessageUpdate(mut message) => {
                 self.learn(&mut message);
-                let known = self
-                    .histories
-                    .get(&message.channel_id)
-                    .is_some_and(|history| history.position(&message.id).is_some());
-                if !known {
+                let Some(known) = self.message(&message.channel_id, &message.id) else {
                     return Vec::new();
+                };
+                // An update leaves out what did not change.
+                if message.reactions.is_none() {
+                    message.reactions.clone_from(&known.reactions);
+                }
+                if let (Some(poll), Some(known)) = (&mut message.poll, &known.poll) {
+                    poll.keep_votes(known);
                 }
                 self.upsert(Entry {
                     message: *message,
@@ -885,6 +888,42 @@ impl ChatStore {
             }
             GatewayEvent::MessageDelete { id, channel_id, .. } => {
                 self.remove_message(&channel_id, &id)
+            }
+            GatewayEvent::Reaction {
+                channel_id,
+                message_id,
+                user_id,
+                emoji,
+                added,
+            } => {
+                let own = self.is_me(&user_id);
+                self.change_message(&channel_id, &message_id, |message| {
+                    let reactions = message.reactions.get_or_insert_default();
+                    react(reactions, emoji, added, own);
+                })
+            }
+            GatewayEvent::ReactionsCleared {
+                channel_id,
+                message_id,
+                emoji,
+            } => self.change_message(&channel_id, &message_id, |message| {
+                let reactions = message.reactions.get_or_insert_default();
+                reactions
+                    .retain(|other| emoji.as_ref().is_some_and(|emoji| !other.emoji.is(emoji)));
+            }),
+            GatewayEvent::PollVote {
+                channel_id,
+                message_id,
+                user_id,
+                answer_id,
+                added,
+            } => {
+                let own = self.is_me(&user_id);
+                self.change_message(&channel_id, &message_id, |message| {
+                    if let Some(poll) = &mut message.poll {
+                        poll.vote(answer_id, added, own);
+                    }
+                })
             }
             GatewayEvent::TypingStart {
                 channel_id,
@@ -1091,14 +1130,36 @@ impl ChatStore {
         let Some(position) = history.position(&id) else {
             return Vec::new(); // older than everything kept
         };
+        self.upserted(&channel_id, position)
+    }
+
+    fn upserted(&self, channel_id: &str, position: usize) -> Vec<Change> {
+        let entries = &self.histories[channel_id].entries;
         let after_id = position
             .checked_sub(1)
-            .map(|before| history.entries[before].message.id.clone());
+            .map(|before| entries[before].message.id.clone());
         vec![Change::MessageUpserted {
-            message: Box::new(self.message_view(&history.entries[position])),
-            channel_id,
+            message: Box::new(self.message_view(&entries[position])),
+            channel_id: channel_id.to_owned(),
             after_id,
         }]
+    }
+
+    /// Change a cached message in place.
+    fn change_message(
+        &mut self,
+        channel_id: &str,
+        message_id: &str,
+        change: impl FnOnce(&mut Message),
+    ) -> Vec<Change> {
+        let Some(history) = self.histories.get_mut(channel_id) else {
+            return Vec::new();
+        };
+        let Some(position) = history.position(message_id) else {
+            return Vec::new();
+        };
+        change(&mut history.entries[position].message);
+        self.upserted(channel_id, position)
     }
 
     fn remove_message(&mut self, channel_id: &str, message_id: &str) -> Vec<Change> {

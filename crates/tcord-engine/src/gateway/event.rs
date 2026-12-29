@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::model::{Channel, Guild, Member, Message, Role, User};
+use crate::model::{Channel, Emoji, Guild, Member, Message, Role, User};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadState {
@@ -52,6 +52,27 @@ pub enum GatewayEvent {
         id: String,
         channel_id: String,
         guild_id: Option<String>,
+    },
+    /// Somebody reacted to a message (`added`), or took a reaction back.
+    Reaction {
+        channel_id: String,
+        message_id: String,
+        user_id: String,
+        emoji: Emoji,
+        added: bool,
+    },
+    /// All reactions to a message are gone, or all with one emoji.
+    ReactionsCleared {
+        channel_id: String,
+        message_id: String,
+        emoji: Option<Emoji>,
+    },
+    PollVote {
+        channel_id: String,
+        message_id: String,
+        user_id: String,
+        answer_id: u32,
+        added: bool,
     },
     TypingStart {
         channel_id: String,

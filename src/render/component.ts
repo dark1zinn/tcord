@@ -16,17 +16,17 @@ export const emojiText = ({ id, name }: Emoji): string =>
   id === null ? name : `:${name || t("deleted emoji")}:`;
 
 /** A button or a menu in one piece. */
-function control(component: Component, page: Page): Span | null {
+function control(component: Component, page: Page): Span[] | null {
   const { glyphs } = page.options;
   if (component.type === "menu") {
     const text = component.placeholder ?? t("Choose…");
-    return { text: `[ ${text} ${glyphs.expanded} ]`, fg: "muted" };
+    return [{ text: `[ ${text} ${glyphs.expanded} ]`, fg: "muted" }];
   }
   if (component.type !== "button") return null;
   const { label, emoji, url, disabled } = component;
   const text = [emoji && emojiText(emoji), label].filter(Boolean).join(" ") || t("button");
-  if (url) return { text: `[ ${text} ]`, fg: "link", link: url };
-  return { text: `[ ${text} ]`, fg: disabled ? "border" : "muted" };
+  if (url) return [{ text: `[ ${text} ]`, fg: "link", link: url }];
+  return [{ text: `[ ${text} ]`, fg: disabled ? "border" : "muted" }];
 }
 
 function rowsOf(component: Component, page: Page): Row[] {
@@ -41,7 +41,7 @@ function rowsOf(component: Component, page: Page): Row[] {
     case "menu":
     case "row": {
       const all = component.type === "row" ? component.components : [component];
-      return page.flow(all.flatMap((one) => control(one, page) ?? []));
+      return page.flow(all.map((one) => control(one, page)).filter((piece) => piece !== null));
     }
     case "section": {
       const { components, accessory } = component;
@@ -112,7 +112,16 @@ export const isHidden = (component: Component): boolean =>
   (component.type === "file" && isSpoiler(component.file)) ||
   (component.type === "gallery" && component.items.some(isSpoiler));
 
-/** Its texts, for copying and for finding links. */
+/** All texts in order. With `hide`, a hidden box only says that it is one. */
+export const textsIn = (components: readonly Component[], hide: boolean): string[] =>
+  components.flatMap((component) => {
+    if (component.type === "container") {
+      return hide && component.spoiler ? [t("[spoiler]")] : textsIn(component.components, hide);
+    }
+    return component.type === "section" ? textsIn(component.components, hide) : [textOf(component)];
+  });
+
+/** Its own text, for finding links and spoilers. */
 export const textOf = (component: Component): string =>
   component.type === "text" ? component.content : "";
 
