@@ -562,9 +562,16 @@ impl ChatStore {
             wanted.push((NameKind::Channel, channel_id));
         }
         let snapshots = message.snapshots.iter();
-        let users: Vec<&User> = snapshots
-            .flat_map(|snapshot| &snapshot.mentions)
-            .chain(&message.mentions)
+        let referenced = message.referenced.iter().map(|message| &message.author);
+        // Notices are about the people they mention without naming them in a text.
+        let named = message.mentions.iter().chain(referenced);
+        for user in named.clone() {
+            if !wanted.contains(&(NameKind::User, &user.id)) {
+                wanted.push((NameKind::User, &user.id));
+            }
+        }
+        let users: Vec<&User> = named
+            .chain(snapshots.flat_map(|snapshot| &snapshot.mentions))
             .collect();
         wanted
             .into_iter()

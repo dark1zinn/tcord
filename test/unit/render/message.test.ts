@@ -28,6 +28,7 @@ const OPTIONS: MessageOptions = {
   cell: { width: 10, height: 20 },
   broken: () => false,
   reveal: false,
+  me: "1",
   retryHint: "R retry",
 };
 
@@ -249,10 +250,11 @@ describe("the parts of a message", () => {
   });
 
   test("nothing is blank", () => {
-    expect(text(render(say("", { kind: 7 })))).toContain("[a notice Tcord cannot show yet]");
     expect(text(render(say(" "), { width: 80 }))).toContain(
-      "[a kind of message Tcord cannot show yet]",
+      "[this message has something Tcord cannot show yet]",
     );
+    expect(text(render(say("", { flags: 1 << 7 })))).toContain("The app is working on an answer…");
+    expect(text(render(say("psst", { flags: 1 << 6 })))).toEndWith("psst\nOnly you can see this.");
   });
 
   test("a compact message starts on the author's line", () => {

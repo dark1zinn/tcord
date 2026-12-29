@@ -16,8 +16,8 @@ pub use channel::{Channel, ChannelKind, PermissionOverwrite, ThreadMetadata};
 pub(crate) use guild::RawGuild;
 pub use guild::{Guild, Role};
 pub use message::{
-    Attachment, Embed, EmbedAuthor, EmbedField, EmbedMedia, Message, MessageReference, Origin,
-    Snapshot, Sticker,
+    Attachment, Call, Embed, EmbedAuthor, EmbedField, EmbedMedia, Message, MessageReference,
+    Origin, Snapshot, Sticker, Subscription,
 };
 pub use user::{Member, User};
 
@@ -100,6 +100,32 @@ mod tests {
             embed["fields"],
             json!([{"name": "n", "value": "1", "inline": true}])
         );
+    }
+
+    #[test]
+    fn notices_keep_what_their_sentences_need() {
+        let message = Message::from_value(&json!({
+            "id": "5", "channel_id": "10", "author": {"id": "2", "username": "friend"},
+            "timestamp": "2026-01-01T00:00:00+00:00", "type": 3, "flags": 64,
+            "call": {"participants": ["1", 2], "ended_timestamp": "2026-01-01T00:01:00+00:00"},
+            "role_subscription_data": {"tier_name": "Gold", "is_renewal": true},
+            "purchase_notification": {"type": 0, "guild_product_purchase": {"product_name": "Mug"}},
+            "application": {"id": "9", "name": "Bot"},
+        }))
+        .unwrap();
+        let written = serde_json::to_value(&message).unwrap();
+        assert_eq!(written["flags"], 64);
+        assert_eq!(written["call"]["endedTimestamp"], 1_767_225_660_000_i64);
+        assert_eq!(
+            written["subscription"],
+            json!({"tierName": "Gold", "isRenewal": true})
+        );
+        assert_eq!(
+            (&written["productName"], &written["applicationName"]),
+            (&json!("Mug"), &json!("Bot"))
+        );
+        // One odd id does not hide who took part.
+        assert_eq!(written["call"]["participants"], json!(["1"]));
     }
 
     #[test]

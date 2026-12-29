@@ -21,7 +21,7 @@ Everything the Python version did, in one file, on the Rust engine.
 ## M1. Nothing is blank
 
 - [x] Full embeds, voice messages, spoiler files, forwards
-- [ ] System messages, and a labelled fallback for the rest
+- [x] System messages, and a labelled fallback for the rest
 - [ ] Newer message layouts (Components V2), with buttons and menus as text
 - [ ] Polls and reaction counts
 

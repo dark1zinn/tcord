@@ -113,7 +113,7 @@ pub struct Embed {
     #[serde(default, deserialize_with = "footer_text")]
     pub footer: Option<String>,
     /// The site it comes from, such as YouTube.
-    #[serde(default, deserialize_with = "provider_name")]
+    #[serde(default, deserialize_with = "name_of")]
     pub provider: Option<String>,
     /// RGB colour of the bar beside it.
     #[serde(default, deserialize_with = "de::optional")]
@@ -136,13 +136,14 @@ fn footer_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Stri
     Ok(de::optional::<D, Footer>(deserializer)?.and_then(|footer| footer.text))
 }
 
-fn provider_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+/// The name of an object, such as a site or an app.
+fn name_of<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     #[derive(Deserialize)]
-    struct Provider {
+    struct Named {
         #[serde(default, deserialize_with = "de::text")]
         name: Option<String>,
     }
-    Ok(de::optional::<D, Provider>(deserializer)?.and_then(|provider| provider.name))
+    Ok(de::optional::<D, Named>(deserializer)?.and_then(|named| named.name))
 }
 
 fn rich() -> String {
@@ -238,6 +239,51 @@ fn snapshots<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Snapshot>
     Ok(wrapped.into_iter().map(|wrapped| wrapped.message).collect())
 }
 
+/// A call in a direct message or group.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct Call {
+    /// Ids of the people who took part.
+    #[serde(default, deserialize_with = "de::list")]
+    pub participants: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "de::optional_time",
+        serialize_with = "de::write_optional_time"
+    )]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub ended_timestamp: Option<Timestamp>,
+}
+
+/// Somebody pays for a role.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct Subscription {
+    #[serde(default, deserialize_with = "de::text_or_empty")]
+    pub tier_name: String,
+    #[serde(default, deserialize_with = "de::or_default")]
+    pub is_renewal: bool,
+}
+
+fn product_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Purchase {
+        #[serde(default, deserialize_with = "de::optional")]
+        guild_product_purchase: Option<Product>,
+    }
+    #[derive(Deserialize)]
+    struct Product {
+        #[serde(default, deserialize_with = "de::text")]
+        product_name: Option<String>,
+    }
+    let purchase: Option<Purchase> = de::optional(deserializer)?;
+    Ok(purchase
+        .and_then(|purchase| purchase.guild_product_purchase)
+        .and_then(|product| product.product_name))
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
@@ -270,6 +316,9 @@ pub struct Message {
         deserialize_with = "de::or_default"
     )]
     pub kind: u8,
+    /// [Discord's message flags](https://docs.discord.food/resources/message#message-flags).
+    #[serde(default, deserialize_with = "de::or_default")]
+    pub flags: u32,
     /// Mentioned users.
     #[serde(default, deserialize_with = "de::list")]
     pub mentions: Vec<User>,
@@ -311,6 +360,28 @@ pub struct Message {
         deserialize_with = "snapshots"
     )]
     pub snapshots: Vec<Snapshot>,
+    #[serde(default, deserialize_with = "de::optional")]
+    pub call: Option<Call>,
+    #[serde(
+        rename(deserialize = "role_subscription_data"),
+        default,
+        deserialize_with = "de::optional"
+    )]
+    pub subscription: Option<Subscription>,
+    /// What somebody bought in the server's shop.
+    #[serde(
+        rename(deserialize = "purchase_notification"),
+        default,
+        deserialize_with = "product_name"
+    )]
+    pub product_name: Option<String>,
+    /// The app a notice is about.
+    #[serde(
+        rename(deserialize = "application"),
+        default,
+        deserialize_with = "name_of"
+    )]
+    pub application_name: Option<String>,
     /// The thread started from this message, if any.
     #[serde(default, deserialize_with = "de::optional")]
     pub thread: Option<Box<Channel>>,
