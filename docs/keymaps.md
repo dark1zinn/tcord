@@ -1,101 +1,90 @@
-# Keymaps
+# Keys
 
-Tcord is fully keyboard-driven. Pick a preset in **Settings → Navigation** (`F2`) or in
-`settings.toml`, then override single actions in the `[keymap]` table.
+Tcord is used with the keyboard; the mouse works too. `F1` shows every key that is in use, and the
+last line of the screen shows the ones that matter right now.
+
+- Letters write only in the text box. Everywhere else they move or act. `i` starts writing and
+  `Esc` stops.
+- `h` `j` `k` `l` and the arrow keys do the same.
+- Keys with `Ctrl`, `Alt` or `F` also work while you write.
+- `Space` shows a small menu of next keys. `Enter` on a message shows everything you can do with it.
 
 ## Presets
 
-- **standard**: Discord-like. There are no modes. Arrows, Home/End, PageUp/PageDown, Enter
-  and Tab keep their usual meaning in the focused pane. Typing a character while the message
-  list is focused moves to the composer and inserts it.
-- **vim**: modal. Outside the composer you are in `NORMAL` mode: unbound characters do
-  nothing and `j`/`k`, `g g`/`G`, `ctrl+d`/`ctrl+u` move. `i` or `a` enters `INSERT` (the
-  composer), and `Escape` returns to `NORMAL`.
-- **helix**: modal like vim, with helix-style motions (`g e` bottom, `g n`/`g p` servers) and
-  a `space` leader (`space f` switcher, `space ?` palette, `space h` help, `space s`
-  settings).
+Choose one in the settings (`F2`) or in `settings.toml`. The presets `vim` and `helix` change a few
+keys of `standard`.
 
-The status bar shows the mode (`NORMAL`/`INSERT`) and any pending chord, for example `g`.
-A chord left unfinished for 1 second is dropped. `F1` opens the help screen, which always
-lists the bindings currently in effect.
+## Changing keys
 
-`ctrl+q` (quit), `ctrl+k` (switcher) and `F1` (help) also work while you type in the
-composer.
-
-In the channel list, opening a forum (`item.open`) expands or collapses its posts, and the
-"Load more posts…" row fetches the next page. Opening a message that started a thread
-switches to that thread.
-
-## Actions
-
-"native" means the preset does not handle the action. The focused widget's own key does it
-(arrows, Home/End, PageUp/PageDown, Enter).
-
-| Action | Description | standard | vim | helix |
-|---|---|---|---|---|
-| `app.quit` | Quit | `ctrl+q` | `ctrl+q` | `ctrl+q` |
-| `app.switcher` | Quick switcher | `ctrl+k` | `ctrl+k`, `/` | `ctrl+k`, `space f` |
-| `app.palette` | Command palette | `ctrl+p` | `ctrl+p`, `:` | `ctrl+p`, `space ?` |
-| `app.help` | Keyboard shortcuts | `f1` | `f1`, `?` | `f1`, `space h` |
-| `app.settings` | Settings | `f2` | `f2` | `f2`, `space s` |
-| `toggle.rail` | Toggle server rail | `alt+g` | `alt+g` | `alt+g` |
-| `toggle.channels` | Toggle channel list | `alt+c` | `alt+c` | `alt+c` |
-| `focus.rail` | Focus server rail | `alt+1` | `alt+1` | `alt+1` |
-| `focus.channels` | Focus channel list | `alt+2` | `alt+2` | `alt+2` |
-| `focus.messages` | Focus messages | `alt+3` | `alt+3` | `alt+3` |
-| `focus.composer` | Focus composer | `alt+4` | `alt+4`, `i`, `a` | `alt+4`, `i`, `a` |
-| `focus.left` | Focus pane to the left | — | `ctrl+w h` | `ctrl+w h` |
-| `focus.right` | Focus pane to the right | — | `ctrl+w l` | `ctrl+w l` |
-| `cursor.down` | Move down | native | `j` | `j` |
-| `cursor.up` | Move up | native | `k` | `k` |
-| `cursor.top` | Go to top | native | `g g` | `g g` |
-| `cursor.bottom` | Go to bottom | native | `G` | `g e` |
-| `page.down` | Page down | native | `ctrl+d` | `ctrl+d` |
-| `page.up` | Page up | native | `ctrl+u` | `ctrl+u` |
-| `item.open` | Open | native | `l` | `l` |
-| `item.back` | Back | `escape` | `h`, `escape` | `h`, `escape` |
-| `guild.next` | Next server | `ctrl+alt+down` | `g t` | `g n` |
-| `guild.prev` | Previous server | `ctrl+alt+up` | `g T` | `g p` |
-| `channel.next` | Next channel | `alt+down` | `] c` | `] c` |
-| `channel.prev` | Previous channel | `alt+up` | `[ c` | `[ c` |
-| `channel.next_unread` | Next unread channel | `alt+shift+down` | `] u` | `] u` |
-| `channel.prev_unread` | Previous unread channel | `alt+shift+up` | `[ u` | `[ u` |
-| `message.reply` | Reply | `r` | `r` | `r` |
-| `message.edit` | Edit message | `e` | `e` | `c` |
-| `message.delete` | Delete message | `delete` | `d d` | `d` |
-| `message.retry` | Retry failed message | `R` | `R` | `R` |
-| `composer.send` | Send | `enter` | `enter` | `enter` |
-| `composer.newline` | New line | `ctrl+j`, `alt+enter`, `shift+enter` | same | same |
-| `composer.cancel` | Cancel reply or edit | `escape` | `escape` | `escape` |
-| `composer.edit_last` | Edit last message (empty composer) | `up` | `up` | `up` |
-
-## Overrides
-
-Each entry replaces **all** of the preset's keys for that one action:
+Each entry replaces **all** keys of that action:
 
 ```toml
 [navigation]
 preset = "vim"
 
 [keymap]
-"cursor.down" = ["j", "down"]
-"app.switcher" = "ctrl+t"        # a single string is accepted too
-"message.delete" = ["space d"]   # multi-key chords are space-separated
+"message.reply" = ["r", "ctrl+r"]
+"cursor.bottom" = ["G", "g e"]
 ```
 
-Key syntax:
+- Modifiers come first: `ctrl+`, `alt+`, `shift+`. For letters, write the capital instead of `shift+`.
+- A space separates the keys of a sequence, such as `g g`. It must be finished within a second.
+- Tcord ignores an entry with an unknown action, an invalid key, or a key that is taken, and says so
+  when it starts.
+- Do not use `ctrl+i`, `ctrl+m`, `ctrl+h` and `ctrl+[`: most terminals send the same for `Tab`,
+  `Enter`, `Backspace` and `Esc`.
 
-- A single printable character (`"G"`, `"?"`, `"["`) matches the typed character, so `G`
-  means shift+g.
-- Anything longer is a key name with optional modifiers, such as `ctrl+d`, `alt+shift+down`,
-  `escape`, `enter`, `space`, `f1` or `delete`. Modifier order doesn't matter.
+## Actions
 
-Tcord ignores an override and shows a warning at startup when:
-
-- the action id is unknown;
-- a key is invalid;
-- the override conflicts with another action, either by reusing the same sequence or by
-  being a prefix of it (for example `g` versus `g g`).
-
-Composer actions are only matched while you type, so they never conflict with list
-navigation keys.
+| Action | What it does | Where | standard | vim | helix |
+|---|---|---|---|---|---|
+| `app.switcher` | Go to a channel, person or server | everywhere | `ctrl+k` | same | same |
+| `app.palette` | All commands | everywhere | `ctrl+p` | `ctrl+p`, `:` | `ctrl+p`, `:` |
+| `app.help` | Keyboard shortcuts | everywhere | `f1`, `?` | same | same |
+| `app.settings` | Settings | everywhere | `f2` | same | same |
+| `app.quit` | Quit | everywhere | `ctrl+q` | same | same |
+| `app.logout` | Log out | everywhere | — | same | same |
+| `app.leader` | Show the next keys | not while writing | `space` | same | same |
+| `channel.next_unread` | Next unread, mentions first | everywhere | `alt+a`, `f3`, `n` | same | same |
+| `channel.prev_unread` | Previous unread | everywhere | `shift+f3`, `N` | same | same |
+| `channel.next` | Next channel | everywhere | `alt+down`, `J` | same | same |
+| `channel.prev` | Previous channel | everywhere | `alt+up`, `K` | same | same |
+| `history.back` | Back | everywhere | `alt+left`, `H` | same | same |
+| `history.forward` | Forward | everywhere | `alt+right`, `L` | same | same |
+| `guild.next` | Next server | everywhere | `ctrl+alt+down` | `ctrl+alt+down`, `g t` | `ctrl+alt+down`, `g n` |
+| `guild.prev` | Previous server | everywhere | `ctrl+alt+up` | `ctrl+alt+up`, `g T` | `ctrl+alt+up`, `g p` |
+| `guild.direct` | Direct Messages | everywhere | — | same | same |
+| `focus.next` | Next pane | everywhere | `f6`, `tab` | same | same |
+| `focus.prev` | Previous pane | everywhere | `shift+f6`, `shift+tab` | same | same |
+| `focus.servers` | Servers | everywhere | `alt+s`, `alt+1` | same | same |
+| `focus.channels` | Channels | everywhere | `alt+c`, `f7`, `alt+2` | same | same |
+| `focus.messages` | Messages | everywhere | `alt+3` | same | same |
+| `focus.composer` | Write a message | everywhere | `i`, `alt+4` | `i`, `a`, `alt+4` | `i`, `a`, `alt+4` |
+| `layout.zoom` | Messages in full width | everywhere | `alt+z` | same | same |
+| `cursor.down` | Move down | not while writing | `j`, `down` | same | same |
+| `cursor.up` | Move up | not while writing | `k`, `up` | same | same |
+| `cursor.left` | Pane to the left, or collapse | not while writing | `h`, `left` | same | same |
+| `cursor.right` | Pane to the right, or open | not while writing | `l`, `right` | same | same |
+| `cursor.top` | Go to the top | not while writing | `g g`, `home` | same | same |
+| `cursor.bottom` | Go to the bottom | not while writing | `G`, `end` | same | `G`, `g e`, `end` |
+| `half.down` | Half a page down | not while writing | `ctrl+d` | same | same |
+| `half.up` | Half a page up | not while writing | `ctrl+u` | same | same |
+| `page.down` | Page down | not while writing | `pagedown` | same | same |
+| `page.up` | Page up | not while writing | `pageup` | same | same |
+| `item.open` | Open | not while writing | `enter` | same | same |
+| `item.back` | Back one step | not while writing | `escape` | same | same |
+| `channels.filter` | Filter the channels | channel list | `/` | same | same |
+| `message.reply` | Reply | messages | `r` | same | same |
+| `message.thread` | Open the thread | messages | `t` | same | same |
+| `message.edit` | Edit your message | messages | `e` | same | `c` |
+| `message.delete` | Delete your message | messages | `d`, `delete` | `d d`, `delete` | same |
+| `message.copy` | Copy the text | messages | `y` | same | same |
+| `message.copy_link` | Copy the link to the message | messages | `Y` | same | same |
+| `message.open` | Open a link or file | messages | `o` | same | same |
+| `message.goto_reply` | Go to the replied message | messages | `s` | same | same |
+| `message.retry` | Try again | messages | `R` | same | same |
+| `channel.mark_read` | Mark the channel as read | messages | `m` | same | same |
+| `composer.send` | Send | text box | `enter` | same | same |
+| `composer.newline` | New line | text box | `ctrl+j`, `shift+enter`, `alt+enter` | same | same |
+| `composer.cancel` | Cancel, or leave the text box | text box | `escape` | same | same |
+| `composer.edit_last` | Edit your last message, when the box is empty | text box | `up` | same | same |

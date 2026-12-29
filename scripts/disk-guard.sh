@@ -19,20 +19,12 @@ if (( free >= min_free_gib )); then
 fi
 
 echo "disk-guard: below ${min_free_gib} GiB, cleaning stale build caches:"
-echo "  - uv cache prune"
 echo "  - cargo clean (${repo_root}/target)"
-echo "  - dist/, build/, *.egg-info"
-if command -v uv > /dev/null; then
-    uv cache prune || echo "disk-guard: uv cache prune failed" >&2
-fi
+echo "  - dist/, build/"
 if command -v cargo > /dev/null; then
     (cd "$repo_root" && cargo clean) || echo "disk-guard: cargo clean failed" >&2
 fi
-(
-    cd "$repo_root"
-    rm -rf dist build
-    find . -path ./.venv -prune -o -name '*.egg-info' -type d -prune -exec rm -rf {} +
-)
+rm -rf "$repo_root/dist" "$repo_root/build"
 
 free="$(free_gib)"
 echo "disk-guard: ${free} GiB free after cleanup"

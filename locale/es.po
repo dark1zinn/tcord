@@ -1,0 +1,980 @@
+# Spanish translations for Tcord.
+# This file is distributed under the same license as the Tcord project
+# (MIT).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version:  tcord\n"
+"Report-Msgid-Bugs-To: https://github.com/dark1zinn/tcord/issues\n"
+"POT-Creation-Date: 2026-11-20 14:00-0300\n"
+"PO-Revision-Date: 2026-11-20 14:00-0300\n"
+"Last-Translator: Tcord contributors\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+msgid "#unknown-channel"
+msgstr "#canal-desconocido"
+
+msgid "(edited)"
+msgstr "(editado)"
+
+msgid "(no text)"
+msgstr "(sin texto)"
+
+msgid "12-hour"
+msgstr "12 horas"
+
+msgid "24-hour"
+msgstr "24 horas"
+
+msgid "@unknown-role"
+msgstr "@rol-desconocido"
+
+msgid "@unknown-user"
+msgstr "@usuario-desconocido"
+
+msgid "ASCII-only symbols"
+msgstr "Símbolos solo ASCII"
+
+msgid "After opening a channel, go to"
+msgstr "Al abrir un canal, ir a"
+
+msgid "All caught up."
+msgstr "Todo al día."
+
+msgid "All commands"
+msgstr "Todos los comandos"
+
+msgid "Animate the highlighted message"
+msgstr "Animar el mensaje resaltado"
+
+msgid "Appearance"
+msgstr "Apariencia"
+
+msgid "Applies after a restart."
+msgstr "Se aplica al reiniciar."
+
+msgid "Asking Discord…"
+msgstr "Consultando a Discord…"
+
+msgid "Authenticator app"
+msgstr "App de autenticación"
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Automatic follows the background of your terminal."
+msgstr "Automático sigue el fondo de tu terminal."
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Back one step"
+msgstr "Volver un paso"
+
+msgid "Backup code"
+msgstr "Código de respaldo"
+
+msgid "Before you log in"
+msgstr "Antes de iniciar sesión"
+
+msgid "Can't reach Discord"
+msgstr "No se puede conectar con Discord"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Cancel, or leave the text box"
+msgstr "Cancelar, o salir del cuadro de texto"
+
+msgid "Channels"
+msgstr "Canales"
+
+msgid "Check your phone — logging in as {username}"
+msgstr "Revisa tu teléfono — iniciando sesión como {username}"
+
+msgid "Code"
+msgstr "Código"
+
+msgid "Code sent to {phone}"
+msgstr "Código enviado a {phone}"
+
+msgid "Commands"
+msgstr "Comandos"
+
+msgid "Compact"
+msgstr "Compacto"
+
+msgid "Connecting to Discord…"
+msgstr "Conectando con Discord…"
+
+msgid "Copied."
+msgstr "Copiado."
+
+msgid "Copy the link to the message"
+msgstr "Copiar el enlace del mensaje"
+
+msgid "Copy the text"
+msgstr "Copiar el texto"
+
+msgid "Could not load messages"
+msgstr "No se pudieron cargar los mensajes"
+
+msgid "Could not load messages: {reason} {key} tries again."
+msgstr "No se pudieron cargar los mensajes: {reason} {key} lo intenta de nuevo."
+
+msgid "Couldn't open a browser for {url}"
+msgstr "No se pudo abrir un navegador para {url}"
+
+msgid "Couldn't reach Discord."
+msgstr "No se pudo conectar con Discord."
+
+msgid "Couldn't read {path}: {error}. Using default settings."
+msgstr "No se pudo leer {path}: {error}. Se usarán los ajustes predeterminados."
+
+msgid "Couldn't save settings: {error}"
+msgstr "No se pudieron guardar los ajustes: {error}"
+
+msgid "Couldn't save your session to the system keyring; you'll need to log in again next time."
+msgstr "No se pudo guardar tu sesión en el llavero del sistema; tendrás que iniciar sesión de nuevo la próxima vez."
+
+msgid "Cozy"
+msgstr "Cómodo"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Delete this message?"
+msgstr "¿Eliminar este mensaje?"
+
+msgid "Delete your message"
+msgstr "Eliminar tu mensaje"
+
+msgid "Direct Messages"
+msgstr "Mensajes directos"
+
+msgid "Direct messages"
+msgstr "Mensajes directos"
+
+msgid "Direct msgs"
+msgstr "Directos"
+
+msgid "Discard"
+msgstr "Descartar"
+
+msgid "Discord asked for a CAPTCHA. CAPTCHA solving isn't supported yet — try QR login or retry later."
+msgstr "Discord pidió un CAPTCHA. Todavía no se admite resolverlo; prueba a iniciar sesión con QR o inténtalo más tarde."
+
+msgid "Discord requires phone verification. Finish it in the official app first."
+msgstr "Discord requiere verificación por teléfono. Complétala antes en la app oficial."
+
+msgid "Edit your last message, when the box is empty"
+msgstr "Editar tu último mensaje, con el cuadro vacío"
+
+msgid "Edit your message"
+msgstr "Editar tu mensaje"
+
+msgid "Editing your message"
+msgstr "Editando tu mensaje"
+
+msgid "Editing your message from {time}"
+msgstr "Editando tu mensaje de las {time}"
+
+msgid "Email"
+msgstr "Correo"
+
+msgid "Email or phone number"
+msgstr "Correo o número de teléfono"
+
+msgid "Enter the code."
+msgstr "Introduce el código."
+
+msgid "Enter your email or phone number and password."
+msgstr "Introduce tu correo o número de teléfono y tu contraseña."
+
+msgid "Everywhere; keys with Ctrl, Alt or F also while writing"
+msgstr "En todas partes; teclas con Ctrl, Alt o F también al escribir"
+
+msgid "Expires in {time}. A new code loads by itself."
+msgstr "Caduca en {time}. Aparecerá otro código por sí solo."
+
+msgid "Filter the channels"
+msgstr "Filtrar los canales"
+
+msgid "Forward"
+msgstr "Adelante"
+
+msgid "General"
+msgstr "General"
+
+msgid "Generating QR code…"
+msgstr "Generando código QR…"
+
+msgid "Go to"
+msgstr "Ir a"
+
+msgid "Go to a channel, person or server"
+msgstr "Ir a un canal, persona o servidor"
+
+msgid "Go to the bottom"
+msgstr "Ir al final"
+
+msgid "Go to the replied message"
+msgstr "Ir al mensaje respondido"
+
+msgid "Go to the top"
+msgstr "Ir al principio"
+
+msgid "Half a page down"
+msgstr "Media página abajo"
+
+msgid "Half a page up"
+msgstr "Media página arriba"
+
+msgid "Half blocks"
+msgstr "Medios bloques"
+
+msgid "Hide spoilers"
+msgstr "Ocultar spoilers"
+
+msgid "I understand"
+msgstr "Entiendo"
+
+msgid "Icons"
+msgstr "Iconos"
+
+msgid "Icons:"
+msgstr "Iconos:"
+
+msgid "If these are boxes, change the icons in the settings."
+msgstr "Si ves cuadros, cambia los iconos en los ajustes."
+
+msgid "Image display"
+msgstr "Visualización de imágenes"
+
+msgid "In a file that only you can read. Logging out deletes it."
+msgstr "En un archivo que solo tú puedes leer. Cerrar sesión lo borra."
+
+msgid "In every pane"
+msgstr "En todos los paneles"
+
+msgid "In the channel list"
+msgstr "En la lista de canales"
+
+msgid "In the messages"
+msgstr "En los mensajes"
+
+msgid "Invalid code. Try again."
+msgstr "Código no válido. Inténtalo de nuevo."
+
+msgid "Invalid key {key} for {action}"
+msgstr "Tecla {key} no válida para {action}"
+
+msgid "Invalid settings reset to defaults: {keys}"
+msgstr "Ajustes no válidos restablecidos a los predeterminados: {keys}"
+
+msgid "It has no links or files."
+msgstr "No tiene enlaces ni archivos."
+
+msgid "It has no text."
+msgstr "No tiene texto."
+
+msgid "It has no thread."
+msgstr "No tiene hilo."
+
+msgid "It is being sent."
+msgstr "Se está enviando."
+
+msgid "It is not a reply."
+msgstr "No es una respuesta."
+
+msgid "Keep me logged in (saved in the system keyring)"
+msgstr "Mantener la sesión (en el llavero del sistema)"
+
+msgid "Keep unsent messages on disk"
+msgstr "Guardar mensajes sin enviar"
+
+msgid "Key preset"
+msgstr "Preajuste de teclas"
+
+msgid "Key {key} for {action} conflicts with {other}; override ignored"
+msgstr "La tecla {key} de {action} entra en conflicto con {other}; se ignora la personalización"
+
+msgid "Keyboard shortcuts"
+msgstr "Atajos de teclado"
+
+msgid "Kitty graphics"
+msgstr "Gráficos de kitty"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Layout"
+msgstr "Diseño"
+
+msgid "Let kitty images through tmux"
+msgstr "Imágenes de kitty a través de tmux"
+
+msgid "Load more posts…"
+msgstr "Cargar más publicaciones…"
+
+msgid "Loading messages…"
+msgstr "Cargando mensajes…"
+
+msgid "Loading older messages…"
+msgstr "Cargando mensajes anteriores…"
+
+msgid "Loading…"
+msgstr "Cargando…"
+
+msgid "Log Out"
+msgstr "Cerrar sesión"
+
+msgid "Log in"
+msgstr "Iniciar sesión"
+
+msgid "Log out"
+msgstr "Cerrar sesión"
+
+msgid "Log out of Tcord?"
+msgstr "¿Cerrar sesión en Tcord?"
+
+msgid "Logged out here, but Discord did not confirm that the session ended."
+msgstr "Cerraste sesión aquí, pero Discord no confirmó que la sesión terminó."
+
+msgid "Login or password is invalid."
+msgstr "El correo o la contraseña no son válidos."
+
+msgid "Mark the channel as read"
+msgstr "Marcar el canal como leído"
+
+msgid "Message density"
+msgstr "Densidad de mensajes"
+
+msgid "Message from {name}"
+msgstr "Mensaje de {name}"
+
+msgid "Message {target}"
+msgstr "Mensaje a {target}"
+
+msgid "Messages"
+msgstr "Mensajes"
+
+msgid "Messages can be at most {limit} characters."
+msgstr "Los mensajes pueden tener como máximo {limit} caracteres."
+
+msgid "Messages in full width"
+msgstr "Mensajes a todo el ancho"
+
+msgid "Move down"
+msgstr "Bajar"
+
+msgid "Move up"
+msgstr "Subir"
+
+msgid "Navigation"
+msgstr "Navegación"
+
+msgid "Needs kitty graphics."
+msgstr "Necesita los gráficos de kitty."
+
+msgid "Nerd Font"
+msgstr "Nerd Font"
+
+msgid "New line"
+msgstr "Nueva línea"
+
+msgid "Next channel"
+msgstr "Canal siguiente"
+
+msgid "Next pane"
+msgstr "Panel siguiente"
+
+msgid "Next server"
+msgstr "Servidor siguiente"
+
+msgid "Next unread, mentions first"
+msgstr "Siguiente no leído, menciones primero"
+
+msgid "No channel is open yet."
+msgstr "Aún no hay ningún canal abierto."
+
+msgid "No channels here."
+msgstr "No hay canales aquí."
+
+msgid "No messages yet. Write the first one below."
+msgstr "Aún no hay mensajes. Escribe el primero abajo."
+
+msgid "Not connected."
+msgstr "Sin conexión."
+
+msgid "Not sent."
+msgstr "No enviado."
+
+msgid "Nothing matches."
+msgstr "No hay resultados."
+
+msgid "Notify everyone?"
+msgstr "¿Notificar a todos?"
+
+msgid "OFFLINE"
+msgstr "SIN CONEXIÓN"
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Open Discord on your phone"
+msgstr "Abre Discord en tu teléfono"
+
+msgid "Open a channel first."
+msgstr "Primero abre un canal."
+
+msgid "Open a link or file"
+msgstr "Abrir un enlace o archivo"
+
+msgid "Open the thread"
+msgstr "Abrir el hilo"
+
+msgid "Page down"
+msgstr "Página abajo"
+
+msgid "Page up"
+msgstr "Página arriba"
+
+msgid "Pane to the left, or collapse"
+msgstr "Panel de la izquierda, o contraer"
+
+msgid "Pane to the right, or open"
+msgstr "Panel de la derecha, o abrir"
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Plain symbols"
+msgstr "Símbolos simples"
+
+msgid "Point the camera here"
+msgstr "Apunta la cámara aquí"
+
+msgid "Press Enter for a new code."
+msgstr "Pulsa Enter para obtener otro código."
+
+msgid "Press {key} to write a message."
+msgstr "Pulsa {key} para escribir un mensaje."
+
+msgid "Previous channel"
+msgstr "Canal anterior"
+
+msgid "Previous pane"
+msgstr "Panel anterior"
+
+msgid "Previous server"
+msgstr "Servidor anterior"
+
+msgid "Previous unread"
+msgstr "Anterior no leído"
+
+msgid "QR code"
+msgstr "Código QR"
+
+msgid "QR login was cancelled."
+msgstr "Se canceló el inicio de sesión con QR."
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Reconnecting in {seconds}s…"
+msgstr "Reconectando en {seconds} s…"
+
+msgid "Reconnecting…"
+msgstr "Reconectando…"
+
+msgid "Reduce motion"
+msgstr "Reducir movimiento"
+
+msgid "Remember me on this device"
+msgstr "Recordarme en este dispositivo"
+
+msgid "Reply"
+msgstr "Responder"
+
+msgid "Reply to {name}: {text}"
+msgstr "Respuesta a {name}: {text}"
+
+msgid "Restoring your session…"
+msgstr "Restaurando tu sesión…"
+
+msgid "SMS"
+msgstr "SMS"
+
+msgid "Security keys aren't supported. Use another two-factor method."
+msgstr "Las llaves de seguridad no son compatibles. Usa otro método de verificación en dos pasos."
+
+msgid "Send"
+msgstr "Enviar"
+
+msgid "Send SMS code"
+msgstr "Enviar código por SMS"
+
+msgid "Send as text?"
+msgstr "¿Enviar como texto?"
+
+msgid "Servers"
+msgstr "Servidores"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Settings > Scan QR code"
+msgstr "Ajustes > Escanear código QR"
+
+msgid "Several people are typing…"
+msgstr "Varias personas están escribiendo…"
+
+msgid "Show avatars"
+msgstr "Mostrar avatares"
+
+msgid "Show channels you can't access"
+msgstr "Mostrar canales a los que no tienes acceso"
+
+msgid "Show images, stickers and emoji"
+msgstr "Mostrar imágenes, stickers y emojis"
+
+msgid "Show spoilers"
+msgstr "Mostrar spoilers"
+
+msgid "Show the channel list"
+msgstr "Mostrar la lista de canales"
+
+msgid "Show the next keys"
+msgstr "Mostrar las teclas siguientes"
+
+msgid "Show the server list"
+msgstr "Mostrar la lista de servidores"
+
+msgid "Show timestamps"
+msgstr "Mostrar marcas de tiempo"
+
+msgid "Single keys can be changed under [keymap] in the file."
+msgstr "Las teclas sueltas se cambian en [keymap] en el archivo."
+
+msgid "Slow down — try again in {seconds}s"
+msgstr "Ve más despacio — inténtalo de nuevo en {seconds} s"
+
+msgid "Something went wrong: {message}"
+msgstr "Algo salió mal: {message}"
+
+msgid "Standard"
+msgstr "Estándar"
+
+msgid "Tcord can't run slash commands. Everybody will see this as plain text."
+msgstr "Tcord no puede ejecutar comandos de barra. Todos verán esto como texto normal."
+
+msgid "Tcord is an unofficial client. It signs in with your normal Discord account and identifies itself to Discord as the web client. Discord does not authorise this. Accounts have been limited or suspended while using similar clients, and this could happen to yours, including permanently. Do not use an account you cannot afford to lose. Tcord never acts on its own: every message, reaction or upload is something you did."
+msgstr "Tcord es un cliente no oficial. Inicia sesión con tu cuenta normal de Discord y se identifica ante Discord como el cliente web. Discord no lo autoriza. Se han limitado o suspendido cuentas al usar clientes parecidos, y podría pasarle a la tuya, incluso de forma permanente. No uses una cuenta que no puedas permitirte perder. Tcord nunca actúa por su cuenta: cada mensaje, reacción o archivo lo enviaste tú."
+
+msgid "Tcord needs a window of {width}x{height}."
+msgstr "Tcord necesita una ventana de {width}x{height}."
+
+msgid "Text box"
+msgstr "Cuadro de texto"
+
+msgid "That message is further up and not loaded yet."
+msgstr "Ese mensaje está más arriba y aún no se ha cargado."
+
+msgid "That no longer exists."
+msgstr "Eso ya no existe."
+
+msgid "The QR code expired."
+msgstr "El código QR caducó."
+
+msgid "The channel you were in is no longer available."
+msgstr "El canal en el que estabas ya no está disponible."
+
+msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
+msgstr "El código no cabe en esta ventana. Agrándala, o usa el correo con Alt+Q."
+
+msgid "The original message was deleted."
+msgstr "El mensaje original se eliminó."
+
+msgid "The system keyring is unavailable."
+msgstr "El llavero del sistema no está disponible."
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "This account is disabled or scheduled for deletion."
+msgstr "Esta cuenta está desactivada o programada para eliminarse."
+
+msgid "This ends the session on Discord and deletes your unsent messages."
+msgstr "Esto termina la sesión en Discord y borra tus mensajes sin enviar."
+
+msgid "This is the beginning of {channel}"
+msgstr "Este es el inicio de {channel}"
+
+msgid "This message mentions @everyone or @here, which can notify many people."
+msgstr "Este mensaje menciona a @everyone o @here, lo que puede notificar a mucha gente."
+
+msgid "This terminal does not let Tcord copy."
+msgstr "Este terminal no permite que Tcord copie."
+
+msgid "Thread"
+msgstr "Hilo"
+
+msgid "Time format"
+msgstr "Formato de hora"
+
+msgid "Today"
+msgstr "Hoy"
+
+msgid "Too many attempts — try again in {seconds}s."
+msgstr "Demasiados intentos — inténtalo de nuevo en {seconds} s."
+
+msgid "Try again"
+msgstr "Intentar de nuevo"
+
+msgid "Two-factor authentication"
+msgstr "Verificación en dos pasos"
+
+msgid "UNREAD"
+msgstr "NO LEÍDOS"
+
+msgid "Unknown keymap action {action}"
+msgstr "Acción de teclas desconocida {action}"
+
+msgid "Unknown settings ignored: {keys}"
+msgstr "Ajustes desconocidos ignorados: {keys}"
+
+msgid "Unnamed conversation"
+msgstr "Conversación sin nombre"
+
+msgid "Verify"
+msgstr "Verificar"
+
+msgid "Voice channels aren't supported yet."
+msgstr "Los canales de voz todavía no son compatibles."
+
+msgid "Welcome"
+msgstr "Te damos la bienvenida"
+
+msgid "While writing"
+msgstr "Al escribir"
+
+msgid "Width of the channel list"
+msgstr "Ancho de la lista de canales"
+
+msgid "Write a message"
+msgstr "Escribir un mensaje"
+
+msgid "Yesterday"
+msgstr "Ayer"
+
+msgid "You are still logged in. Try again, or use another account."
+msgstr "Tu sesión sigue abierta. Inténtalo de nuevo, o usa otra cuenta."
+
+msgid "You can only delete your own messages"
+msgstr "Solo puedes eliminar tus propios mensajes"
+
+msgid "You can only edit your own messages"
+msgstr "Solo puedes editar tus propios mensajes"
+
+msgid "You don't have access to this channel."
+msgstr "No tienes acceso a este canal."
+
+msgid "You don't have permission to do that."
+msgstr "No tienes permiso para hacer eso."
+
+msgid "You don't have permission to write here."
+msgstr "No tienes permiso para escribir aquí."
+
+msgid "Your draft is safe."
+msgstr "Tu borrador está a salvo."
+
+msgid "Your session expired. Please log in again."
+msgstr "Tu sesión caducó. Inicia sesión de nuevo."
+
+msgid "[a kind of message Tcord cannot show yet]"
+msgstr "[un tipo de mensaje que Tcord aún no muestra]"
+
+msgid "[a notice Tcord cannot show yet]"
+msgstr "[un aviso que Tcord aún no muestra]"
+
+msgid "[sticker: {name}]"
+msgstr "[sticker: {name}]"
+
+msgid "`tcord doctor` says what your terminal can do."
+msgstr "`tcord doctor` dice lo que puede hacer tu terminal."
+
+msgid "actions"
+msgstr "acciones"
+
+msgid "back"
+msgstr "volver"
+
+msgid "back to the list"
+msgstr "volver a la lista"
+
+msgid "browse channels"
+msgstr "ver los canales"
+
+msgid "browse servers"
+msgstr "ver los servidores"
+
+msgid "cancel"
+msgstr "cancelar"
+
+msgid "cancel, your draft comes back"
+msgstr "cancelar, tu borrador vuelve"
+
+msgid "change"
+msgstr "cambiar"
+
+msgid "channels"
+msgstr "canales"
+
+msgid "clear"
+msgstr "borrar"
+
+msgid "close"
+msgstr "cerrar"
+
+msgid "commands"
+msgstr "comandos"
+
+msgid "direct message"
+msgstr "mensaje directo"
+
+msgid "filter"
+msgstr "filtrar"
+
+msgid "find"
+msgstr "buscar"
+
+msgid "find a setting"
+msgstr "buscar un ajuste"
+
+msgid "go to"
+msgstr "ir a"
+
+msgid "go to a channel, person or server"
+msgstr "ir a un canal, persona o servidor"
+
+msgid "h j k l and the arrow keys move everywhere."
+msgstr "h j k l y las flechas mueven en todas partes."
+
+msgid "help"
+msgstr "ayuda"
+
+msgid "in {n} day"
+msgid_plural "in {n} days"
+msgstr[0] "dentro de {n} día"
+msgstr[1] "dentro de {n} días"
+
+msgid "in {n} hour"
+msgid_plural "in {n} hours"
+msgstr[0] "dentro de {n} hora"
+msgstr[1] "dentro de {n} horas"
+
+msgid "in {n} minute"
+msgid_plural "in {n} minutes"
+msgstr[0] "dentro de {n} minuto"
+msgstr[1] "dentro de {n} minutos"
+
+msgid "in {n} month"
+msgid_plural "in {n} months"
+msgstr[0] "dentro de {n} mes"
+msgstr[1] "dentro de {n} meses"
+
+msgid "in {n} second"
+msgid_plural "in {n} seconds"
+msgstr[0] "dentro de {n} segundo"
+msgstr[1] "dentro de {n} segundos"
+
+msgid "in {n} year"
+msgid_plural "in {n} years"
+msgstr[0] "dentro de {n} año"
+msgstr[1] "dentro de {n} años"
+
+msgid "log in"
+msgstr "iniciar sesión"
+
+msgid "messages"
+msgstr "mensajes"
+
+msgid "move"
+msgstr "mover"
+
+msgid "new line"
+msgstr "línea nueva"
+
+msgid "newer messages"
+msgstr "mensajes más nuevos"
+
+msgid "next"
+msgstr "siguiente"
+
+msgid "next field"
+msgstr "campo siguiente"
+
+msgid "next unread"
+msgstr "siguiente no leído"
+
+msgid "off"
+msgstr "no"
+
+msgid "offline"
+msgstr "sin conexión"
+
+msgid "on"
+msgstr "sí"
+
+msgid "online"
+msgstr "en línea"
+
+msgid "open"
+msgstr "abrir"
+
+msgid "people"
+msgstr "personas"
+
+msgid "preset: {preset}"
+msgstr "conjunto: {preset}"
+
+msgid "quit"
+msgstr "salir"
+
+msgid "read {n} unread channel"
+msgid_plural "read {n} unread channels"
+msgstr[0] "leer {n} canal no leído"
+msgstr[1] "leer {n} canales no leídos"
+
+msgid "reply"
+msgstr "responder"
+
+msgid "run"
+msgstr "ejecutar"
+
+msgid "save"
+msgstr "guardar"
+
+msgid "saved as you change them"
+msgstr "se guardan al cambiarlos"
+
+msgid "scroll"
+msgstr "desplazar"
+
+msgid "see every key"
+msgstr "ver todas las teclas"
+
+msgid "send"
+msgstr "enviar"
+
+msgid "send the code"
+msgstr "enviar el código"
+
+msgid "sending…"
+msgstr "enviando…"
+
+msgid "server"
+msgstr "servidor"
+
+msgid "servers"
+msgstr "servidores"
+
+msgid "settings"
+msgstr "ajustes"
+
+msgid "try again"
+msgstr "reintentar"
+
+msgid "type a name"
+msgstr "escribe un nombre"
+
+msgid "type to search keys and actions"
+msgstr "escribe para buscar teclas y acciones"
+
+msgid "unavailable"
+msgstr "no disponible"
+
+msgid "undo"
+msgstr "deshacer"
+
+msgid "use a QR code"
+msgstr "usar un código QR"
+
+msgid "use another account"
+msgstr "usar otra cuenta"
+
+msgid "use email"
+msgstr "usar el correo"
+
+msgid "verify"
+msgstr "verificar"
+
+msgid "write"
+msgstr "escribir"
+
+msgid "{a} and {b} are typing…"
+msgstr "{a} y {b} están escribiendo…"
+
+msgid "{a} is typing…"
+msgstr "{a} está escribiendo…"
+
+msgid "{keys} quits Tcord."
+msgstr "{keys} cierra Tcord."
+
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "hace {n} día"
+msgstr[1] "hace {n} días"
+
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "hace {n} hora"
+msgstr[1] "hace {n} horas"
+
+msgid "{n} message"
+msgid_plural "{n} messages"
+msgstr[0] "{n} mensaje"
+msgstr[1] "{n} mensajes"
+
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "hace {n} minuto"
+msgstr[1] "hace {n} minutos"
+
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] "hace {n} mes"
+msgstr[1] "hace {n} meses"
+
+msgid "{n} new"
+msgid_plural "{n} new"
+msgstr[0] "{n} nuevo"
+msgstr[1] "{n} nuevos"
+
+msgid "{n} new since {time}"
+msgid_plural "{n} new since {time}"
+msgstr[0] "{n} nuevo desde las {time}"
+msgstr[1] "{n} nuevos desde las {time}"
+
+msgid "{n} second ago"
+msgid_plural "{n} seconds ago"
+msgstr[0] "hace {n} segundo"
+msgstr[1] "hace {n} segundos"
+
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] "hace {n} año"
+msgstr[1] "hace {n} años"
+
+msgid "{retry} tries again, {discard} discards it."
+msgstr "{retry} reintenta, {discard} lo descarta."

@@ -1,68 +1,39 @@
 # Roadmap
 
-The Python app is frozen at the tag `python-eol`. The next Tcord moves the interface and command
-line to TypeScript on Bun and keeps the Rust engine:
+The goal: for two weeks you can leave the official app closed for text chat without missing a
+message, misreading one, or being unable to answer.
 
-- [ ] Make the engine safe: HTTP limits, final logout, connection life cycle, dependency upgrades
-- [ ] Move the chat model, text cleaning and image preparation into Rust
-- [ ] Bridge Rust to TypeScript and build a single executable
-- [ ] Build the new interface, then remove the Python packages
+## M0. The new Tcord
 
-The sections below describe the frozen Python version.
+Everything the Python version did, in one file, on the Rust engine.
 
-## Foundation and bindings
+- [x] Make the engine safe: HTTP limits, final logout, connection life cycle, dependency upgrades
+- [x] Move the chat model, text cleaning and image preparation into Rust
+- [x] Call the engine from TypeScript and build a single file
+- [x] Remove the Python version
+- [x] Base of the interface: canvas, keymaps, themes, icons, configuration
+- [x] Drafts, message rendering and terminal images
+- [x] Login, then the chat screen
+- [x] Quick switcher, commands, help and settings
+- [x] Brazilian Portuguese and Spanish
+- [x] `login`, `logout`, `doctor`, `config` and shell completions
 
-- [x] Python workspace packages; pure-Rust `tcord-engine` crate with thin PyO3 `tcord_core` bindings
-- [x] Native asyncio awaitables, typed models and typed exceptions across the boundary
-- [x] Race-free auth state (logout always wins), keyring-backed sessions with memory fallback
-- [x] Deterministic in-process mock testing; no fixture container is required
-- [x] Quality gates: rustfmt, clippy, cargo-deny, ruff, ty, pytest; CI on every pull request
+## Next
 
-## Base chat milestone
+| Milestone | Scope |
+|---|---|
+| **M1. Nothing is blank** | Forwards, newer message layouts, full embeds, polls, system messages, reaction counts, and a labelled fallback for the rest |
+| **M2. Know what needs me** | Mute settings, notifications, inbox, unread divider, next activity across servers |
+| **M3. Answer properly** | Uploads, reactions, completion, slow mode and permissions in the composer, sending after being offline |
+| **M4. Find things and people** | Search, pins, profiles, member and thread panels |
+| **M5. 1.0** | A line-by-line mode for screen readers, Sixel and iTerm2 checks, macOS and Linux packages |
 
-- [x] Email/password login, MFA method selection (authenticator, SMS, backup code), session restore, logout
-- [x] QR login following remote-auth v2, with expiry and retry
-- [x] Discord web-client identity headers, rate-limit buckets and CAPTCHA detection
-- [x] Gateway: zlib-stream, heartbeats, resume, invalid-session handling, guild subscriptions
-- [x] Browse servers, categories, text channels and existing DMs
-- [x] Live history: new/edited/deleted messages, paging older messages, day dividers
-- [x] Send, reply, edit, delete, retry with idempotent nonces
-- [x] Unread and mention badges, read acks, typing indicators
-- [x] CAPTCHA-gated feedback; no CAPTCHA-requiring request is attempted
+After 1.0: voice, rich presence, and an optional window for solving a CAPTCHA by hand. Until then,
+actions that need a CAPTCHA explain why they cannot be done here.
 
-## Resilience and accessibility
+## Rules for every milestone
 
-- [x] Reconnect/resume and connection status in the UI
-- [x] Keyboard-first navigation: standard, vim and helix presets with per-action overrides
-- [x] Settings screen and file, themes (including high contrast), ASCII-only mode, reduced motion, narrow-terminal layout
-- [x] Internationalization (gettext): English, Brazilian Portuguese, Spanish
-- [ ] Screen-reader review
-
-## CAPTCHA completion
-
-- [ ] System-webview challenge flow (for example WebKitGTK) returning verified challenge results to Rust
-- [ ] New DMs and other Discord actions that require CAPTCHA
-
-## Voice and media
-
-- [ ] Voice chat through Rust audio/network components
-- [ ] Screen sharing
-
-## Rich media chat
-
-- [x] Terminal images: kitty Unicode placeholders (kitty, Ghostty) with a half-block fallback
-- [x] Avatars, server icons, unread pills and mention badges in the server rail
-- [x] Image attachments, embeds, GIFs (animated on the highlighted message), stickers, custom and jumbo emoji
-- [x] Role-coloured nicknames and spacing between message groups
-- [x] Permission-aware channel list (inaccessible channels hidden by default)
-- [x] Threads under their parent channel; forum posts with paging
-- [ ] Sixel and iTerm2 image protocols
-- [ ] Lottie stickers (shown as a text label today)
-
-## Later feature parity
-
-- [ ] Attachment upload, reactions, creating threads and forum posts, member list, profiles, notifications, plugin APIs
-
-## Testing policy
-
-Tests use sanitized hand-authored fixtures, in-process HTTP/WebSocket mocks, Rust boundary tests, and Python protocol fakes. Fixtures must never include account tokens, passwords, QR tickets, private message content, or copied endcord code. Optional live-account checks are manual only and must not run in CI.
+- No automatic or bulk account actions, auto-replies, scraping or bulk export.
+- Respect rate limits. When Discord challenges or restricts something, stop and say so.
+- No work aimed at avoiding Discord's detection, and no automatic CAPTCHA solving.
+- Tests use made-up data and local servers, never a live account.

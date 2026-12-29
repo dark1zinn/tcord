@@ -238,7 +238,7 @@ async fn unauthorized_invalidates_session() {
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/users/@me/guilds"))
+        .and(path("/channels/10/messages"))
         .respond_with(ResponseTemplate::new(401).set_body_json(json!({"code": 0})))
         .mount(&server)
         .await;
@@ -254,7 +254,7 @@ async fn unauthorized_invalidates_session() {
         .await
         .unwrap();
 
-    let error = session.fetch_guilds().await.unwrap_err();
+    let error = session.fetch_messages("10", None, 50).await.unwrap_err();
 
     assert_eq!(error, EngineError::Unauthorized);
     let snapshot = session.auth().snapshot();

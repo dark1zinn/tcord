@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
+  "entry": ["scripts/*.ts"],
+  "ignore": ["src/engine/generated/**"],
+  "ignoreBinaries": ["lint"],
+  "ignoreExportsUsedInFile": true
+}

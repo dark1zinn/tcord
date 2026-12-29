@@ -275,6 +275,32 @@ async fn logout_revokes_the_token_on_discord() {
 }
 
 #[tokio::test]
+async fn logout_revokes_a_saved_token_that_could_not_be_checked() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/users/@me"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/auth/logout"))
+        .and(header("authorization", "saved"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1..)
+        .mount(&server)
+        .await;
+    let store = Arc::new(MemoryStore::default());
+    store.save(&SecretString::from("saved")).unwrap();
+    let auth = controller(&server, Arc::clone(&store));
+    assert_eq!(auth.resume().await.failure, Some(AuthFailure::Network));
+
+    let snapshot = auth.logout().await;
+
+    assert!(snapshot.revoke_failed);
+    assert!(store.load().unwrap().is_none());
+}
+
+#[tokio::test]
 async fn an_unconfirmed_revocation_is_visible() {
     let server = MockServer::start().await;
     mount_login(&server).await;

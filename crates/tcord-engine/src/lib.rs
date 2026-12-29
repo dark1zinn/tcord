@@ -1,28 +1,27 @@
 //! Discord engine for Tcord: authentication, REST and gateway work.
-//! This crate has no Python dependency; `pkgs/tcord-core` exposes it to Python.
+//! This crate does not know what draws the interface; `tcord-node` makes it callable.
 
 pub mod auth;
-pub mod credentials;
-pub mod discord;
+pub mod chat;
 pub mod error;
 pub mod gateway;
-pub mod http;
 pub mod identity;
 mod limits;
 pub mod media;
-pub mod models;
-mod outbox;
-mod remote_auth;
+pub mod model;
+mod rest;
 mod session;
 
-pub use auth::AuthController;
-pub use credentials::{CredentialStore, KeyringStore, MemoryStore};
-pub use discord::{
-    Attachment, Channel, Embed, EmbedMedia, Guild, Member, Message, MessageReference,
-    PermissionOverwrite, Role, Sticker, ThreadMetadata, Timestamp,
+pub use auth::{
+    AuthController, AuthFailure, AuthKind, AuthSnapshot, CredentialStore, KeyringStore,
+    MemoryStore, MfaMethod, QrUser,
 };
-pub use error::{EngineError, Result};
-pub use http::DiscordHttp;
-pub use media::HostPolicy;
-pub use models::{AuthFailure, AuthKind, AuthSnapshot, MfaMethod, QrUser, User};
-pub use session::{Session, SessionConfig, ThreadPage};
+pub use chat::{Change, Chat};
+pub use error::{EngineError, ErrorCode, ErrorReport, Result};
+pub use media::{HostPolicy, ImageFrame, ImageRequest, PreparedImage};
+pub use model::{
+    Attachment, Channel, ChannelKind, Embed, EmbedMedia, Guild, Member, Message, MessageReference,
+    PermissionOverwrite, Role, Sticker, ThreadMetadata, Timestamp, User,
+};
+pub use rest::{DiscordHttp, MAX_MESSAGE_CHARS, ThreadPage, generate_nonce};
+pub use session::{Session, SessionConfig};

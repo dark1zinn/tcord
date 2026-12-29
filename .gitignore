@@ -1,21 +1,11 @@
 # Nix environment
 .direnv/
 
-# Python stuff
-.venv/
-__pycache__/
-.ruff_cache/
-.pytest_cache/
-*.egg-info/
+# Bun
+node_modules/
+*.tsbuildinfo
 
 # Bins/Builds
 dist/
 build/
 target/
-
-# Built extension modules
-*.so
-*.pyd
-
-# pytest-textual-snapshot failure report
-snapshot_report.html

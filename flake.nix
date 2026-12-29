@@ -1,5 +1,5 @@
 {
-  description = "Tcord development environment: Rust, Bun and (until the rewrite replaces it) Python";
+  description = "Tcord development environment: Rust and Bun";
 
   # Inputs are pinned by tack in ./.tack/pins.toml, so this flake declares none and has no
   # flake.lock. Update them with `tack update`.
@@ -57,9 +57,6 @@
               cargo-edit
               cargo-watch
               rust-analyzer
-              uv
-              ruff
-              ty
               ccache # Compilation cache to speed up builds
               just # For better handling of project commands
               tack # Manages the pins in ./.tack

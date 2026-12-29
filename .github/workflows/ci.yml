@@ -27,10 +27,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
@@ -42,15 +38,20 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy
-        run: PYO3_PYTHON=$(which python3) cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Test tcord-engine
-        run: cargo test --locked -p tcord-engine
+      - name: Test
+        run: cargo test --locked --workspace
 
-  python:
-    name: Python
+      - name: Generated TypeScript types are current
+        run: |
+          git add --intent-to-add src/engine/generated
+          git diff --exit-code -- src/engine/generated
+
+  app:
+    name: TypeScript and single file
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read # checkout
     steps:
@@ -58,9 +59,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.14"
+          bun-version: 1.5.0
 
       - name: Install Rust
         run: |
@@ -69,33 +70,29 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Sync workspace
-        run: uv sync --locked --all-packages --group dev
+      - name: Install packages
+        run: bun install --frozen-lockfile
 
-      - name: Build tcord-core extension
-        run: uv run --no-sync maturin develop -j 4 --uv --locked -m pkgs/tcord-core/Cargo.toml
+      - name: Build the native module
+        run: bun run native
 
-      - name: Ruff lint
-        run: uv run --no-sync ruff check .
+      - name: Types, lint, format, layers, unused code, tests
+        run: bun run ci
 
-      - name: Ruff format
-        run: uv run --no-sync ruff format --check .
-
-      - name: Type check
-        run: uv run --no-sync ty check
-
-      - name: Tests
-        run: uv run --no-sync pytest
-
-      - name: Upload snapshot report
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: snapshot-report
-          path: snapshot_report.html
-          if-no-files-found: ignore
-
-      - name: Translation catalogs are up to date
+      # Both ways: ahead-of-time compilation is still experimental, so the plain path must work.
+      # `env -i` and an own network namespace: the file has to start on a bare machine, offline.
+      - name: Build the file ahead of time and test it
+        env:
+          TCORD_E2E_BIN: dist/tcord-linux-x64
         run: |
-          uv run --no-sync pybabel compile -d pkgs/tcord/src/tcord/locale -D tcord
-          git diff --exit-code -- pkgs/tcord/src/tcord/locale
+          bun run build
+          bun test test/e2e
+          sudo unshare --net env -i HOME=/nonexistent "$TCORD_E2E_BIN" self-test
+
+      - name: Build the file without that and test it
+        env:
+          TCORD_E2E_BIN: dist/tcord-linux-x64
+        run: |
+          bun run build --no-aot
+          bun test test/e2e
+          sudo unshare --net env -i HOME=/nonexistent "$TCORD_E2E_BIN" self-test

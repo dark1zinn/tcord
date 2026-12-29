@@ -1,0 +1,113 @@
+//! What the gateway reports to the rest of the engine.
+
+use serde::Serialize;
+
+use crate::model::{Channel, Guild, Member, Message, Role, User};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadState {
+    pub channel_id: String,
+    pub last_message_id: Option<String>,
+    pub mention_count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ready {
+    pub user: User,
+    pub guilds: Vec<Guild>,
+    pub private_channels: Vec<Channel>,
+    pub read_states: Vec<ReadState>,
+    pub users: Vec<User>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum ConnectionStatus {
+    Connecting,
+    Connected,
+    Resuming,
+    Reconnecting,
+    Disconnected,
+}
+
+impl ConnectionStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Connecting => "connecting",
+            Self::Connected => "connected",
+            Self::Resuming => "resuming",
+            Self::Reconnecting => "reconnecting",
+            Self::Disconnected => "disconnected",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GatewayEvent {
+    Ready(Box<Ready>),
+    MessageCreate(Box<Message>),
+    MessageUpdate(Box<Message>),
+    MessageDelete {
+        id: String,
+        channel_id: String,
+        guild_id: Option<String>,
+    },
+    TypingStart {
+        channel_id: String,
+        guild_id: Option<String>,
+        user_id: String,
+        timestamp: i64,
+    },
+    MessageAck {
+        channel_id: String,
+        message_id: String,
+        mention_count: Option<u32>,
+    },
+    ChannelUpsert(Box<Channel>),
+    ChannelDelete {
+        id: String,
+        guild_id: Option<String>,
+    },
+    GuildUpsert(Box<Guild>),
+    GuildDelete {
+        id: String,
+        unavailable: bool,
+    },
+    Status {
+        status: ConnectionStatus,
+        retry_in: Option<f64>,
+    },
+    SessionInvalidated,
+    ThreadUpsert(Box<Channel>),
+    ThreadDelete {
+        id: String,
+        guild_id: Option<String>,
+        parent_id: Option<String>,
+    },
+    /// The signed-in user joined (`true`) or left (`false`) a thread.
+    ThreadMembership {
+        thread_id: String,
+        guild_id: Option<String>,
+        joined: bool,
+    },
+    /// Replaces the known active threads of the listed parents (or the whole guild).
+    ThreadListSync {
+        guild_id: String,
+        channel_ids: Option<Vec<String>>,
+        threads: Vec<Channel>,
+    },
+    /// Members from GUILD_MEMBER_ADD/UPDATE and GUILD_MEMBERS_CHUNK.
+    Members {
+        guild_id: String,
+        members: Vec<Member>,
+    },
+    RoleUpsert {
+        guild_id: String,
+        role: Role,
+    },
+    RoleDelete {
+        guild_id: String,
+        role_id: String,
+    },
+}

@@ -1,0 +1,662 @@
+/** The chat screen: its panes, who has the keyboard, and what the keys do. */
+import { t, tn } from "../../core/i18n.ts";
+import { truncate, width } from "../../core/text.ts";
+import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
+import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
+import { linksOf } from "../../render/message.ts";
+import { MAX_MESSAGE } from "../../session/session.ts";
+import type { Canvas, Rect } from "../canvas.ts";
+import type { ActionId } from "../keymap/actions.ts";
+import { isTyped, type Key } from "../keymap/keys.ts";
+import type { Hint, Host, Layer } from "../layer.ts";
+import { type Layout, layoutFor, type Pane } from "../layout.ts";
+import { Confirm, Menu, type MenuItem } from "../menu.ts";
+import { Channels } from "../panes/channels.ts";
+import { Composer } from "../panes/composer.ts";
+import { Messages } from "../panes/messages.ts";
+import { type Place, Servers } from "../panes/servers.ts";
+import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
+import { Welcome } from "./welcome.ts";
+
+const ORDER: readonly Pane[] = ["servers", "channels", "messages", "composer"];
+
+export class Chat implements Layer {
+  readonly #host: Host;
+  readonly #servers: Servers;
+  readonly #channels: Channels;
+  readonly #messages: Messages;
+  readonly #composer: Composer;
+  readonly #welcome: Welcome;
+  focus: Pane = "messages";
+  #zoomed = false;
+  /** The channel that is on screen, to notice when it changes. */
+  #channelId: string | null = null;
+  #area: Rect = { x: 0, y: 0, w: 80, h: 23 };
+  /** Told once that letters do not write here. */
+  #toldToWrite = false;
+
+  constructor(host: Host) {
+    this.#host = host;
+    this.#servers = new Servers(host, (place) => this.showServer(place));
+    this.#channels = new Channels(host, (item) => this.open(item));
+    this.#messages = new Messages(
+      host,
+      () => this.#setFocus("messages"),
+      () => this.#showActions(),
+    );
+    this.#composer = new Composer(host, () => this.#setFocus("composer"));
+    this.#welcome = new Welcome(host);
+  }
+
+  get #session() {
+    return this.#host.session;
+  }
+
+  /** Forget the account that logged out. */
+  reset(): void {
+    this.#channels.reset();
+    this.#servers.cursor = null;
+    this.#channelId = null;
+    this.focus = "messages";
+  }
+
+  /** Whether the newest message can be seen, if nothing lies over it. */
+  get showsNewest(): boolean {
+    const isShown = this.#layout.main !== null;
+    return isShown && this.#session.view.channel !== null && this.#messages.atBottom;
+  }
+
+  // ----- panes -------------------------------------------------------------------------------
+
+  get #layout(): Layout {
+    return layoutFor(this.#area, this.focus, this.#host.settings.layout, this.#zoomed);
+  }
+
+  /** Give a pane the keyboard; the layout then shows it. */
+  #setFocus(pane: Pane): void {
+    if (pane === "composer" && !this.#session.view.channel) {
+      this.#host.notify(t("Open a channel first."), "info");
+      return;
+    }
+    if (pane !== "channels") this.#channels.filter = null;
+    if (pane === "servers" && this.focus !== "servers") this.#servers.cursor = this.#channels.place;
+    this.focus = pane;
+  }
+
+  #cycle(direction: -1 | 1): void {
+    const layout = this.#layout;
+    const isThere: Record<Pane, boolean> = {
+      servers: layout.servers !== null,
+      channels: layout.channels !== null,
+      messages: true,
+      composer: this.#session.view.channel !== null,
+    };
+    const panes = ORDER.filter((pane) => isThere[pane]);
+    const next = panes.at((panes.indexOf(this.focus) + direction) % panes.length);
+    if (next) this.#setFocus(next);
+  }
+
+  showServer(place: Place): void {
+    this.#servers.cursor = place;
+    const { channel } = this.#session.view;
+    this.#channels.show(place, channel && channel.guildId === place ? channel.id : null);
+    this.#setFocus("channels");
+  }
+
+  /** Follow the session to another channel. */
+  #follow(): void {
+    const { channel } = this.#session.view;
+    if ((channel?.id ?? null) === this.#channelId) return;
+    this.#channelId = channel?.id ?? null;
+    if (channel) this.#channels.show(channel.guildId, channel.id);
+    else if (this.focus === "composer") this.focus = "messages";
+  }
+
+  // ----- opening -----------------------------------------------------------------------------
+
+  /** Open what the user picked from a list. */
+  open(item: ChannelItem): void {
+    if (!item.accessible) {
+      this.#host.notify(t("You don't have access to this channel."), "warning");
+    } else if (isForum(item.kind)) {
+      this.#channels.show(item.guildId, item.id);
+      this.#setFocus("channels");
+    } else if (!item.readable) {
+      this.#host.notify(t("Voice channels aren't supported yet."), "info");
+    } else if (this.#session.open(item.id)) {
+      this.#setFocus(this.#host.settings.navigation.open_focus);
+    }
+  }
+
+  #step(direction: -1 | 1): void {
+    const { channel } = this.#session.view;
+    const items = this.#channels.readable;
+    const own = items.findIndex(({ id }) => id === channel?.id);
+    // A thread is not in this list, but its channel is.
+    const at = own >= 0 ? own : items.findIndex(({ id }) => id === channel?.parentId);
+    const next = items[at + direction];
+    if (next) this.#session.open(next.id);
+  }
+
+  // ----- keys --------------------------------------------------------------------------------
+
+  key(key: Key): void {
+    this.#follow();
+    const { keys } = this.#host;
+    if (this.focus === "channels" && this.#channels.filter) return this.#filterKey(key);
+    const action = keys.read(key, this.focus);
+    if (action === "more") return;
+    if (this.focus === "composer") {
+      const editsLast = action === "composer.edit_last" && this.#composer.isEmpty;
+      if (action === null || (action === "composer.edit_last" && !editsLast)) {
+        this.#composer.key(key);
+        return;
+      }
+    }
+    if (action !== null) this.#host.run(action);
+    else if (isTyped(key) && [...key].length === 1 && !this.#toldToWrite) {
+      this.#toldToWrite = true;
+      const write = keys.keymap.hint("focus.composer", "messages");
+      this.#host.notify(t("Press {key} to write a message.", { key: write }), "info");
+    }
+  }
+
+  #filterKey(key: Key): void {
+    const list = this.#channels;
+    if (key === "escape") list.filter = null;
+    else if (key === "enter") list.activate();
+    else if (key === "down") list.move(1);
+    else if (key === "up") list.move(-1);
+    else {
+      const action = this.#host.keys.keymap.find([key], "composer");
+      // The keys that work everywhere work here too; the text box's own do not.
+      if (action && action !== "more" && !action.startsWith("composer.")) this.#host.run(action);
+      else list.filterKey(key);
+    }
+  }
+
+  paste(text: string): void {
+    if (this.focus === "channels" && this.#channels.filter) this.#channels.filter.insert(text);
+    else {
+      if (this.focus !== "composer" && this.#composer.isUsable) this.#setFocus("composer");
+      this.#composer.paste(text);
+    }
+  }
+
+  run(action: ActionId): void {
+    const session = this.#session;
+    switch (action) {
+      case "channel.next_unread":
+      case "channel.prev_unread":
+        if (!session.openUnread(action === "channel.next_unread" ? 1 : -1)) {
+          this.#host.notify(t("All caught up."), "info");
+        }
+        return;
+      case "channel.next":
+        return this.#step(1);
+      case "channel.prev":
+        return this.#step(-1);
+      case "history.back":
+        session.step(-1);
+        return;
+      case "history.forward":
+        session.step(1);
+        return;
+      case "guild.next":
+      case "guild.prev": {
+        const direction = action === "guild.next" ? 1 : -1;
+        return this.showServer(this.#servers.neighbour(this.#channels.place, direction));
+      }
+      case "guild.direct":
+        return this.showServer(null);
+      case "focus.next":
+        return this.#cycle(1);
+      case "focus.prev":
+        return this.#cycle(-1);
+      case "focus.servers":
+        return this.#setFocus("servers");
+      case "focus.channels":
+        return this.#setFocus("channels");
+      case "focus.messages":
+        return this.#setFocus("messages");
+      case "focus.composer":
+        return this.#setFocus("composer");
+      case "layout.zoom":
+        this.#zoomed = !this.#zoomed;
+        return;
+      case "channels.filter":
+        this.#setFocus("channels");
+        return this.#channels.startFilter();
+      case "composer.send":
+        return this.#send();
+      case "composer.newline":
+        return this.#composer.paste("\n");
+      case "composer.cancel":
+        if (!session.cancel()) this.#setFocus("messages");
+        return;
+      case "composer.edit_last":
+        return this.#editLast();
+      case "channel.mark_read":
+        return session.markRead();
+      case "message.retry":
+        return this.#retry();
+      case "item.back":
+        return this.#back();
+      default:
+        if (action.startsWith("message.")) this.#onMessage(action);
+        else this.#move(action);
+    }
+  }
+
+  /** One step back; what was typed is never lost. */
+  #back(): void {
+    if (this.focus !== "messages") return this.#setFocus("messages");
+    if (!this.#session.cancel() && !this.#layout.channels) this.#setFocus("channels");
+  }
+
+  /** The keys for moving, in the pane that has the keyboard. */
+  #move(action: ActionId): void {
+    const pane = { servers: this.#servers, channels: this.#channels, messages: this.#messages };
+    if (this.focus === "composer") return;
+    const list = pane[this.focus];
+    const messages = this.focus === "messages" ? this.#messages : null;
+    if (messages && !this.#session.view.channel) {
+      if (action === "cursor.left") this.#setFocus("channels");
+      else this.#welcome.run(action);
+      return;
+    }
+    const half = Math.max(1, Math.floor(list.height / 2));
+    const page = Math.max(1, list.height - 1);
+    const by = (rows: number): void => (messages ? messages.scroll(rows) : list.move(rows));
+    switch (action) {
+      case "cursor.down":
+        return list.move(1);
+      case "cursor.up":
+        return list.move(-1);
+      case "half.down":
+        return by(half);
+      case "half.up":
+        return by(-half);
+      case "page.down":
+        return by(page);
+      case "page.up":
+        return by(-page);
+      case "cursor.top":
+        return messages ? messages.toTop() : list.move(-Infinity);
+      case "cursor.bottom":
+        return messages ? messages.toBottom() : list.move(Infinity);
+      case "cursor.left":
+        if (this.focus === "channels" && !this.#channels.collapse()) this.#setFocus("servers");
+        else if (messages) this.#setFocus("channels");
+        return;
+      case "cursor.right":
+      case "item.open":
+        if (this.focus === "servers") this.showServer(this.#servers.cursor);
+        else if (this.focus === "channels") this.#channels.activate();
+        else if (action === "item.open" && !this.#messages.reload()) this.#showActions();
+        return;
+      default:
+        return;
+    }
+  }
+
+  // ----- messages ----------------------------------------------------------------------------
+
+  /** Everything that can be done with a message, and why some of it cannot. */
+  #actionsFor(message: ChatMessage): MenuItem[] {
+    const session = this.#session;
+    const { channel } = session.view;
+    const isMine = session.isMine(message);
+    if (message.state !== "sent") {
+      const blocked = message.state === "pending" ? t("It is being sent.") : null;
+      return [
+        {
+          text: t("Try again"),
+          action: "message.retry",
+          blocked,
+          run: () => session.retry(message),
+        },
+        {
+          text: t("Discard"),
+          action: "message.delete",
+          blocked,
+          run: () => session.remove(message),
+        },
+        this.#copyItem(message),
+      ];
+    }
+    const { thread, referenced } = message;
+    const links = this.#linksOf(message);
+    const readOnly = channel?.writable ? null : t("You don't have permission to write here.");
+    const items: MenuItem[] = [
+      {
+        text: t("Reply"),
+        action: "message.reply",
+        blocked: readOnly,
+        run: () => this.#reply(message),
+      },
+      {
+        text: t("Open the thread"),
+        action: "message.thread",
+        blocked: thread ? null : t("It has no thread."),
+        run: () => {
+          if (thread && this.#session.open(thread.id)) this.#setFocus("messages");
+          else this.#host.notify(t("You don't have access to this channel."), "warning");
+        },
+      },
+      this.#copyItem(message),
+      {
+        text: t("Copy the link to the message"),
+        action: "message.copy_link",
+        run: () => {
+          const place = `${message.guildId ?? "@me"}/${message.channelId}/${message.id}`;
+          this.#host.copy(`https://discord.com/channels/${place}`);
+        },
+      },
+      {
+        text: t("Open a link or file"),
+        action: "message.open",
+        note: links.length > 1 ? String(links.length) : "",
+        blocked: links.length > 0 ? null : t("It has no links or files."),
+        run: () => this.#openLink(links),
+      },
+      {
+        text: t("Go to the replied message"),
+        action: "message.goto_reply",
+        blocked: referenced ? null : t("It is not a reply."),
+        run: () => {
+          if (referenced && !this.#messages.goTo(referenced.id)) {
+            this.#host.notify(t("That message is further up and not loaded yet."), "info");
+          }
+        },
+      },
+      {
+        text: t("Edit your message"),
+        action: "message.edit",
+        blocked: isMine ? null : t("You can only edit your own messages"),
+        run: () => this.#edit(message),
+      },
+      {
+        text: t("Delete your message"),
+        action: "message.delete",
+        blocked: isMine ? null : t("You can only delete your own messages"),
+        run: () => this.#askToDelete(message),
+      },
+    ];
+    if (message.content.includes("||")) {
+      items.push({
+        text: this.#messages.isRevealed(message) ? t("Hide spoilers") : t("Show spoilers"),
+        run: () => this.#messages.toggleSpoilers(message),
+      });
+    }
+    return items;
+  }
+
+  #copyItem(message: ChatMessage): MenuItem {
+    return {
+      text: t("Copy the text"),
+      action: "message.copy",
+      blocked: message.content ? null : t("It has no text."),
+      run: () => this.#host.copy(message.content),
+    };
+  }
+
+  #showActions(): void {
+    const message = this.#messages.selected;
+    if (!message) return;
+    const title = t("Message from {name}", { name: message.authorName });
+    this.#host.push(new Menu(this.#host, title, this.#actionsFor(message)));
+  }
+
+  /** Run an action's key without the menu. */
+  #onMessage(action: ActionId): void {
+    if (this.#messages.reload()) return;
+    const message = this.#messages.selected;
+    const item = message && this.#actionsFor(message).find((other) => other.action === action);
+    if (!item) return;
+    if (item.blocked) this.#host.notify(item.blocked, "info");
+    else item.run();
+  }
+
+  #retry(): void {
+    if (this.#messages.reload()) return;
+    const message = this.#messages.selected;
+    if (message?.state === "failed") this.#session.retry(message);
+  }
+
+  #reply(message: ChatMessage): void {
+    const { session } = this.#host;
+    if (session.drafts.edit(message.channelId)) session.cancel();
+    const preview = message.content.split("\n")[0] ?? "";
+    const reply = { messageId: message.id, author: message.authorName, preview };
+    session.drafts.reply(message.channelId, reply);
+    this.#setFocus("composer");
+  }
+
+  #edit(message: ChatMessage): void {
+    this.#session.drafts.startEdit(message.channelId, message.id, message.content);
+    this.#setFocus("composer");
+  }
+
+  #editLast(): void {
+    const session = this.#session;
+    const last = session.view.history.messages.findLast(
+      (message) => message.state === "sent" && session.isMine(message),
+    );
+    if (last) this.#edit(last);
+  }
+
+  #askToDelete(message: ChatMessage): void {
+    const start = truncate(message.content.replace(/\s+/g, " "), 50);
+    this.#host.push(
+      new Confirm(this.#host, {
+        title: t("Delete this message?"),
+        text: start || t("(no text)"),
+        yes: t("Delete"),
+        run: () => this.#session.remove(message),
+      }),
+    );
+  }
+
+  #linksOf(message: ChatMessage): string[] {
+    const { glyphs, settings } = this.#host;
+    const clock = settings.appearance.time_format;
+    return linksOf(message, { glyphs, clock, now: Date.now(), names: message.names });
+  }
+
+  #openLink(links: readonly string[]): void {
+    const [first] = links;
+    if (first === undefined) return;
+    if (links.length === 1) return this.#host.openUrl(first);
+    const items = links.map((link) => ({ text: link, run: () => this.#host.openUrl(link) }));
+    this.#host.push(new Menu(this.#host, t("Open a link or file"), items));
+  }
+
+  // ----- sending -----------------------------------------------------------------------------
+
+  #send(): void {
+    const session = this.#session;
+    const { channel, history } = session.view;
+    if (!channel) return;
+    const submit = (): void => {
+      if (!session.drafts.edit(channel.id)) this.#messages.toBottom();
+      session.submit();
+    };
+    switch (session.obstacle()) {
+      case null:
+        return submit();
+      case "empty": {
+        const edit = session.drafts.edit(channel.id);
+        const message = history.messages.find(({ id }) => id === edit?.messageId);
+        if (message) this.#askToDelete(message);
+        return;
+      }
+      case "tooLong": {
+        const text = t("Messages can be at most {limit} characters.", { limit: MAX_MESSAGE });
+        return this.#host.notify(text, "warning");
+      }
+      case "command":
+        return this.#host.push(
+          new Confirm(this.#host, {
+            title: t("Send as text?"),
+            text: t("Tcord can't run slash commands. Everybody will see this as plain text."),
+            yes: t("Send"),
+            run: submit,
+          }),
+        );
+      case "everyone":
+        return this.#host.push(
+          new Confirm(this.#host, {
+            title: t("Notify everyone?"),
+            text: t("This message mentions @everyone or @here, which can notify many people."),
+            yes: t("Send"),
+            run: submit,
+          }),
+        );
+    }
+  }
+
+  // ----- hints -------------------------------------------------------------------------------
+
+  hints(): Hint[] {
+    const { focus } = this;
+    const { keymap } = this.#host.keys;
+    const key = (action: ActionId, text: string): Hint => ({
+      keys: keymap.hint(action, focus),
+      text,
+    });
+    const { channel } = this.#session.view;
+    const common = [key("channel.next_unread", t("next unread")), ...this.#host.commonHints()];
+    if (focus === "channels" && this.#channels.filter) {
+      return [
+        { keys: "Enter", text: t("open") },
+        { keys: "Up/Down", text: t("move") },
+        { keys: "Esc", text: t("cancel") },
+      ];
+    }
+    if (focus === "servers" || (focus === "messages" && !channel)) {
+      return [key("item.open", t("open")), key("item.back", t("messages")), ...common];
+    }
+    if (focus === "channels") {
+      return [
+        key("item.open", t("open")),
+        key("channels.filter", t("filter")),
+        key("focus.servers", t("servers")),
+        key("item.back", t("messages")),
+        ...common,
+      ];
+    }
+    if (focus === "composer") {
+      const editing = channel && this.#session.drafts.edit(channel.id);
+      const cancels = editing || (channel && this.#session.drafts.draft(channel.id).reply);
+      return [
+        key("composer.send", editing ? t("save") : t("send")),
+        key("composer.newline", t("new line")),
+        key("composer.cancel", cancels ? t("cancel") : t("messages")),
+        ...common,
+      ];
+    }
+    if (channel && this.#session.loading(channel.id)?.failed) {
+      return [key("message.retry", t("try again")), ...common];
+    }
+    return [
+      key("item.open", t("actions")),
+      key("message.reply", t("reply")),
+      key("focus.composer", t("write")),
+      key("focus.channels", t("channels")),
+      ...common,
+    ];
+  }
+
+  // ----- painting ----------------------------------------------------------------------------
+
+  paint(canvas: Canvas): void {
+    this.#follow();
+    this.#area = canvas.area;
+    const layout = this.#layout;
+    const { focus } = this;
+    for (const wall of layout.walls) {
+      for (let y = 0; y < this.#area.h; y++) {
+        canvas.text(wall, this.#area.y + y, canvas.glyphs.wall, "border");
+      }
+    }
+    if (layout.servers) {
+      this.#servers.paint(canvas, layout.servers, focus === "servers", this.#channels.place);
+    }
+    if (layout.channels) {
+      this.#channels.paint(canvas, layout.channels, focus === "channels", layout.isLow);
+    }
+    if (!layout.main) return;
+    canvas.clip(layout.main, () => this.#paintMain(canvas, layout, layout.main!));
+  }
+
+  #paintMain(canvas: Canvas, layout: Layout, area: Rect): void {
+    const { channel } = this.#session.view;
+    const focused = this.focus === "messages";
+    if (!channel) return this.#welcome.paint(canvas, area, focused);
+    const guild = this.#session.view.guilds.find(({ id }) => id === channel.guildId);
+    const isAlone = layout.channels === null;
+    const about = isAlone && guild ? guild.name : layout.isLow ? "" : (channel.topic ?? "");
+    const title = { about, right: isAlone ? this.#news(canvas) : "" };
+    paintTitle(canvas, area, channelLabel(channel), focused, title);
+    const boxHeight = this.#composer.heightFor(area, layout.isLow);
+    const status = this.#status();
+    const statusRows = status || !layout.isLow ? 1 : 0;
+    const box = { ...area, y: area.y + area.h - boxHeight, h: boxHeight };
+    const list = { ...area, y: area.y + 1, h: area.h - 1 - boxHeight - statusRows };
+    this.#messages.paint(canvas, list, focused);
+    // Painting decides whether something was missed, so ask again.
+    this.#paintStatus(canvas, { ...area, y: box.y - 1, h: 1 }, statusRows > 0);
+    this.#composer.paint(canvas, box, this.focus === "composer");
+  }
+
+  /** What waits in other channels, when their list is not on screen. */
+  #news(canvas: Canvas): string {
+    const { unread, channel } = this.#session.view;
+    const others = unread.filter(({ id }) => id !== channel?.id);
+    const mentions = others.reduce((sum, item) => sum + item.mentions, 0);
+    const parts = mentions > 0 ? [badge(mentions)] : [];
+    if (others.length > 0) parts.push(`${canvas.glyphs.unread}${others.length}`);
+    return parts.join(" ");
+  }
+
+  /** The line over the text box: the most important of what there is to say. */
+  #status(): { text: string; color: "error" | "accent" | "muted" } | null {
+    const { connection, view } = this.#session;
+    const { glyphs, keys } = this.#host;
+    if (connection.offline) {
+      const left = Math.ceil(((connection.retryAt ?? 0) - Date.now()) / 1000);
+      if (left > 0) this.#host.wake(1000);
+      const next =
+        left > 0 ? t("Reconnecting in {seconds}s…", { seconds: left }) : t("Reconnecting…");
+      const text = `${glyphs.warning} ${t("OFFLINE")} ${glyphs.separator} ${next}`;
+      return { text, color: "error" };
+    }
+    if (!this.#messages.atBottom) {
+      const { missed } = this.#messages;
+      const news = missed > 0 ? tn("{n} new", "{n} new", missed) : t("newer messages");
+      const key = keys.keymap.hint("cursor.bottom", "messages");
+      return { text: `${glyphs.down} ${news} ${glyphs.separator} ${key}`, color: "accent" };
+    }
+    const names = view.typing.map(({ name }) => name);
+    const [first = "", second = ""] = names;
+    if (names.length === 0) return null;
+    const text =
+      names.length === 1
+        ? t("{a} is typing…", { a: first })
+        : names.length === 2
+          ? t("{a} and {b} are typing…", { a: first, b: second })
+          : t("Several people are typing…");
+    return { text, color: "muted" };
+  }
+
+  #paintStatus(canvas: Canvas, line: Rect, isShown: boolean): void {
+    const status = this.#status();
+    if (!status || !isShown) return;
+    const text = ` ${truncate(status.text, line.w - 3)} `;
+    canvas.fill({ ...line, w: width(text) + 1 }, "background");
+    canvas.text(line.x + 1, line.y, text, status.color, { bold: status.color !== "muted" });
+    if (status.color === "accent")
+      canvas.hit({ rect: line, click: () => this.#messages.toBottom() });
+  }
+}

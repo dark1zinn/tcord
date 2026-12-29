@@ -1,0 +1,418 @@
+/** The interface: what is on screen, and who gets the keys. */
+import {
+  saveSetting,
+  type SettingKey,
+  type Settings,
+  type SettingValue,
+  setSetting,
+} from "../core/config/settings.ts";
+import { textFile } from "../core/files.ts";
+import { drawsNerdIcons, type Glyphs, GLYPHS } from "../core/glyphs.ts";
+import { t } from "../core/i18n.ts";
+import { useLanguage } from "../core/languages.ts";
+import type { Log } from "../core/log.ts";
+import type { Paths } from "../core/paths.ts";
+import { wrapWords } from "../core/text.ts";
+import type { EnginePort } from "../engine/port.ts";
+import type { Level } from "../session/errors.ts";
+import { Session } from "../session/session.ts";
+import type { Canvas } from "./canvas.ts";
+import type { Write } from "./images/kitty.ts";
+import type { Protocol } from "./images/detect.ts";
+import type { Pictures } from "./images/pictures.ts";
+import type { ActionId } from "./keymap/actions.ts";
+import { KeyReader, Keymap } from "./keymap/keymap.ts";
+import { displaySequence, type Key } from "./keymap/keys.ts";
+import type { Hint, Host, Layer } from "./layer.ts";
+import { Confirm } from "./menu.ts";
+import type { ScreenApp } from "./screen.ts";
+import { type Theme, type ThemeName, THEMES } from "./theme/themes.ts";
+import { Help } from "./views/help.ts";
+import { Leader } from "./views/leader.ts";
+import { Login } from "./views/login.ts";
+import { Picker } from "./views/picker.ts";
+import { SettingsView } from "./views/settings.ts";
+import { Chat } from "./views/chat.ts";
+
+export interface AppOptions {
+  engine: EnginePort;
+  paths: Paths;
+  settings: Settings;
+  /** The theme that `auto` stands for in this terminal. */
+  autoTheme: ThemeName;
+  env: Record<string, string | undefined>;
+  pictures: Pictures;
+  /** How pictures are drawn in this terminal with a setting. */
+  protocolFor(wanted: Settings["appearance"]["image_protocol"]): Protocol;
+  /** To the terminal, for pictures. */
+  write: Write;
+  /** Draw the screen again soon. */
+  redraw(): void;
+  /** Send text to the clipboard. Returns false when the terminal does not take it. */
+  copy(text: string): boolean;
+  openUrl(url: string): Promise<void>;
+  /** Of the terminal window. */
+  setTitle(title: string): void;
+  quit(): void;
+  log: Log;
+}
+
+/** A message in the corner that goes away by itself. */
+interface Toast {
+  text: string;
+  level: Level;
+  until: number;
+}
+
+const TOAST_MS: Record<Level, number> = { info: 4000, warning: 8000, error: 10_000 };
+const MAX_TOASTS = 3;
+const TOAST_WIDTH = 50;
+/** Below this nothing useful fits. */
+const SMALLEST = { width: 30, height: 10 };
+
+export class App implements ScreenApp, Host {
+  readonly #options: AppOptions;
+  readonly paths: Paths;
+  readonly log: Log;
+  readonly redraw: () => void;
+  readonly settings: Settings;
+  readonly session: Session;
+  readonly pictures: Pictures;
+  readonly keys: KeyReader;
+  theme: Theme;
+  glyphs: Glyphs;
+  readonly #login: Login;
+  readonly #chat: Chat;
+  /** The terminal window has the keyboard, as far as it says. */
+  #present = true;
+  #title = "";
+  /** Whether an account is logged in, to notice when that ends. */
+  #wasOnline = false;
+  /** What lies over the screen; the last one has the keyboard. */
+  readonly #layers: Layer[] = [];
+  #toasts: Toast[] = [];
+  #timer: Timer | undefined;
+  /** When something on screen changes by itself. */
+  #wakeAt = Infinity;
+  #quitting = false;
+  #saving: Promise<void> = Promise.resolve();
+
+  constructor(options: AppOptions) {
+    const { engine, paths, settings, log, redraw } = options;
+    this.#options = options;
+    this.paths = paths;
+    this.log = log;
+    this.redraw = redraw;
+    this.settings = settings;
+    this.pictures = options.pictures;
+    this.session = new Session({
+      engine,
+      drafts: textFile(paths.drafts),
+      state: textFile(paths.state),
+      saveDrafts: settings.general.save_drafts,
+      remember: settings.general.remember_session,
+      notify: (text, level) => this.notify(text, level),
+      changed: redraw,
+      log,
+    });
+    this.keys = new KeyReader(this.#keymap(), redraw);
+    this.theme = this.#theme();
+    this.glyphs = this.#glyphs();
+    this.#login = new Login(this);
+    this.#chat = new Chat(this);
+  }
+
+  start(): Promise<void> {
+    return this.session.start();
+  }
+
+  /** Save what is unsaved and let go of the engine. */
+  async close(): Promise<void> {
+    clearTimeout(this.#timer);
+    this.keys.reset();
+    await Promise.all([this.session.close(), this.#saving]);
+  }
+
+  quit(): void {
+    if (this.#quitting) return;
+    this.#quitting = true;
+    this.#options.quit();
+  }
+
+  // ----- settings ----------------------------------------------------------------------------
+
+  #keymap(): Keymap {
+    const keymap = new Keymap(this.settings.navigation.preset, this.settings.keymap);
+    for (const warning of keymap.warnings) this.notify(warning, "warning");
+    return keymap;
+  }
+
+  #theme(): Theme {
+    const { theme } = this.settings.appearance;
+    return THEMES[theme === "auto" ? this.#options.autoTheme : theme];
+  }
+
+  #glyphs(): Glyphs {
+    const { ascii_only, icons } = this.settings.appearance;
+    if (ascii_only) return GLYPHS.ascii;
+    const nerd = icons === "auto" ? drawsNerdIcons(this.#options.env) : icons === "nerd";
+    return nerd ? GLYPHS.nerd : GLYPHS.unicode;
+  }
+
+  /** Use a setting now and keep it. */
+  change(key: SettingKey, value: SettingValue): Promise<void> {
+    setSetting(this.settings, key, value);
+    this.#apply(key, value);
+    this.redraw();
+    // One after the other, because each reads the file and writes it back.
+    this.#saving = this.#saving
+      .then(() => saveSetting(this.paths.settings, key, value))
+      .catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.notify(t("Couldn't save settings: {error}", { error: reason }), "error");
+      });
+    return this.#saving;
+  }
+
+  /** Most settings are read when something is painted; these are not. */
+  #apply(key: SettingKey, value: SettingValue): void {
+    switch (key) {
+      case "general.remember_session":
+        void this.session.connection.remember(value === true);
+        break;
+      case "general.language":
+        useLanguage(this.settings.general.language, this.#options.env);
+        break;
+      case "general.save_drafts":
+        void this.session.drafts.enable(value === true);
+        break;
+      case "appearance.theme":
+        this.theme = this.#theme();
+        break;
+      case "appearance.icons":
+      case "appearance.ascii_only":
+        this.glyphs = this.#glyphs();
+        break;
+      case "appearance.image_protocol":
+        this.pictures.use(
+          this.#options.protocolFor(this.settings.appearance.image_protocol),
+          this.#options.write,
+        );
+        break;
+      case "navigation.preset":
+        this.keys.keymap = this.#keymap();
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ----- what is on screen -------------------------------------------------------------------
+
+  notify = (text: string, level: Level = "info"): void => {
+    const until = Date.now() + TOAST_MS[level];
+    this.#toasts = [...this.#toasts.filter((toast) => toast.text !== text), { text, level, until }];
+    this.#toasts.splice(0, this.#toasts.length - MAX_TOASTS);
+    this.redraw();
+  };
+
+  /** Something painted now looks different after `milliseconds`. */
+  wake(milliseconds: number): void {
+    this.#wakeAt = Math.min(this.#wakeAt, Date.now() + milliseconds);
+  }
+
+  push(layer: Layer): void {
+    this.keys.reset();
+    this.#layers.push(layer);
+    this.redraw();
+  }
+
+  /** Take a layer away, with everything above it. */
+  remove(layer: Layer): void {
+    const at = this.#layers.indexOf(layer);
+    if (at >= 0) this.#layers.splice(at);
+    this.redraw();
+  }
+
+  get #base(): Layer {
+    return this.session.connection.stage.kind === "online" ? this.#chat : this.#login;
+  }
+
+  get #top(): Layer {
+    return this.#layers.at(-1) ?? this.#base;
+  }
+
+  /** What the state means for things outside of the screen. */
+  #settle(): void {
+    const { session } = this;
+    const isOnline = session.connection.stage.kind === "online";
+    if (this.#wasOnline && session.connection.stage.kind === "signedOut") {
+      this.#wasOnline = false;
+      this.#layers.length = 0;
+      this.#chat.reset();
+      // They belong to the account that logged out.
+      this.pictures.clear(this.#options.write);
+    }
+    if (isOnline) this.#wasOnline = true;
+    session.reading =
+      isOnline && this.#present && this.#layers.length === 0 && this.#chat.showsNewest;
+    const mentions = isOnline
+      ? session.view.unread.reduce((sum, item) => sum + item.mentions, 0)
+      : 0;
+    const title = mentions > 0 ? `(${mentions}) Tcord` : "Tcord";
+    if (title !== this.#title) this.#options.setTitle(title);
+    this.#title = title;
+  }
+
+  paint(canvas: Canvas): void {
+    this.#wakeAt = Infinity;
+    if (canvas.width < SMALLEST.width || canvas.height < SMALLEST.height) {
+      this.#paintTooSmall(canvas);
+      return;
+    }
+    this.pictures.begin();
+    canvas.clip({ x: 0, y: 0, w: canvas.width, h: canvas.height - 1 }, () => {
+      this.#base.paint(canvas);
+      for (const layer of this.#layers) {
+        // Only the layer on top shows where typing goes.
+        canvas.cursor = null;
+        layer.paint(canvas);
+      }
+      this.#paintToasts(canvas);
+    });
+    this.#paintHints(canvas);
+    this.#settle();
+    // What does not fit into the output now goes out with the next frame.
+    if (!this.pictures.end(this.#options.write)) this.wake(20);
+    if (this.pictures.nextFrame !== null) this.wake(this.pictures.nextFrame);
+    clearTimeout(this.#timer);
+    if (this.#wakeAt < Infinity) {
+      this.#timer = setTimeout(this.redraw, Math.max(1, this.#wakeAt - Date.now()));
+    }
+  }
+
+  #paintTooSmall(canvas: Canvas): void {
+    const { width, height } = SMALLEST;
+    const text = t("Tcord needs a window of {width}x{height}.", { width, height });
+    wrapWords(text, canvas.width).forEach((line, y) => canvas.text(0, y, line, "text"));
+  }
+
+  #paintToasts(canvas: Canvas): void {
+    const now = Date.now();
+    this.#toasts = this.#toasts.filter(({ until }) => until > now);
+    let y = 1;
+    for (const { text, level, until } of this.#toasts) {
+      this.wake(until - now);
+      const lines = wrapWords(text, Math.min(TOAST_WIDTH, canvas.width - 6));
+      const w = Math.max(...lines.map((line) => Bun.stringWidth(line))) + 4;
+      const rect = { x: canvas.width - w - 1, y, w, h: lines.length + 2 };
+      const color = level === "error" ? "error" : level === "warning" ? "mention" : "accent";
+      canvas.fill(rect, "surface");
+      canvas.box(rect, false, color);
+      lines.forEach((line, index) => canvas.text(rect.x + 2, y + 1 + index, line, "text"));
+      canvas.hit({
+        rect,
+        click: () => {
+          this.#toasts = this.#toasts.filter((toast) => toast.text !== text);
+          this.redraw();
+        },
+      });
+      y += rect.h;
+    }
+  }
+
+  #paintHints(canvas: Canvas): void {
+    const y = canvas.height - 1;
+    const { pending } = this.keys;
+    const right =
+      pending.length > 0
+        ? canvas.textRight(canvas.width - 1, y, `${displaySequence(pending)} …`, "mention")
+        : canvas.width;
+    let x = 1;
+    for (const { keys, text } of this.#top.hints()) {
+      const size = Bun.stringWidth(keys) + 1 + Bun.stringWidth(text);
+      if (!keys || x + size >= right) continue;
+      x += canvas.text(x, y, keys, "accent", { bold: true }) + 1;
+      x += canvas.text(x, y, text, "muted") + 3;
+    }
+  }
+
+  /** The keys that always work, for the end of a line of hints. */
+  commonHints(): Hint[] {
+    const hint = (action: ActionId, text: string): Hint => ({
+      keys: this.keys.keymap.hint(action, "composer"),
+      text,
+    });
+    const isOnline = this.#base === this.#chat;
+    return [
+      ...(isOnline ? [hint("app.switcher", t("go to"))] : []),
+      hint("app.help", t("help")),
+      ...(isOnline ? [] : [hint("app.settings", t("settings"))]),
+      hint("app.quit", t("quit")),
+    ];
+  }
+
+  // ----- keys --------------------------------------------------------------------------------
+
+  run(action: ActionId): void {
+    if (action === "app.quit") return this.quit();
+    if (action === "app.help") return this.push(new Help(this));
+    if (action === "app.settings") return this.push(new SettingsView(this));
+    if (this.#base !== this.#chat) return;
+    switch (action) {
+      case "app.switcher":
+        return this.push(new Picker(this, this.#chat));
+      case "app.palette":
+        return this.push(new Picker(this, this.#chat, ">"));
+      case "app.leader":
+        return this.push(new Leader(this));
+      case "app.logout":
+        return this.push(
+          new Confirm(this, {
+            title: t("Log out of Tcord?"),
+            text: t("This ends the session on Discord and deletes your unsent messages."),
+            yes: t("Log Out"),
+            run: () => void this.session.logout(),
+          }),
+        );
+      default:
+        this.#chat.run(action);
+    }
+  }
+
+  copy(text: string): void {
+    if (this.#options.copy(text)) this.notify(t("Copied."));
+    else this.notify(t("This terminal does not let Tcord copy."), "warning");
+  }
+
+  openUrl(url: string): void {
+    this.#options.openUrl(url).catch(() => {
+      this.notify(t("Couldn't open a browser for {url}", { url }), "error");
+    });
+  }
+
+  key(key: Key): void {
+    const action = this.keys.keymap.find([key], "composer");
+    if (action === "app.quit") return this.quit();
+    if (key === "ctrl+c") {
+      const keys = this.keys.keymap.hint("app.quit", "composer");
+      this.notify(t("{keys} quits Tcord.", { keys }));
+      return;
+    }
+    // The login screen has no use for the keymap but these.
+    const isLogin = this.#top === this.#login;
+    if (isLogin && (action === "app.help" || action === "app.settings")) this.run(action);
+    else this.#top.key(key);
+    this.redraw();
+  }
+
+  paste(text: string): void {
+    this.#top.paste?.(text);
+    this.redraw();
+  }
+
+  attention(present: boolean): void {
+    this.#present = present;
+    this.redraw();
+  }
+}

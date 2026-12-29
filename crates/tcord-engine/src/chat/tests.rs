@@ -1,0 +1,834 @@
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::permissions::{
+    ADMINISTRATOR, ALL, MANAGE_THREADS, SEND_MESSAGES, VIEW_CHANNEL, in_channel,
+};
+use super::store::{ChatStore, Limits};
+use super::view::{NameKind, NameRef, SendState};
+use super::{Change, ChatMessage};
+use crate::gateway::{GatewayEvent, ReadState, Ready};
+use crate::model::{Channel, Guild, Member, Message, Role, User};
+
+const ME: &str = "1";
+const GUILD: &str = "100";
+const MODS: &str = "7";
+const VIP: &str = "8";
+
+// ----- builders --------------------------------------------------------------------------------
+
+fn user(id: &str) -> User {
+    let name = if id == ME { "me" } else { "friend" };
+    User::from_value(&json!({"id": id, "username": name})).unwrap()
+}
+
+fn member(id: &str, roles: &[&str]) -> Member {
+    Member::from_value(&json!({"user": {"id": id}, "roles": roles})).unwrap()
+}
+
+fn role(id: &str, color: u32, position: i64, permissions: u64) -> Role {
+    Role::from_value(&json!({
+        "id": id, "name": format!("r{id}"), "color": color, "position": position,
+        "permissions": permissions.to_string(),
+    }))
+    .unwrap()
+}
+
+fn channel(id: &str, kind: u8, more: Value) -> Channel {
+    let mut value = json!({"id": id, "type": kind, "name": format!("c{id}")});
+    let fields = value.as_object_mut().unwrap();
+    fields.extend(more.as_object().unwrap().clone());
+    Channel::from_value(&value, Some(GUILD), &[]).unwrap()
+}
+
+fn text(id: &str, overwrites: Value) -> Channel {
+    channel(id, 0, json!({"permission_overwrites": overwrites}))
+}
+
+fn thread(id: &str, kind: u8) -> Channel {
+    channel(id, kind, json!({"parent_id": "10"}))
+}
+
+fn archived(id: &str, last_message_id: &str) -> Channel {
+    channel(
+        id,
+        11,
+        json!({
+            "parent_id": "10", "last_message_id": last_message_id,
+            "thread_metadata": {"archived": true},
+        }),
+    )
+}
+
+fn joined(mut thread: Channel) -> Channel {
+    thread.joined = true;
+    thread
+}
+
+fn overwrite(id: &str, kind: u8, allow: u64, deny: u64) -> Value {
+    json!({"id": id, "type": kind, "allow": allow.to_string(), "deny": deny.to_string()})
+}
+
+fn hidden() -> Value {
+    overwrite(GUILD, 0, 0, VIEW_CHANNEL)
+}
+
+fn guild(channels: Vec<Channel>, everyone: u64) -> Guild {
+    let mut guild =
+        Guild::from_value(&json!({"id": GUILD, "name": "Guild", "owner_id": "9"})).unwrap();
+    guild.roles = vec![
+        role(GUILD, 0, 0, everyone),
+        role(MODS, 0x00_ff00, 5, 0),
+        role(VIP, 0xff_0000, 2, 0),
+    ];
+    guild.me = Some(member(ME, &[MODS]));
+    guild.channels = Some(channels);
+    guild
+}
+
+fn ready_with(guild: Guild) -> Ready {
+    Ready {
+        user: user(ME),
+        guilds: vec![guild],
+        private_channels: Vec::new(),
+        read_states: Vec::new(),
+        users: Vec::new(),
+    }
+}
+
+fn store_with(channels: Vec<Channel>, threads: Vec<Channel>) -> ChatStore {
+    let mut chat = ChatStore::default();
+    let mut guild = guild(channels, VIEW_CHANNEL | SEND_MESSAGES);
+    guild.threads = Some(threads);
+    chat.load_ready(ready_with(guild));
+    chat
+}
+
+fn ready() -> Ready {
+    let last = |id: &str| json!({"last_message_id": id});
+    let mut ready = ready_with(guild(
+        vec![channel("10", 0, last("5")), channel("11", 0, last("3"))],
+        VIEW_CHANNEL | SEND_MESSAGES,
+    ));
+    let dm = json!({"id": "20", "type": 1, "last_message_id": "7",
+        "recipients": [{"id": "2", "username": "friend"}]});
+    ready.private_channels = vec![Channel::from_value(&dm, None, &[]).unwrap()];
+    ready.users = vec![user("2")];
+    ready.read_states = [("10", "5"), ("11", "1"), ("20", "7")]
+        .map(|(channel_id, message_id)| ReadState {
+            channel_id: channel_id.into(),
+            last_message_id: Some(message_id.into()),
+            mention_count: 0,
+        })
+        .into();
+    ready
+}
+
+fn store_limited(limits: Limits) -> ChatStore {
+    let mut chat = ChatStore::new(limits);
+    chat.load_ready(ready());
+    chat
+}
+
+fn store() -> ChatStore {
+    store_limited(Limits::default())
+}
+
+fn message_with(id: &str, more: Value) -> Message {
+    let mut value = json!({
+        "id": id, "channel_id": "10", "author": {"id": "2", "username": "friend"},
+        "content": "hi", "timestamp": "2026-01-01T00:00:00+00:00",
+    });
+    let fields = value.as_object_mut().unwrap();
+    fields.extend(more.as_object().unwrap().clone());
+    Message::from_value(&value).unwrap()
+}
+
+fn message(id: &str) -> Message {
+    message_with(id, json!({}))
+}
+
+fn page(ids: &[&str]) -> Vec<Message> {
+    ids.iter().map(|id| message(id)).collect()
+}
+
+fn own(id: &str, nonce: &str) -> Message {
+    message_with(
+        id,
+        json!({"author": {"id": ME, "username": "me"}, "nonce": nonce}),
+    )
+}
+
+fn create(chat: &mut ChatStore, message: Message) -> Vec<Change> {
+    apply(chat, GatewayEvent::MessageCreate(Box::new(message)))
+}
+
+fn apply(chat: &mut ChatStore, event: GatewayEvent) -> Vec<Change> {
+    chat.apply(event, Instant::now())
+}
+
+fn members(members: Vec<Member>) -> GatewayEvent {
+    GatewayEvent::Members {
+        guild_id: GUILD.into(),
+        members,
+    }
+}
+
+fn typing(user_id: &str) -> GatewayEvent {
+    GatewayEvent::TypingStart {
+        channel_id: "10".into(),
+        guild_id: Some(GUILD.into()),
+        user_id: user_id.into(),
+        timestamp: 0,
+    }
+}
+
+fn membership(id: &str, joined: bool) -> GatewayEvent {
+    GatewayEvent::ThreadMembership {
+        thread_id: id.into(),
+        guild_id: Some(GUILD.into()),
+        joined,
+    }
+}
+
+fn ids(chat: &ChatStore, channel_id: &str) -> Vec<String> {
+    let history = chat.history(channel_id);
+    history.messages.into_iter().map(|m| m.message.id).collect()
+}
+
+fn listed(chat: &ChatStore) -> Vec<String> {
+    let items = chat.guild_channels(GUILD);
+    items.into_iter().map(|item| item.channel.id).collect()
+}
+
+fn channels_changed() -> Change {
+    Change::Channels {
+        guild_id: Some(GUILD.into()),
+    }
+}
+
+fn typing_changed() -> Change {
+    Change::Typing {
+        channel_id: "10".into(),
+    }
+}
+
+fn upserted(changes: &[Change]) -> (&ChatMessage, Option<&str>) {
+    changes
+        .iter()
+        .find_map(|change| match change {
+            Change::MessageUpserted {
+                message, after_id, ..
+            } => Some((&**message, after_id.as_deref())),
+            _ => None,
+        })
+        .unwrap()
+}
+
+// ----- unread state ----------------------------------------------------------------------------
+
+#[test]
+fn ready_computes_unread_from_read_states() {
+    let chat = store();
+    assert!(!chat.is_unread("10"));
+    assert!(chat.is_unread("11"));
+    assert_eq!(chat.guild_badge(GUILD), (true, 0));
+    assert_eq!(chat.private_badge(), (false, 0));
+}
+
+#[test]
+fn incoming_messages_mark_unread_and_count_mentions() {
+    let mut chat = store();
+    create(&mut chat, message("6"));
+    assert!(chat.is_unread("10"));
+    assert_eq!(chat.mention_count("10"), 0);
+
+    let me = json!({"mentions": [{"id": ME, "username": "me"}]});
+    create(&mut chat, message_with("8", me));
+    create(
+        &mut chat,
+        message_with("9", json!({"mention_everyone": true})),
+    );
+    assert_eq!(chat.mention_count("10"), 2);
+}
+
+#[test]
+fn a_mention_of_an_own_role_counts() {
+    let mut chat = store();
+    create(
+        &mut chat,
+        message_with("8", json!({"mention_roles": [VIP]})),
+    );
+    assert_eq!(chat.mention_count("10"), 0);
+    chat.begin_history("10");
+    let changes = create(
+        &mut chat,
+        message_with("9", json!({"mention_roles": [VIP, MODS]})),
+    );
+    assert_eq!(chat.mention_count("10"), 1);
+    assert!(upserted(&changes).0.mentions_me);
+}
+
+#[test]
+fn every_direct_message_counts_as_a_mention() {
+    let mut chat = store();
+    create(&mut chat, message_with("8", json!({"channel_id": "20"})));
+    assert_eq!(chat.private_badge(), (true, 1));
+}
+
+#[test]
+fn unread_channels_leave_out_what_does_not_concern_the_user() {
+    let news = |id: &str, more: Value| {
+        let mut channel = channel(id, 0, json!({"last_message_id": "5"}));
+        channel.permission_overwrites = text(id, more).permission_overwrites;
+        channel
+    };
+    let mut followed = joined(thread("13", 11));
+    followed.last_message_id = Some("6".into());
+    let mut other = thread("14", 11);
+    other.last_message_id = Some("6".into());
+    let mut chat = ChatStore::default();
+    let mut guild = guild(
+        vec![news("10", json!([])), news("11", json!([hidden()]))],
+        VIEW_CHANNEL,
+    );
+    guild.threads = Some(vec![followed, other]);
+    let mut ready = ready_with(guild);
+    ready.private_channels = self::ready().private_channels;
+    chat.load_ready(ready);
+    let mut ids: Vec<_> = chat
+        .unread_channels()
+        .into_iter()
+        .map(|item| item.channel.id)
+        .collect();
+    assert_eq!(ids.remove(0), "20");
+    ids.sort();
+    assert_eq!(ids, ["10", "13"]);
+}
+
+#[test]
+fn an_own_message_clears_unread() {
+    let mut chat = store();
+    create(
+        &mut chat,
+        message_with("8", json!({"mention_everyone": true})),
+    );
+    create(&mut chat, own("9", "n"));
+    assert!(!chat.is_unread("10"));
+    assert_eq!(chat.mention_count("10"), 0);
+}
+
+#[test]
+fn ack_and_mark_read_clear_badges() {
+    let mut chat = store();
+    create(
+        &mut chat,
+        message_with("8", json!({"mention_everyone": true})),
+    );
+    let ack = GatewayEvent::MessageAck {
+        channel_id: "10".into(),
+        message_id: "8".into(),
+        mention_count: Some(0),
+    };
+    apply(&mut chat, ack);
+    assert!(!chat.is_unread("10"));
+    assert_eq!(chat.mention_count("10"), 0);
+
+    create(&mut chat, message("9"));
+    assert!(!chat.mark_read("10", "9").is_empty());
+    assert!(!chat.is_unread("10"));
+    // Nothing new to tell Discord.
+    assert!(chat.mark_read("10", "9").is_empty());
+    assert!(chat.mark_read("10", "8").is_empty());
+}
+
+#[test]
+fn unread_in_a_hidden_channel_does_not_badge_the_server() {
+    let secret = channel(
+        "10",
+        0,
+        json!({"permission_overwrites": [hidden()], "last_message_id": "5"}),
+    );
+    let chat = store_with(vec![secret], vec![]);
+    assert!(chat.is_unread("10"));
+    assert_eq!(chat.guild_badge(GUILD), (false, 0));
+}
+
+// ----- histories -------------------------------------------------------------------------------
+
+#[test]
+fn an_outgoing_message_resolves_once_whoever_answers_first() {
+    for gateway_first in [false, true] {
+        let mut chat = store();
+        chat.set_history("10", page(&["5"]), false, false);
+        chat.add_outgoing(own("n1", "n1"));
+        assert_eq!(chat.history("10").messages[1].state, SendState::Pending);
+
+        let sent = own("12", "n1");
+        if gateway_first {
+            create(&mut chat, sent.clone());
+            chat.confirm_outgoing("n1", sent);
+        } else {
+            chat.confirm_outgoing("n1", sent.clone());
+            create(&mut chat, sent);
+        }
+        assert_eq!(ids(&chat, "10"), ["5", "12"]);
+        assert_eq!(chat.history("10").messages[1].state, SendState::Sent);
+        // A late failure of the request changes nothing.
+        assert!(chat.fail_outgoing("n1").is_empty());
+    }
+}
+
+#[test]
+fn a_failed_message_is_flagged_and_can_be_discarded() {
+    let mut chat = store();
+    chat.set_history("10", vec![], false, false);
+    chat.add_outgoing(own("n1", "n1"));
+    chat.fail_outgoing("n1");
+    assert_eq!(chat.history("10").messages[0].state, SendState::Failed);
+    chat.discard_outgoing("n1");
+    assert!(chat.history("10").messages.is_empty());
+}
+
+#[test]
+fn unsent_messages_survive_a_new_session_but_not_another_account() {
+    let mut chat = store();
+    chat.set_history("10", page(&["5"]), false, false);
+    chat.add_outgoing(own("n1", "n1"));
+    chat.add_outgoing(own("n2", "n2"));
+    chat.fail_outgoing("n1");
+
+    assert_eq!(chat.load_ready(ready()), [Change::Reset]);
+    assert!(!chat.history("10").loaded);
+    chat.set_history("10", page(&["5", "6"]), false, false);
+    assert_eq!(ids(&chat, "10"), ["5", "6", "n1", "n2"]);
+    let history = chat.history("10");
+    assert_eq!(history.messages[2].state, SendState::Failed);
+    assert_eq!(history.messages[3].state, SendState::Pending);
+
+    // Still confirmed by its nonce.
+    create(&mut chat, own("12", "n2"));
+    assert_eq!(ids(&chat, "10"), ["5", "6", "12", "n1"]);
+
+    let mut other = ready();
+    other.user = user("2");
+    chat.load_ready(other);
+    assert!(chat.history("10").messages.is_empty());
+}
+
+#[test]
+fn messages_arriving_while_a_history_loads_are_kept() {
+    let mut chat = store();
+    chat.begin_history("10");
+    create(&mut chat, message("9"));
+    // The page was made before 9 was posted.
+    chat.set_history("10", page(&["4", "5"]), false, true);
+    assert_eq!(ids(&chat, "10"), ["4", "5", "9"]);
+
+    // A new session starts while a page is on its way.
+    chat.begin_history("10");
+    chat.load_ready(ready());
+    create(&mut chat, message("11"));
+    chat.set_history("10", page(&["9"]), false, true);
+    assert_eq!(ids(&chat, "10"), ["9", "11"]);
+}
+
+#[test]
+fn a_reloaded_history_has_no_gap() {
+    let mut chat = store();
+    chat.set_history("10", page(&["1", "2"]), false, false);
+    // Messages 3 to 6 were missed, so 1 and 2 cannot stay next to 7.
+    chat.set_history("10", page(&["7", "8"]), false, true);
+    assert_eq!(ids(&chat, "10"), ["7", "8"]);
+    assert!(chat.history("10").has_more_before);
+}
+
+#[test]
+fn a_late_message_goes_where_it_belongs() {
+    let mut chat = store();
+    chat.set_history("10", page(&["5"]), false, false);
+    chat.add_outgoing(own("n1", "n1"));
+    let changes = create(&mut chat, message("9"));
+    assert_eq!(upserted(&changes).1, Some("5"));
+    let changes = chat.confirm_outgoing("n1", own("8", "n1"));
+    assert_eq!(upserted(&changes).1, Some("5"));
+    assert_eq!(ids(&chat, "10"), ["5", "8", "9"]);
+}
+
+#[test]
+fn updates_and_deletes_touch_only_known_messages() {
+    let mut chat = store();
+    chat.set_history("10", page(&["5", "6"]), false, false);
+
+    let edited = message_with("6", json!({"content": "edited"}));
+    let changes = apply(&mut chat, GatewayEvent::MessageUpdate(Box::new(edited)));
+    let (message_view, after) = upserted(&changes);
+    assert_eq!(
+        (message_view.message.content.as_str(), after),
+        ("edited", Some("5"))
+    );
+    assert_eq!(chat.history("10").messages[1].message.content, "edited");
+
+    let delete = |id: &str| GatewayEvent::MessageDelete {
+        id: id.into(),
+        channel_id: "10".into(),
+        guild_id: None,
+    };
+    let removed = Change::MessageRemoved {
+        channel_id: "10".into(),
+        message_id: "5".into(),
+    };
+    assert_eq!(apply(&mut chat, delete("5")), [removed]);
+    assert_eq!(ids(&chat, "10"), ["6"]);
+    assert!(apply(&mut chat, delete("5")).is_empty());
+    let unknown = GatewayEvent::MessageUpdate(Box::new(message("99")));
+    assert!(apply(&mut chat, unknown).is_empty());
+}
+
+#[test]
+fn a_full_history_drops_the_oldest_and_allows_paging() {
+    let limits = Limits {
+        messages_per_channel: 3,
+        ..Limits::default()
+    };
+    let mut chat = store_limited(limits);
+    chat.set_history("10", page(&["1", "2"]), false, false);
+    create(&mut chat, message("3"));
+    create(&mut chat, message("4"));
+    assert_eq!(ids(&chat, "10"), ["2", "3", "4"]);
+    assert!(chat.history("10").has_more_before);
+
+    // On screen it may grow, so the user can read on.
+    chat.set_active(Some("10".into()));
+    create(&mut chat, message("6"));
+    assert_eq!(ids(&chat, "10"), ["2", "3", "4", "6"]);
+}
+
+#[test]
+fn an_older_page_goes_first_without_duplicates() {
+    let mut chat = store();
+    chat.set_history("10", page(&["5", "6"]), false, true);
+    chat.set_history("10", page(&["4", "5"]), true, false);
+    assert_eq!(ids(&chat, "10"), ["4", "5", "6"]);
+    assert!(!chat.history("10").has_more_before);
+}
+
+#[test]
+fn the_history_on_screen_is_never_evicted() {
+    let limits = Limits {
+        channels_with_history: 2,
+        ..Limits::default()
+    };
+    let mut chat = store_limited(limits);
+    chat.set_active(Some("10".into()));
+    for (channel_id, id) in [("10", "5"), ("11", "2"), ("20", "7")] {
+        let message = message_with(id, json!({"channel_id": channel_id}));
+        chat.set_history(channel_id, vec![message], false, false);
+    }
+    assert!(chat.history("10").loaded);
+    assert!(!chat.history("11").loaded);
+    assert!(chat.history("20").loaded);
+}
+
+#[test]
+fn typing_expires_and_ends_with_a_message() {
+    let mut chat = store();
+    let now = Instant::now();
+    assert_eq!(chat.apply(typing("2"), now), [typing_changed()]);
+    assert!(chat.apply(typing(ME), now).is_empty());
+    let names = |chat: &ChatStore, at| {
+        let users = chat.typing_users("10", at);
+        users.into_iter().map(|user| user.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&chat, now), ["friend"]);
+    let later = now + Duration::from_secs(11);
+    assert!(names(&chat, later).is_empty());
+    assert!(chat.expire_typing(now).is_empty());
+    assert_eq!(chat.expire_typing(later), [typing_changed()]);
+    assert_eq!(chat.typing_ends(), None);
+
+    chat.apply(typing("2"), now);
+    assert!(create(&mut chat, message("8")).contains(&typing_changed()));
+    assert!(names(&chat, now).is_empty());
+}
+
+#[test]
+fn a_message_carries_the_names_it_mentions() {
+    let mut chat = store();
+    chat.begin_history("10");
+    apply(&mut chat, members(vec![member("2", &[MODS])]));
+    let content = "<@1> <@&7> <#11> <@404>";
+    let mentions = json!([{"id": ME, "username": "me", "global_name": "Me Myself"}]);
+    let changes = create(
+        &mut chat,
+        message_with("8", json!({"content": content, "mentions": mentions})),
+    );
+    let name = |kind, id: &str, name: &str, color| NameRef {
+        kind,
+        id: id.into(),
+        name: name.into(),
+        color,
+    };
+    let (view, _) = upserted(&changes);
+    assert_eq!(
+        view.names,
+        [
+            name(NameKind::User, ME, "Me Myself", None),
+            name(NameKind::Role, MODS, "r7", Some(0x00_ff00)),
+            name(NameKind::Channel, "11", "c11", None),
+        ]
+    );
+    assert_eq!(view.author_color, Some(0x00_ff00));
+}
+
+#[test]
+fn clearing_forgets_everything() {
+    let mut chat = store();
+    chat.set_history("10", page(&["5"]), false, false);
+    chat.add_outgoing(own("n1", "n1"));
+    let changes = apply(&mut chat, GatewayEvent::SessionInvalidated);
+    assert_eq!(changes, [Change::SessionEnded]);
+    assert!(chat.me().is_none());
+    assert!(chat.guilds().is_empty());
+    assert!(chat.history("10").messages.is_empty());
+}
+
+// ----- permissions -----------------------------------------------------------------------------
+
+#[test]
+fn overwrites_apply_in_discords_order() {
+    let mods = |allow, deny| overwrite(MODS, 0, allow, deny);
+    let cases = [
+        (json!([]), &[MODS][..], true),
+        (json!([hidden()]), &[MODS], false),
+        (json!([hidden(), mods(VIEW_CHANNEL, 0)]), &[MODS], true),
+        // One role's allow beats another role's deny.
+        (
+            json!([mods(0, VIEW_CHANNEL), overwrite(VIP, 0, VIEW_CHANNEL, 0)]),
+            &[MODS, VIP],
+            true,
+        ),
+        // The member's own overwrite beats the roles.
+        (
+            json!([mods(VIEW_CHANNEL, 0), overwrite(ME, 1, 0, VIEW_CHANNEL)]),
+            &[MODS],
+            false,
+        ),
+    ];
+    for (overwrites, roles, visible) in cases {
+        let channel = text("10", overwrites.clone());
+        let guild = guild(vec![], VIEW_CHANNEL | SEND_MESSAGES);
+        let roles: Vec<String> = roles.iter().map(ToString::to_string).collect();
+        let permissions = in_channel(&guild, &channel, ME, &roles);
+        assert_eq!(permissions & VIEW_CHANNEL != 0, visible, "{overwrites}");
+        // Without VIEW_CHANNEL nothing else is granted.
+        assert!(visible || permissions == 0);
+    }
+}
+
+#[test]
+fn owners_and_administrators_see_everything() {
+    let channel = text("10", json!([hidden()]));
+    let mut owned = guild(vec![], VIEW_CHANNEL);
+    owned.owner_id = Some(ME.into());
+    assert_eq!(in_channel(&owned, &channel, ME, &[]), ALL);
+    let administered = guild(vec![], ADMINISTRATOR);
+    assert_eq!(in_channel(&administered, &channel, ME, &[]), ALL);
+}
+
+#[test]
+fn threads_follow_their_channel() {
+    let mut chat = store_with(
+        vec![text("10", json!([hidden()])), text("11", json!([]))],
+        vec![thread("30", 11)],
+    );
+    assert!(!chat.can_view("10"));
+    assert!(!chat.can_view("30"));
+    assert!(chat.can_view("11"));
+    assert!(chat.can_view("unknown"));
+
+    let opened = Box::new(text("10", json!([])));
+    apply(&mut chat, GatewayEvent::ChannelUpsert(opened));
+    assert!(chat.can_view("30"));
+}
+
+#[test]
+fn an_own_role_change_reveals_channels() {
+    let secret = text("10", json!([hidden(), overwrite(VIP, 0, VIEW_CHANNEL, 0)]));
+    let mut chat = store_with(vec![secret], vec![thread("30", 11)]);
+    assert!(!chat.can_view("30"));
+    let changes = apply(&mut chat, members(vec![member(ME, &[MODS, VIP])]));
+    assert!(changes.contains(&channels_changed()));
+    assert!(chat.can_view("10"));
+    assert!(chat.can_view("30"));
+    // Someone else's roles do not touch the channel list.
+    let changes = apply(&mut chat, members(vec![member("2", &[VIP])]));
+    assert!(!changes.contains(&channels_changed()));
+}
+
+#[test]
+fn private_threads_need_membership_or_manage_threads() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![thread("31", 12)]);
+    assert!(!chat.can_view("31"));
+    apply(&mut chat, membership("31", true));
+    assert!(chat.can_view("31"));
+    apply(&mut chat, membership("31", false));
+    assert!(!chat.can_view("31"));
+
+    let managers = GatewayEvent::RoleUpsert {
+        guild_id: GUILD.into(),
+        role: role(MODS, 0x00_ff00, 5, MANAGE_THREADS),
+    };
+    apply(&mut chat, managers);
+    assert!(chat.can_view("31"));
+}
+
+#[test]
+fn a_channel_says_whether_it_is_writable() {
+    let read_only = overwrite(GUILD, 0, 0, SEND_MESSAGES);
+    let chat = store_with(
+        vec![text("10", json!([read_only])), text("11", json!([]))],
+        vec![],
+    );
+    assert!(!chat.channel("10").unwrap().writable);
+    assert!(chat.channel("11").unwrap().writable);
+}
+
+#[test]
+fn the_highest_coloured_role_colours_the_author() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![]);
+    chat.set_history("10", page(&["5"]), false, false);
+    let color = |chat: &ChatStore| chat.history("10").messages[0].author_color;
+    assert_eq!(color(&chat), None);
+    apply(&mut chat, members(vec![member("2", &[VIP, MODS])]));
+    assert_eq!(color(&chat), Some(0x00_ff00));
+    let promoted = GatewayEvent::RoleUpsert {
+        guild_id: GUILD.into(),
+        role: role(VIP, 0xff_0000, 9, 0),
+    };
+    let changes = apply(&mut chat, promoted);
+    let guild_id = GUILD.to_owned();
+    assert!(changes.contains(&Change::Members { guild_id }));
+    assert_eq!(color(&chat), Some(0xff_0000));
+}
+
+#[test]
+fn message_members_are_cached_and_asked_for_once() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![]);
+    let with_member = json!({"guild_id": GUILD, "member": {"nick": "Pal", "roles": [VIP]}});
+    create(&mut chat, message_with("50", with_member));
+    chat.set_history("10", page(&["50"]), false, false);
+    assert_eq!(chat.history("10").messages[0].author_name, "Pal");
+    assert_eq!(chat.missing_members(GUILD, ["2", "3", "3"]), ["3"]);
+    assert!(chat.missing_members(GUILD, ["3"]).is_empty());
+}
+
+// ----- servers, channels and threads -----------------------------------------------------------
+
+#[test]
+fn channels_are_listed_in_display_order() {
+    let at = |id: &str, kind: u8, parent: Option<&str>, position: i64| {
+        channel(id, kind, json!({"parent_id": parent, "position": position}))
+    };
+    let chat = store_with(
+        vec![
+            at("50", 4, None, 1),
+            at("40", 4, None, 0),
+            at("51", 0, Some("50"), 0),
+            at("41", 2, Some("40"), 0),
+            at("42", 0, Some("40"), 1),
+            at("10", 0, None, 9),
+            at("12", 0, Some("999"), 3),
+        ],
+        vec![thread("30", 11), thread("31", 11)],
+    );
+    assert_eq!(
+        listed(&chat),
+        // Voice below text; a channel of an unknown category at the top; new threads first.
+        ["12", "10", "31", "30", "40", "42", "41", "50", "51"]
+    );
+}
+
+#[test]
+fn active_and_joined_threads_are_listed() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![]);
+    let active = channel("30", 11, json!({"parent_id": "10", "last_message_id": "9"}));
+    for thread in [active, archived("31", "8"), joined(archived("32", "7"))] {
+        apply(&mut chat, GatewayEvent::ThreadUpsert(Box::new(thread)));
+    }
+    assert_eq!(listed(&chat), ["10", "30", "32"]);
+
+    let sync = GatewayEvent::ThreadListSync {
+        guild_id: GUILD.into(),
+        channel_ids: Some(vec!["10".into()]),
+        threads: vec![],
+    };
+    apply(&mut chat, sync);
+    assert_eq!(listed(&chat), ["10", "32"]);
+}
+
+#[test]
+fn thread_membership_survives_updates() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![]);
+    let upsert = |thread| GatewayEvent::ThreadUpsert(Box::new(thread));
+    apply(&mut chat, upsert(joined(thread("30", 11))));
+    // Updates omit the membership: archiving keeps the joined thread listed.
+    apply(&mut chat, upsert(archived("30", "1")));
+    assert_eq!(listed(&chat), ["10", "30"]);
+    let left = apply(&mut chat, membership("30", false));
+    assert_eq!(left, [channels_changed()]);
+    assert_eq!(listed(&chat), ["10"]);
+    assert!(apply(&mut chat, membership("30", false)).is_empty());
+}
+
+#[test]
+fn a_partial_server_update_keeps_channels_and_threads() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![thread("30", 11)]);
+    let mut renamed = text("10", json!([]));
+    renamed.name = Some("renamed-later".into());
+    apply(&mut chat, GatewayEvent::ChannelUpsert(Box::new(renamed)));
+    let update = Guild::from_value(&json!({"id": GUILD, "name": "Renamed"})).unwrap();
+    apply(&mut chat, GatewayEvent::GuildUpsert(Box::new(update)));
+    assert_eq!(chat.guilds()[0].name, "Renamed");
+    assert_eq!(chat.channel("10").unwrap().title, "renamed-later");
+    assert_eq!(listed(&chat), ["10", "30"]);
+    // Our roles are still known.
+    let secret = Box::new(text("10", json!([hidden()])));
+    apply(&mut chat, GatewayEvent::ChannelUpsert(secret));
+    assert!(!chat.can_view("10"));
+}
+
+#[test]
+fn a_full_server_update_replaces_channels_but_keeps_joined_threads() {
+    let mut chat = store_with(
+        vec![text("10", json!([])), text("11", json!([]))],
+        vec![thread("30", 11), joined(archived("31", "1"))],
+    );
+    let mut update = guild(vec![text("11", json!([]))], VIEW_CHANNEL);
+    update.threads = Some(vec![]);
+    apply(&mut chat, GatewayEvent::GuildUpsert(Box::new(update)));
+    let known = |id: &str| chat.channel(id).is_some();
+    assert_eq!(
+        ["10", "11", "30", "31"].map(known),
+        [false, true, false, true]
+    );
+}
+
+#[test]
+fn a_server_goes_away_or_has_an_outage() {
+    let mut chat = store();
+    let delete = |unavailable| GatewayEvent::GuildDelete {
+        id: GUILD.into(),
+        unavailable,
+    };
+    apply(&mut chat, delete(true));
+    assert!(chat.guilds()[0].unavailable);
+    assert!(chat.channel("10").is_some());
+    apply(&mut chat, delete(false));
+    assert!(chat.guilds().is_empty());
+    assert!(chat.channel("10").is_none());
+    assert!(chat.channel("20").is_some());
+}
