@@ -1,0 +1,423 @@
+//! Connects the model to Discord: feeds it gateway events and performs the user's actions.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
+
+use serde::Serialize;
+use tokio::task::JoinHandle;
+
+use super::changes::Change;
+use super::store::ChatStore;
+use super::view::SendState;
+use crate::auth::AuthKind;
+use crate::error::{EngineError, Result};
+use crate::gateway::outbox::{Next, Outbox};
+use crate::gateway::{ConnectionStatus, GatewayEvent};
+use crate::model::{Message, MessageReference, Timestamp};
+use crate::rest::{generate_nonce, validate_content};
+use crate::session::Session;
+
+/// Changes kept for an interface that does not read them; then one [`Change::Reset`] replaces
+/// them all.
+const CHANGE_BUFFER: usize = 4096;
+/// Most changes handed over at once.
+const CHANGE_BATCH: usize = 256;
+const HISTORY_PAGE: u32 = 50;
+
+/// What [`Chat::load_threads`] fetched. The threads themselves are in the model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct ThreadsLoaded {
+    pub has_more: bool,
+    /// Offset of the next page.
+    pub next_offset: u32,
+}
+
+struct Shared {
+    session: Arc<Session>,
+    store: Mutex<ChatStore>,
+    changes: Outbox<Change>,
+    /// Version of the last login state handed over.
+    auth_seen: AtomicU64,
+}
+
+/// The live chat model of one [`Session`].
+pub struct Chat {
+    shared: Arc<Shared>,
+    /// Applies gateway events until the connection ends.
+    pump: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Shared {
+    fn store(&self) -> MutexGuard<'_, ChatStore> {
+        self.store.lock().expect("chat model poisoned")
+    }
+
+    /// Change the model and tell the interface. Changes are queued under the lock, so they
+    /// arrive in the order in which they happened.
+    fn update(&self, change: impl FnOnce(&mut ChatStore) -> Vec<Change>) {
+        let mut store = self.store();
+        for change in change(&mut store) {
+            if change == Change::SessionEnded {
+                self.changes.push_essential(change);
+            } else {
+                self.changes.push(change);
+            }
+        }
+    }
+
+    async fn pump(&self) {
+        loop {
+            let typing_ends = self.store().typing_ends();
+            let typing_ended = async {
+                match typing_ends {
+                    Some(at) => tokio::time::sleep_until(at.into()).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                event = self.session.next_event() => match event {
+                    Some(event) => self.update(|store| store.apply(event, Instant::now())),
+                    None => break,
+                },
+                _ = typing_ended => self.update(|store| store.expire_typing(Instant::now())),
+            }
+        }
+        // The connection is over for good. Without a session its data has to go as well.
+        let signed_in = self.session.auth().snapshot().kind == AuthKind::Authenticated;
+        self.update(|store| {
+            if signed_in || store.me().is_none() {
+                Vec::new()
+            } else {
+                store.clear()
+            }
+        });
+    }
+
+    async fn deliver(&self, message: &Message) -> Result<()> {
+        let reference = message.referenced.as_ref().map(|replied| MessageReference {
+            message_id: replied.id.clone(),
+            channel_id: replied.channel_id.clone(),
+            guild_id: replied.guild_id.clone(),
+        });
+        let nonce = message.id.clone();
+        let sent = self
+            .session
+            .send_message(
+                &message.channel_id,
+                &message.content,
+                reference,
+                Some(nonce.clone()),
+            )
+            .await;
+        match sent {
+            Ok(sent) => {
+                self.update(|store| store.confirm_outgoing(&nonce, sent));
+                Ok(())
+            }
+            Err(error) => {
+                self.update(|store| store.fail_outgoing(&nonce));
+                Err(error)
+            }
+        }
+    }
+}
+
+impl Chat {
+    pub fn new(session: Arc<Session>) -> Self {
+        let auth_seen = AtomicU64::new(session.auth().snapshot().version);
+        Self {
+            shared: Arc::new(Shared {
+                auth_seen,
+                session,
+                store: Mutex::new(ChatStore::default()),
+                changes: Outbox::new(CHANGE_BUFFER),
+            }),
+            pump: Mutex::new(None),
+        }
+    }
+
+    pub fn session(&self) -> &Arc<Session> {
+        &self.shared.session
+    }
+
+    /// Look at the model. Keep `read` short: gateway events wait for it.
+    pub fn read<R>(&self, read: impl FnOnce(&ChatStore) -> R) -> R {
+        read(&self.shared.store())
+    }
+
+    /// The next changes, waiting for the first one. `None` after [`Self::close`]. Dropping the
+    /// future loses nothing.
+    pub async fn next_changes(&self) -> Option<Vec<Change>> {
+        let seen = self.shared.auth_seen.load(Ordering::Relaxed);
+        tokio::select! {
+            biased;
+            batch = self.shared.changes.next_batch(CHANGE_BATCH) => {
+                let changes = batch?.into_iter().map(|next| match next {
+                    Next::Item(change) => change,
+                    Next::Lagged | Next::Closed => Change::Reset,
+                });
+                Some(changes.collect())
+            }
+            snapshot = self.session().auth().wait_change(seen) => {
+                self.shared.auth_seen.store(snapshot.version, Ordering::Relaxed);
+                Some(vec![Change::Auth { snapshot: Box::new(snapshot) }])
+            }
+        }
+    }
+
+    /// Connect to the gateway and fill the model. Replaces the current connection.
+    pub async fn connect(&self) -> Result<()> {
+        self.set_pump(None);
+        self.set_status(ConnectionStatus::Connecting);
+        let ready = match self.session().connect_gateway().await {
+            Ok(ready) => ready,
+            Err(error) => {
+                // Cancelled: whoever cancelled it decides what the state is now.
+                if error != EngineError::Cancelled {
+                    self.set_status(ConnectionStatus::Disconnected);
+                }
+                return Err(error);
+            }
+        };
+        self.shared.update(|store| store.load_ready(ready));
+        let shared = Arc::clone(&self.shared);
+        self.set_pump(Some(tokio::spawn(async move { shared.pump().await })));
+        Ok(())
+    }
+
+    fn set_status(&self, status: ConnectionStatus) {
+        let event = GatewayEvent::Status {
+            status,
+            retry_in: None,
+        };
+        self.shared
+            .update(|store| store.apply(event, Instant::now()));
+    }
+
+    fn set_pump(&self, pump: Option<JoinHandle<()>>) {
+        let mut slot = self.pump.lock().expect("pump slot poisoned");
+        if let Some(previous) = std::mem::replace(&mut *slot, pump) {
+            previous.abort();
+        }
+    }
+
+    /// End the connection and every running call. [`Self::next_changes`] ends once the
+    /// remaining changes are read.
+    pub fn close(&self) {
+        self.set_pump(None);
+        self.session().close();
+        self.shared.changes.close();
+    }
+
+    /// End the session everywhere and forget its data.
+    pub async fn logout(&self) {
+        self.session().auth().logout().await;
+        self.set_pump(None);
+        self.shared.update(|store| {
+            if store.me().is_some() {
+                store.clear()
+            } else {
+                Vec::new()
+            }
+        });
+    }
+
+    /// Say which channel is on screen. Its server's live events are asked for.
+    pub fn open(&self, channel_id: Option<String>) {
+        let guild_id = channel_id
+            .as_ref()
+            .and_then(|id| self.read(|store| store.channel(id)))
+            .and_then(|item| item.channel.guild_id);
+        self.shared.store().set_active(channel_id);
+        if let Some(guild_id) = guild_id {
+            self.session().subscribe_guild(guild_id);
+        }
+    }
+
+    /// Fetch the newest page of a history, or with `older` the page before what is cached.
+    pub async fn load_history(&self, channel_id: &str, older: bool) -> Result<()> {
+        let before = {
+            let mut store = self.shared.store();
+            store.begin_history(channel_id);
+            store
+                .oldest_sent(channel_id)
+                .filter(|_| older)
+                .map(str::to_owned)
+        };
+        let page = self
+            .session()
+            .fetch_messages(channel_id, before.as_deref(), HISTORY_PAGE)
+            .await?;
+        let full = page.len() == HISTORY_PAGE as usize;
+        let mut people: Vec<String> = page
+            .iter()
+            .flat_map(|message| std::iter::once(&message.author).chain(&message.mentions))
+            .map(|user| user.id.clone())
+            .collect();
+        people.sort_unstable();
+        people.dedup();
+        let mut request = None;
+        self.shared.update(|store| {
+            let changes = store.set_history(channel_id, page, before.is_some(), full);
+            // History pages carry no nicknames or roles, so ask the gateway for them.
+            let guild_id = store
+                .channel(channel_id)
+                .and_then(|item| item.channel.guild_id);
+            request = guild_id.map(|guild_id| {
+                let missing = store.missing_members(&guild_id, people.iter().map(String::as_str));
+                (guild_id, missing)
+            });
+            changes
+        });
+        if let Some((guild_id, missing)) = request {
+            self.session().request_members(guild_id, missing);
+        }
+        Ok(())
+    }
+
+    /// Send a message. It shows up at once as pending; when this fails it stays as failed, to
+    /// be sent again with [`Self::retry`] or dropped with [`Self::discard`].
+    pub async fn send(
+        &self,
+        channel_id: &str,
+        content: &str,
+        reply_to: Option<&str>,
+    ) -> Result<()> {
+        validate_content(content)?;
+        let nonce = generate_nonce();
+        let message = {
+            let store = self.shared.store();
+            let author = store.me().cloned().ok_or(EngineError::Unauthorized)?;
+            let referenced = match reply_to {
+                Some(id) => {
+                    let replied = store.message(channel_id, id).cloned();
+                    Some(Box::new(replied.ok_or(EngineError::NotFound)?))
+                }
+                None => None,
+            };
+            Message {
+                id: nonce.clone(),
+                channel_id: channel_id.to_owned(),
+                guild_id: None,
+                author,
+                member: None,
+                content: content.to_owned(),
+                timestamp: Timestamp::now(),
+                edited_timestamp: None,
+                kind: if referenced.is_some() { 19 } else { 0 },
+                mentions: Vec::new(),
+                mention_role_ids: Vec::new(),
+                mention_everyone: false,
+                attachments: Vec::new(),
+                embeds: Vec::new(),
+                stickers: Vec::new(),
+                referenced,
+                thread: None,
+                nonce: Some(nonce),
+            }
+        };
+        self.deliver(message).await
+    }
+
+    /// Send a failed message again. The nonce stays the same, so Discord never posts it twice.
+    pub async fn retry(&self, nonce: &str) -> Result<()> {
+        let message = {
+            let store = self.shared.store();
+            match store.outgoing(nonce) {
+                Some((message, SendState::Failed)) => message.clone(),
+                _ => return Err(EngineError::NotFound),
+            }
+        };
+        self.deliver(message).await
+    }
+
+    async fn deliver(&self, message: Message) -> Result<()> {
+        self.shared
+            .update(|store| store.add_outgoing(message.clone()));
+        let shared = Arc::clone(&self.shared);
+        // Its own task: a caller that stops waiting must not leave it pending forever.
+        tokio::spawn(async move { shared.deliver(&message).await })
+            .await
+            .unwrap_or(Err(EngineError::Cancelled))
+    }
+
+    /// Drop a failed message.
+    pub fn discard(&self, nonce: &str) {
+        self.shared.update(|store| match store.outgoing(nonce) {
+            Some((_, SendState::Failed)) => store.discard_outgoing(nonce),
+            _ => Vec::new(),
+        });
+    }
+
+    pub async fn edit(&self, channel_id: &str, message_id: &str, content: &str) -> Result<()> {
+        let edited = self
+            .session()
+            .edit_message(channel_id, message_id, content)
+            .await?;
+        let event = GatewayEvent::MessageUpdate(Box::new(edited));
+        self.shared
+            .update(|store| store.apply(event, Instant::now()));
+        Ok(())
+    }
+
+    pub async fn delete(&self, channel_id: &str, message_id: &str) -> Result<()> {
+        self.session()
+            .delete_message(channel_id, message_id)
+            .await?;
+        self.shared
+            .update(|store| store.deleted(channel_id, message_id));
+        Ok(())
+    }
+
+    /// Everything up to `message_id` was seen. Tells Discord only when that is news.
+    pub async fn mark_read(&self, channel_id: &str, message_id: &str) -> Result<()> {
+        let mut news = false;
+        self.shared.update(|store| {
+            let changes = store.mark_read(channel_id, message_id);
+            news = !changes.is_empty();
+            changes
+        });
+        if news {
+            self.session().ack_message(channel_id, message_id).await?;
+        }
+        Ok(())
+    }
+
+    /// Fetch a page of a channel's threads or a forum's posts into the model.
+    pub async fn load_threads(
+        &self,
+        channel_id: &str,
+        archived: bool,
+        offset: u32,
+    ) -> Result<ThreadsLoaded> {
+        let mut page = self
+            .session()
+            .search_threads(channel_id, archived, offset)
+            .await?;
+        let next_offset = offset.saturating_add(u32::try_from(page.threads.len()).unwrap_or(0));
+        self.shared.update(|store| {
+            let guild_id = store
+                .channel(channel_id)
+                .and_then(|item| item.channel.guild_id);
+            for thread in &mut page.threads {
+                if thread.guild_id.is_none() {
+                    thread.guild_id.clone_from(&guild_id);
+                }
+            }
+            store.set_threads(page.threads)
+        });
+        Ok(ThreadsLoaded {
+            has_more: page.has_more,
+            next_offset,
+        })
+    }
+}
+
+impl Drop for Chat {
+    fn drop(&mut self) {
+        self.close();
+    }
+}

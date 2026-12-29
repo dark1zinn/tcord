@@ -1,0 +1,278 @@
+/** What the app may expect of an engine. Runs against the fake and against Rust with a local Discord. */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { openEngine } from "../../../src/engine/client.ts";
+import type { Change } from "../../../src/engine/generated/Change.ts";
+import type { ErrorCode } from "../../../src/engine/generated/ErrorCode.ts";
+import { EngineError, type EnginePort } from "../../../src/engine/port.ts";
+import { FakeDiscord } from "../../fakes/discord.ts";
+import { FakeEngine } from "../../fakes/engine.ts";
+import {
+  DIRECT,
+  FRIEND,
+  GENERAL,
+  GUILD,
+  HISTORY,
+  LOGIN,
+  MESSAGE_IDS,
+  QUIET,
+  type World,
+} from "../../fakes/world.ts";
+
+interface Setup {
+  engine: EnginePort;
+  discord: World;
+  stop(): Promise<void>;
+}
+
+const engines: [string, () => Setup][] = [
+  [
+    "fake",
+    () => {
+      const engine = new FakeEngine();
+      return { engine, discord: engine, stop: async () => engine.close() };
+    },
+  ],
+  [
+    "Rust",
+    () => {
+      const discord = new FakeDiscord();
+      const { apiBase, gatewayUrl } = discord;
+      const engine = openEngine({ apiBase, gatewayUrl, memoryStore: true });
+      return {
+        engine,
+        discord,
+        stop: async () => {
+          engine.close();
+          await discord.stop();
+        },
+      };
+    },
+  ],
+];
+
+describe.each(engines)("%s engine", (_, start) => {
+  let setup: Setup;
+  let engine: EnginePort;
+  let discord: World;
+  let changes: Change[];
+
+  beforeEach(() => {
+    setup = start();
+    ({ engine, discord } = setup);
+    changes = [];
+    engine.subscribe((batch) => changes.push(...batch));
+  });
+
+  afterEach(() => setup.stop());
+
+  /** Wait until something is true, checking whenever a change arrives. */
+  async function until(what: string, condition: () => boolean): Promise<void> {
+    const deadline = Date.now() + 5000;
+    while (!condition()) {
+      if (Date.now() > deadline) throw new Error(`timed out: ${what}`);
+      await Bun.sleep(2);
+    }
+  }
+
+  const seen = (type: Change["type"]) => changes.some((change) => change.type === type);
+  const texts = (channelId: string) => engine.history(channelId).messages.map((m) => m.content);
+
+  async function signIn(): Promise<void> {
+    await engine.loginPassword(LOGIN.login, LOGIN.password);
+    await engine.connect();
+  }
+
+  async function failure(call: Promise<unknown>): Promise<ErrorCode> {
+    const error = await call.then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    if (!(error instanceof EngineError)) throw new Error(`expected a failure, got ${error}`);
+    return error.code;
+  }
+
+  test("a refused login says why, a right one signs in", async () => {
+    expect(engine.auth().kind).toBe("loggedOut");
+    const refused = await engine.loginPassword(LOGIN.login, "wrong");
+    expect(refused).toMatchObject({ kind: "waitingForCredentials", failure: "invalidCredentials" });
+    expect(await failure(engine.loginPassword("", ""))).toBe("invalidInput");
+
+    const accepted = await engine.loginPassword(LOGIN.login, LOGIN.password);
+    expect(accepted).toMatchObject({ kind: "authenticated", failure: null });
+    expect(accepted.user?.username).toBe("me");
+    expect(engine.auth()).toEqual(accepted);
+    await until("the login change", () =>
+      changes.some((change) => change.type === "auth" && change.snapshot.kind === "authenticated"),
+    );
+  });
+
+  test("connecting fills the lists", async () => {
+    expect(engine.guilds()).toEqual([]);
+    expect(engine.me()).toBeNull();
+    expect(await failure(engine.connect())).toBe("unauthorized");
+    await signIn();
+    await until("a reset", () => seen("reset"));
+    expect(engine.me()?.username).toBe("me");
+    expect(engine.guilds()).toEqual([
+      { ...GUILD, icon: null, unavailable: false, unread: false, mentions: 0 },
+    ]);
+    const channels = engine.guildChannels(GUILD.id);
+    expect(channels.map((channel) => channel.title)).toEqual(["general", "quiet"]);
+    expect(channels[0]).toMatchObject({ kind: "text", accessible: true, writable: true });
+    expect(engine.privateChannels()).toMatchObject([
+      { id: DIRECT, kind: "dm", title: FRIEND.global_name },
+    ]);
+    expect(engine.channel(QUIET)?.name).toBe("quiet");
+    expect(engine.channel("404")).toBeNull();
+  });
+
+  test("a history loads page by page", async () => {
+    await signIn();
+    engine.open(GENERAL);
+    expect(engine.history(GENERAL)).toEqual({ messages: [], hasMoreBefore: true, loaded: false });
+    await engine.loadHistory(GENERAL);
+    const newest = engine.history(GENERAL);
+    expect(newest.messages.map((m) => m.id)).toEqual(MESSAGE_IDS.slice(-50));
+    expect(newest).toMatchObject({ hasMoreBefore: true, loaded: true });
+    expect(newest.messages[0]).toMatchObject({ state: "sent", authorName: FRIEND.global_name });
+    await until("the history change", () => seen("history"));
+
+    await engine.loadHistory(GENERAL, true);
+    const all = engine.history(GENERAL);
+    expect(all.messages).toHaveLength(HISTORY);
+    expect(all.hasMoreBefore).toBe(false);
+    expect(await failure(engine.loadHistory("404"))).toBe("notFound");
+  });
+
+  test("a sent message is pending, then confirmed once", async () => {
+    await signIn();
+    await engine.loadHistory(QUIET);
+    const sending = engine.send(QUIET, "hello");
+    await until("the pending message", () =>
+      changes.some(
+        (change) => change.type === "messageUpserted" && change.message.state === "pending",
+      ),
+    );
+    await sending;
+    await until("the confirmed message", () =>
+      changes.some(
+        (change) => change.type === "messageUpserted" && change.message.state === "sent",
+      ),
+    );
+    expect(engine.history(QUIET).messages).toMatchObject([{ content: "hello", state: "sent" }]);
+
+    const [first] = engine.history(QUIET).messages;
+    await engine.send(QUIET, "a reply", first?.id);
+    expect(texts(QUIET)).toEqual(["hello", "a reply"]);
+    expect(await failure(engine.send(QUIET, "  "))).toBe("invalidInput");
+    expect(await failure(engine.send(QUIET, "to nothing", "404"))).toBe("notFound");
+    expect(texts(QUIET)).toEqual(["hello", "a reply"]);
+  });
+
+  test("a failed message stays until it is retried or discarded", async () => {
+    await signIn();
+    await engine.loadHistory(QUIET);
+    const failOne = async () => {
+      discord.failNextSend();
+      expect(await failure(engine.send(QUIET, "precious"))).toBe("http");
+      const last = engine.history(QUIET).messages.at(-1);
+      expect(last).toMatchObject({ content: "precious", state: "failed" });
+      return last?.id ?? "";
+    };
+    const retried = await failOne();
+    await engine.retry(retried);
+    expect(engine.history(QUIET).messages).toMatchObject([{ content: "precious", state: "sent" }]);
+    expect(await failure(engine.retry(retried))).toBe("notFound");
+
+    engine.discard(await failOne());
+    expect(engine.history(QUIET).messages).toHaveLength(1);
+  });
+
+  test("messages can be edited and deleted", async () => {
+    await signIn();
+    await engine.loadHistory(QUIET);
+    await engine.send(QUIET, "teh");
+    const id = engine.history(QUIET).messages[0]?.id ?? "";
+    await engine.edit(QUIET, id, "the");
+    expect(texts(QUIET)).toEqual(["the"]);
+    await engine.delete(QUIET, id);
+    expect(texts(QUIET)).toEqual([]);
+    await until("the removal", () =>
+      changes.some((change) => change.type === "messageRemoved" && change.messageId === id),
+    );
+    expect(await failure(engine.delete(QUIET, id))).toBe("notFound");
+  });
+
+  test("incoming messages count as unread until they are read", async () => {
+    await signIn();
+    await engine.loadHistory(QUIET);
+    discord.receive(QUIET, "7000", "psst");
+    discord.receive(QUIET, "7001", "you", true);
+    discord.receive(DIRECT, "7002", "hi");
+    await until("the messages", () => engine.channel(DIRECT)?.mentions === 1);
+    expect(texts(QUIET)).toEqual(["psst", "you"]);
+    expect(engine.history(QUIET).messages[1]?.mentionsMe).toBe(true);
+    expect(engine.channel(QUIET)).toMatchObject({ unread: true, mentions: 1 });
+    expect(engine.guilds()).toMatchObject([{ unread: true, mentions: 1 }]);
+    await until("the unread change", () => seen("unread"));
+
+    await engine.markRead(QUIET, "7001");
+    expect(engine.channel(QUIET)).toMatchObject({ unread: false, mentions: 0 });
+    expect(engine.guilds()).toMatchObject([{ unread: false, mentions: 0 }]);
+  });
+
+  test("typing is shown until the message arrives", async () => {
+    await signIn();
+    await engine.typing(GENERAL);
+    expect(engine.typingUsers(GENERAL)).toEqual([]);
+    discord.friendTypes(GENERAL);
+    await until("typing", () => engine.typingUsers(GENERAL).length === 1);
+    expect(engine.typingUsers(GENERAL)).toEqual([{ id: FRIEND.id, name: FRIEND.global_name }]);
+    discord.receive(GENERAL, "7000", "done");
+    await until("the message", () => engine.typingUsers(GENERAL).length === 0);
+  });
+
+  test("logging out forgets everything", async () => {
+    await signIn();
+    await engine.loadHistory(GENERAL);
+    const after = await engine.logout();
+    expect(after).toMatchObject({ kind: "loggedOut", user: null, revokeFailed: false });
+    await until("the end of the session", () => seen("sessionEnded"));
+    expect(engine.guilds()).toEqual([]);
+    expect(engine.me()).toBeNull();
+    expect(engine.history(GENERAL).messages).toEqual([]);
+    expect(await failure(engine.loadHistory(GENERAL))).toBe("unauthorized");
+  });
+
+  test("closing ends every running call and all later ones", async () => {
+    await signIn();
+    await engine.loadHistory(QUIET);
+    discord.hang();
+    const calls = [
+      engine.loadHistory(GENERAL),
+      engine.loadThreads(GENERAL, false, 0),
+      engine.send(QUIET, "too late"),
+      engine.typing(GENERAL),
+      engine.connect(),
+    ].map(failure);
+    await Bun.sleep(20);
+    engine.close();
+    engine.close();
+    expect(await Promise.all(calls)).toEqual(calls.map(() => "cancelled"));
+    expect(await failure(engine.loadHistory(GENERAL))).toBe("cancelled");
+    const before = changes.length;
+    await Bun.sleep(20);
+    expect(changes.length - before).toBeLessThanOrEqual(3);
+  });
+
+  test("listeners are independent", async () => {
+    let first = 0;
+    let second = 0;
+    const stop = engine.subscribe(() => (first += 1));
+    engine.subscribe(() => (second += 1));
+    stop();
+    await signIn();
+    await until("the second listener", () => second > 0);
+    expect(first).toBe(0);
+  });
+});

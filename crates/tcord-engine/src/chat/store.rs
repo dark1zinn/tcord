@@ -1,0 +1,1098 @@
+//! The in-memory chat model, built from READY plus gateway events. It does no I/O: every
+//! mutation returns the [`Change`]s the interface has to know about.
+
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+use super::changes::Change;
+use super::history::{Entry, History};
+use super::mentions::mentioned;
+use super::permissions::{
+    self, MANAGE_THREADS, SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, VIEW_CHANNEL,
+};
+use super::snowflake;
+use super::view::{
+    ChannelItem, ChatMessage, GuildItem, HistoryView, NameKind, NameRef, SendState, TypingUser,
+};
+use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
+use crate::model::{Channel, ChannelKind, Guild, Member, Message, Role, User};
+
+/// Discord repeats a typing event at least this often while someone types.
+const TYPING_FOR: Duration = Duration::from_secs(10);
+
+/// How much [`ChatStore`] keeps.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub messages_per_channel: usize,
+    pub channels_with_history: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            messages_per_channel: 500,
+            channels_with_history: 30,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct ReadMark {
+    last_message_id: Option<String>,
+    mentions: u32,
+}
+
+/// See the [module](self).
+#[derive(Default)]
+pub struct ChatStore {
+    limits: Limits,
+    me: Option<User>,
+    /// Without channel lists; [`Self::channels`] is the live record.
+    guilds: HashMap<String, Guild>,
+    guild_order: Vec<String>,
+    channels: HashMap<String, Channel>,
+    /// Channels and threads by server.
+    guild_channels: HashMap<String, HashSet<String>>,
+    private_channels: HashSet<String>,
+    users: HashMap<String, User>,
+    members: HashMap<String, HashMap<String, Member>>,
+    /// Members already asked for, by server and user.
+    requested_members: HashSet<(String, String)>,
+    read_marks: HashMap<String, ReadMark>,
+    histories: HashMap<String, History>,
+    /// Channels with a history, least recently used first.
+    recent: Vec<String>,
+    /// The channel on screen; its history is never evicted.
+    active: Option<String>,
+    /// Messages not confirmed by Discord, oldest first. They survive a new session.
+    outgoing: Vec<Entry>,
+    typing: HashMap<String, Vec<(String, Instant)>>,
+    connection: Option<ConnectionStatus>,
+}
+
+impl ChatStore {
+    pub fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            ..Self::default()
+        }
+    }
+
+    // ----- loading -------------------------------------------------------------------------
+
+    /// Start over from a READY. Unsent messages of the same account are kept.
+    pub fn load_ready(&mut self, ready: Ready) -> Vec<Change> {
+        let same_account = self.me.as_ref().is_some_and(|me| me.id == ready.user.id);
+        let kept = std::mem::take(self);
+        self.limits = kept.limits;
+        self.connection = Some(ConnectionStatus::Connected);
+        self.users = ready
+            .users
+            .into_iter()
+            .map(|user| (user.id.clone(), user))
+            .collect();
+        self.users.insert(ready.user.id.clone(), ready.user.clone());
+        self.me = Some(ready.user);
+        for guild in ready.guilds {
+            self.put_guild(guild);
+        }
+        for channel in ready.private_channels {
+            self.put_channel(channel);
+        }
+        self.read_marks = ready
+            .read_states
+            .into_iter()
+            .map(|state| {
+                let mark = ReadMark {
+                    last_message_id: state.last_message_id,
+                    mentions: state.mention_count,
+                };
+                (state.channel_id, mark)
+            })
+            .collect();
+        if same_account {
+            self.active = kept.active.filter(|id| self.channels.contains_key(id));
+            self.outgoing = kept.outgoing;
+            // A page may be on its way for any of these, so keep collecting live messages.
+            for id in &kept.recent {
+                if self.channels.contains_key(id) {
+                    self.open_history(id);
+                }
+            }
+        }
+        vec![Change::Reset]
+    }
+
+    /// Forget everything about the account.
+    pub fn clear(&mut self) -> Vec<Change> {
+        *self = Self::new(self.limits);
+        vec![Change::SessionEnded]
+    }
+
+    fn put_guild(&mut self, mut guild: Guild) {
+        let id = guild.id.clone();
+        let previous = self.guilds.remove(&id);
+        if guild.channels.is_some() || previous.is_none() {
+            self.drop_channels(&id, |channel| !channel.kind.is_thread());
+            for channel in guild.channels.take().unwrap_or_default() {
+                self.put_channel(channel);
+            }
+        }
+        if let Some(threads) = guild.threads.take() {
+            // The list holds the active threads; joined (possibly archived) ones stay.
+            self.drop_channels(&id, |channel| channel.kind.is_thread() && !channel.joined);
+            for thread in threads {
+                self.put_channel(thread);
+            }
+        }
+        match previous {
+            // GUILD_UPDATE omits roles and our membership when they did not change.
+            Some(previous) => {
+                if guild.roles.is_empty() {
+                    guild.roles = previous.roles;
+                }
+                guild.me = guild.me.or(previous.me);
+            }
+            None => self.guild_order.push(id.clone()),
+        }
+        if let Some(me) = &guild.me {
+            self.members
+                .entry(id.clone())
+                .or_default()
+                .insert(me.user_id.clone(), me.clone());
+        }
+        self.guilds.insert(id, guild);
+    }
+
+    fn drop_channels(&mut self, guild_id: &str, drop: impl Fn(&Channel) -> bool) {
+        let Some(ids) = self.guild_channels.get_mut(guild_id) else {
+            return;
+        };
+        let channels = &mut self.channels;
+        ids.retain(|id| {
+            let keep = channels.get(id).is_some_and(|channel| !drop(channel));
+            if !keep {
+                channels.remove(id);
+            }
+            keep
+        });
+    }
+
+    fn put_channel(&mut self, channel: Channel) {
+        for user in &channel.recipients {
+            self.users
+                .entry(user.id.clone())
+                .or_insert_with(|| user.clone());
+        }
+        if channel.kind.is_private() {
+            self.private_channels.insert(channel.id.clone());
+        }
+        if let Some(guild_id) = &channel.guild_id {
+            self.guild_channels
+                .entry(guild_id.clone())
+                .or_default()
+                .insert(channel.id.clone());
+        }
+        self.channels.insert(channel.id.clone(), channel);
+    }
+
+    fn remove_channel(&mut self, id: &str) {
+        self.private_channels.remove(id);
+        self.histories.remove(id);
+        self.recent.retain(|recent| recent != id);
+        if let Some(guild_id) = self
+            .channels
+            .remove(id)
+            .and_then(|channel| channel.guild_id)
+            && let Some(ids) = self.guild_channels.get_mut(&guild_id)
+        {
+            ids.remove(id);
+        }
+    }
+
+    /// Store a member; `true` when it changed the signed-in user's own membership.
+    fn put_member(&mut self, guild_id: &str, member: Member) -> bool {
+        let mut own = false;
+        if self.is_me(&member.user_id)
+            && let Some(guild) = self.guilds.get_mut(guild_id)
+        {
+            own = guild.me.as_ref() != Some(&member);
+            guild.me = Some(member.clone());
+        }
+        self.members
+            .entry(guild_id.to_owned())
+            .or_default()
+            .insert(member.user_id.clone(), member);
+        own
+    }
+
+    /// Learn names and roles from a message. History pages omit the server id.
+    fn learn(&mut self, message: &mut Message) {
+        if message.guild_id.is_none() {
+            message.guild_id = self
+                .channels
+                .get(&message.channel_id)
+                .and_then(|channel| channel.guild_id.clone());
+        }
+        for user in std::iter::once(&message.author).chain(&message.mentions) {
+            self.users.insert(user.id.clone(), user.clone());
+        }
+        if let (Some(guild_id), Some(member)) = (&message.guild_id, &message.member) {
+            self.put_member(&guild_id.clone(), member.clone());
+        }
+    }
+
+    // ----- queries -------------------------------------------------------------------------
+
+    pub fn me(&self) -> Option<&User> {
+        self.me.as_ref()
+    }
+
+    fn is_me(&self, user_id: &str) -> bool {
+        self.me.as_ref().is_some_and(|me| me.id == user_id)
+    }
+
+    pub fn connection(&self) -> Option<ConnectionStatus> {
+        self.connection
+    }
+
+    /// Servers in Discord's order.
+    pub fn guilds(&self) -> Vec<GuildItem> {
+        self.guild_order
+            .iter()
+            .filter_map(|id| self.guilds.get(id))
+            .map(|guild| {
+                let (unread, mentions) = self.guild_badge(&guild.id);
+                GuildItem {
+                    id: guild.id.clone(),
+                    name: guild.name.clone(),
+                    icon: guild.icon.clone(),
+                    unavailable: guild.unavailable,
+                    unread,
+                    mentions,
+                }
+            })
+            .collect()
+    }
+
+    /// Everything listed under a server, in display order: channels without a category, then
+    /// each category with its channels. Threads follow their channel, most recent first.
+    pub fn guild_channels(&self, guild_id: &str) -> Vec<ChannelItem> {
+        let mut children: HashMap<Option<&str>, Vec<&Channel>> = HashMap::new();
+        let known = self.guild_channel_refs(guild_id).collect::<Vec<_>>();
+        for channel in &known {
+            // A channel whose category is unknown is listed at the top.
+            let parent = channel
+                .parent_id
+                .as_deref()
+                .filter(|parent| self.channels.contains_key(*parent));
+            if channel.kind.is_thread() && (parent.is_none() || !is_listed_thread(channel)) {
+                continue;
+            }
+            children.entry(parent).or_default().push(channel);
+        }
+        for siblings in children.values_mut() {
+            siblings.sort_by_key(|channel| {
+                let recent = channel.last_message_id.as_ref().unwrap_or(&channel.id);
+                (
+                    channel.kind == ChannelKind::Category,
+                    if channel.kind.is_thread() {
+                        u64::MAX - snowflake(recent)
+                    } else {
+                        0
+                    },
+                    // Discord lists voice channels below the text channels of a category.
+                    matches!(channel.kind, ChannelKind::Voice | ChannelKind::Stage),
+                    channel.position,
+                    snowflake(&channel.id),
+                )
+            });
+        }
+        let mut items = Vec::with_capacity(known.len());
+        self.list_under(None, 3, &children, &mut items);
+        items
+    }
+
+    /// Lists `parent`'s children, each followed by its own. Three levels are enough for
+    /// category, channel and thread, and keep a loop in broken data finite.
+    fn list_under(
+        &self,
+        parent: Option<&str>,
+        levels: usize,
+        children: &HashMap<Option<&str>, Vec<&Channel>>,
+        items: &mut Vec<ChannelItem>,
+    ) {
+        for channel in children.get(&parent).into_iter().flatten() {
+            items.push(self.channel_item(channel));
+            if levels > 1 {
+                self.list_under(Some(&channel.id), levels - 1, children, items);
+            }
+        }
+    }
+
+    /// Direct messages, most recent first.
+    pub fn private_channels(&self) -> Vec<ChannelItem> {
+        let mut channels: Vec<&Channel> = self
+            .private_channels
+            .iter()
+            .filter_map(|id| self.channels.get(id))
+            .collect();
+        channels.sort_by_key(|channel| {
+            let recent = channel.last_message_id.as_deref().map_or(0, snowflake);
+            (std::cmp::Reverse(recent), snowflake(&channel.id))
+        });
+        channels
+            .into_iter()
+            .map(|channel| self.channel_item(channel))
+            .collect()
+    }
+
+    pub fn channel(&self, id: &str) -> Option<ChannelItem> {
+        self.channels
+            .get(id)
+            .map(|channel| self.channel_item(channel))
+    }
+
+    fn guild_channel_refs(&self, guild_id: &str) -> impl Iterator<Item = &Channel> {
+        self.guild_channels
+            .get(guild_id)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.channels.get(id))
+    }
+
+    fn channel_item(&self, channel: &Channel) -> ChannelItem {
+        let permissions = self.permissions(channel);
+        let send = if channel.kind.is_thread() {
+            SEND_MESSAGES_IN_THREADS
+        } else {
+            SEND_MESSAGES
+        };
+        // Unknown permissions count as granted; Discord has the last word anyway.
+        let allowed = |bit: u64| permissions.is_none_or(|permissions| permissions & bit != 0);
+        ChannelItem {
+            title: self.title(channel),
+            unread: self.is_unread(&channel.id),
+            mentions: self.mention_count(&channel.id),
+            accessible: allowed(VIEW_CHANNEL),
+            writable: channel.kind.is_readable() && allowed(send),
+            channel: channel.clone(),
+        }
+    }
+
+    fn title(&self, channel: &Channel) -> String {
+        if let Some(name) = channel.name.as_ref().filter(|name| !name.is_empty()) {
+            return name.clone();
+        }
+        channel
+            .recipients
+            .iter()
+            .map(|user| display_name(user, None))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// The signed-in user's permissions in a server channel; `None` when unknown.
+    fn permissions(&self, channel: &Channel) -> Option<u64> {
+        let guild = self.guilds.get(channel.guild_id.as_deref()?)?;
+        let me = guild.me.as_ref()?;
+        if !channel.kind.is_thread() {
+            return Some(permissions::in_channel(
+                guild,
+                channel,
+                &me.user_id,
+                &me.roles,
+            ));
+        }
+        let parent = self.channels.get(channel.parent_id.as_deref()?)?;
+        let inherited = permissions::in_channel(guild, parent, &me.user_id, &me.roles);
+        let private = channel.kind == ChannelKind::PrivateThread;
+        if private && !channel.joined && inherited & MANAGE_THREADS == 0 {
+            return Some(inherited & !VIEW_CHANNEL); // only members and thread managers see it
+        }
+        Some(inherited)
+    }
+
+    /// Whether the user may see the channel. Unknown permissions count as visible.
+    pub fn can_view(&self, channel_id: &str) -> bool {
+        self.channels
+            .get(channel_id)
+            .and_then(|channel| self.permissions(channel))
+            .is_none_or(|permissions| permissions & VIEW_CHANNEL != 0)
+    }
+
+    pub fn is_unread(&self, channel_id: &str) -> bool {
+        let Some(channel) = self.channels.get(channel_id) else {
+            return false;
+        };
+        let newest = channel.last_message_id.as_deref().map_or(0, snowflake);
+        let read = self
+            .read_marks
+            .get(channel_id)
+            .and_then(|mark| mark.last_message_id.as_deref())
+            .map_or(0, snowflake);
+        channel.kind.is_readable() && newest > read
+    }
+
+    pub fn mention_count(&self, channel_id: &str) -> u32 {
+        self.read_marks
+            .get(channel_id)
+            .map_or(0, |mark| mark.mentions)
+    }
+
+    /// Unread state and mentions of a server, leaving out what the user cannot see and threads
+    /// they did not join.
+    pub fn guild_badge(&self, guild_id: &str) -> (bool, u32) {
+        self.badge(
+            self.guild_channel_refs(guild_id)
+                .filter(|channel| !channel.kind.is_thread() || channel.joined),
+        )
+    }
+
+    /// Unread state and mentions of the direct messages.
+    pub fn private_badge(&self) -> (bool, u32) {
+        self.badge(
+            self.private_channels
+                .iter()
+                .filter_map(|id| self.channels.get(id)),
+        )
+    }
+
+    fn badge<'a>(&'a self, channels: impl Iterator<Item = &'a Channel>) -> (bool, u32) {
+        channels
+            .map(|channel| {
+                let id = &channel.id;
+                (channel, self.is_unread(id), self.mention_count(id))
+            })
+            .filter(|(channel, unread, mentions)| {
+                (*unread || *mentions > 0) && self.can_view(&channel.id)
+            })
+            .fold((false, 0), |(any, sum), (_, unread, mentions)| {
+                (any || unread, sum + mentions)
+            })
+    }
+
+    /// A message by id, from the cached history or the outgoing ones.
+    pub(super) fn message(&self, channel_id: &str, id: &str) -> Option<&Message> {
+        let history = self.histories.get(channel_id)?;
+        let position = history.position(id)?;
+        Some(&history.entries[position].message)
+    }
+
+    /// The cached messages; empty and not loaded before [`Self::set_history`].
+    pub fn history(&self, channel_id: &str) -> HistoryView {
+        match self.histories.get(channel_id) {
+            Some(history) => HistoryView {
+                messages: history
+                    .entries
+                    .iter()
+                    .map(|entry| self.message_view(entry))
+                    .collect(),
+                has_more_before: history.has_more_before,
+                loaded: history.loaded,
+            },
+            None => HistoryView {
+                messages: self
+                    .outgoing_in(channel_id)
+                    .map(|entry| self.message_view(entry))
+                    .collect(),
+                has_more_before: true,
+                loaded: false,
+            },
+        }
+    }
+
+    pub(super) fn oldest_sent(&self, channel_id: &str) -> Option<&str> {
+        self.histories.get(channel_id)?.oldest_sent()
+    }
+
+    fn message_view(&self, entry: &Entry) -> ChatMessage {
+        let message = &entry.message;
+        let guild_id = message.guild_id.as_deref();
+        let member = message
+            .member
+            .as_ref()
+            .or_else(|| self.member(guild_id, &message.author.id));
+        ChatMessage {
+            state: entry.state,
+            author_name: display_name(&message.author, member),
+            author_color: self.color(guild_id, member),
+            mentions_me: self.mentions_me(message),
+            names: self.names(message),
+            message: message.clone(),
+        }
+    }
+
+    fn names(&self, message: &Message) -> Vec<NameRef> {
+        let guild_id = message.guild_id.as_deref();
+        mentioned(&message.content)
+            .into_iter()
+            .filter_map(|(kind, id)| {
+                let (name, color) = match kind {
+                    NameKind::User => {
+                        let user = message
+                            .mentions
+                            .iter()
+                            .find(|user| user.id == id)
+                            .or_else(|| self.users.get(id))?;
+                        (display_name(user, self.member(guild_id, id)), None)
+                    }
+                    NameKind::Role => {
+                        let role = self.role(guild_id, id)?;
+                        (role.name.clone(), (role.color != 0).then_some(role.color))
+                    }
+                    NameKind::Channel => (self.channels.get(id)?.name.clone()?, None),
+                };
+                Some(NameRef {
+                    kind,
+                    id: id.to_owned(),
+                    name,
+                    color,
+                })
+            })
+            .collect()
+    }
+
+    fn member(&self, guild_id: Option<&str>, user_id: &str) -> Option<&Member> {
+        self.members.get(guild_id?)?.get(user_id)
+    }
+
+    fn role(&self, guild_id: Option<&str>, role_id: &str) -> Option<&Role> {
+        let roles = &self.guilds.get(guild_id?)?.roles;
+        roles.iter().find(|role| role.id == role_id)
+    }
+
+    /// Colour of the member's highest coloured role, like Discord's name colour.
+    fn color(&self, guild_id: Option<&str>, member: Option<&Member>) -> Option<u32> {
+        member?
+            .roles
+            .iter()
+            .filter_map(|id| self.role(guild_id, id))
+            .filter(|role| role.color != 0)
+            .max_by_key(|role| (role.position, snowflake(&role.id)))
+            .map(|role| role.color)
+    }
+
+    fn mentions_me(&self, message: &Message) -> bool {
+        let Some(me) = &self.me else {
+            return false;
+        };
+        if message.author.id == me.id {
+            return false;
+        }
+        message.mention_everyone
+            || message.mentions.iter().any(|user| user.id == me.id)
+            || self
+                .member(message.guild_id.as_deref(), &me.id)
+                .is_some_and(|member| {
+                    let roles = &message.mention_role_ids;
+                    roles.iter().any(|role| member.roles.contains(role))
+                })
+    }
+
+    /// People whose nickname and roles are needed for `user_ids` but unknown. Each is returned
+    /// only once.
+    pub fn missing_members<'a>(
+        &mut self,
+        guild_id: &str,
+        user_ids: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<String> {
+        user_ids
+            .into_iter()
+            .filter(|id| self.member(Some(guild_id), id).is_none())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .filter(|id| {
+                self.requested_members
+                    .insert((guild_id.to_owned(), id.clone()))
+            })
+            .collect()
+    }
+
+    pub fn typing_users(&self, channel_id: &str, now: Instant) -> Vec<TypingUser> {
+        let guild_id = self
+            .channels
+            .get(channel_id)
+            .and_then(|channel| channel.guild_id.as_deref());
+        self.typing
+            .get(channel_id)
+            .into_iter()
+            .flatten()
+            .filter(|(_, until)| *until > now)
+            .filter_map(|(id, _)| self.users.get(id))
+            .map(|user| TypingUser {
+                id: user.id.clone(),
+                name: display_name(user, self.member(guild_id, &user.id)),
+            })
+            .collect()
+    }
+
+    /// When the next typing notice runs out.
+    pub(super) fn typing_ends(&self) -> Option<Instant> {
+        self.typing
+            .values()
+            .flatten()
+            .map(|(_, until)| *until)
+            .min()
+    }
+
+    /// Drop typing notices that ran out.
+    pub fn expire_typing(&mut self, now: Instant) -> Vec<Change> {
+        let mut changes = Vec::new();
+        self.typing.retain(|channel_id, typers| {
+            let before = typers.len();
+            typers.retain(|(_, until)| *until > now);
+            if typers.len() != before {
+                changes.push(Change::Typing {
+                    channel_id: channel_id.clone(),
+                });
+            }
+            !typers.is_empty()
+        });
+        changes
+    }
+
+    // ----- local actions -------------------------------------------------------------------
+
+    pub fn set_active(&mut self, channel_id: Option<String>) {
+        if let Some(id) = &channel_id {
+            self.touch(&id.clone());
+        }
+        self.active = channel_id;
+    }
+
+    /// Mark a history as just used.
+    fn touch(&mut self, channel_id: &str) {
+        if let Some(position) = self.recent.iter().position(|recent| recent == channel_id) {
+            let id = self.recent.remove(position);
+            self.recent.push(id);
+        }
+    }
+
+    /// The history of a channel, created with its unsent messages when there is none.
+    fn open_history(&mut self, channel_id: &str) -> &mut History {
+        if !self.histories.contains_key(channel_id) {
+            let history = History {
+                entries: self.outgoing_in(channel_id).cloned().collect(),
+                has_more_before: true,
+                loaded: false,
+            };
+            self.histories.insert(channel_id.to_owned(), history);
+            self.recent.push(channel_id.to_owned());
+            self.evict();
+        }
+        self.touch(channel_id);
+        self.histories.entry(channel_id.to_owned()).or_default()
+    }
+
+    fn evict(&mut self) {
+        while self.recent.len() > self.limits.channels_with_history {
+            // The last one is in use right now, even when it is not the active channel.
+            let evictable = self.recent.len() - 1;
+            let oldest = self.recent[..evictable]
+                .iter()
+                .position(|id| Some(id) != self.active.as_ref());
+            let Some(oldest) = oldest else {
+                return;
+            };
+            let id = self.recent.remove(oldest);
+            self.histories.remove(&id);
+        }
+    }
+
+    fn outgoing_in<'a>(&'a self, channel_id: &'a str) -> impl Iterator<Item = &'a Entry> {
+        self.outgoing
+            .iter()
+            .filter(move |entry| entry.message.channel_id == channel_id)
+    }
+
+    /// A page is about to be fetched: keep live messages from now on.
+    pub fn begin_history(&mut self, channel_id: &str) {
+        self.open_history(channel_id);
+    }
+
+    /// Store a fetched page, oldest first. `full` means there may be more before it.
+    pub fn set_history(
+        &mut self,
+        channel_id: &str,
+        mut page: Vec<Message>,
+        older: bool,
+        full: bool,
+    ) -> Vec<Change> {
+        for message in &mut page {
+            self.learn(message);
+        }
+        let history = self.open_history(channel_id);
+        if older {
+            history.add_older(page, full);
+        } else {
+            history.set_newest(page, full);
+        }
+        vec![Change::History {
+            channel_id: channel_id.to_owned(),
+        }]
+    }
+
+    /// Show a message that is being sent. Its id and nonce must be the same.
+    pub fn add_outgoing(&mut self, mut message: Message) -> Vec<Change> {
+        self.learn(&mut message);
+        let entry = Entry {
+            message,
+            state: SendState::Pending,
+        };
+        match self.outgoing_position(&entry.message.id) {
+            Some(position) => self.outgoing[position] = entry.clone(),
+            None => self.outgoing.push(entry.clone()),
+        }
+        self.upsert(entry)
+    }
+
+    pub(super) fn outgoing(&self, nonce: &str) -> Option<(&Message, SendState)> {
+        let entry = &self.outgoing[self.outgoing_position(nonce)?];
+        Some((&entry.message, entry.state))
+    }
+
+    fn outgoing_position(&self, nonce: &str) -> Option<usize> {
+        self.outgoing
+            .iter()
+            .position(|entry| entry.message.id == nonce)
+    }
+
+    /// Discord confirmed `message`, sent with `nonce`. The REST answer and the gateway event
+    /// may come in any order.
+    pub fn confirm_outgoing(&mut self, nonce: &str, mut message: Message) -> Vec<Change> {
+        self.learn(&mut message);
+        let mut changes = self.discard_outgoing(nonce);
+        changes.extend(self.upsert(Entry {
+            message,
+            state: SendState::Sent,
+        }));
+        changes
+    }
+
+    pub fn fail_outgoing(&mut self, nonce: &str) -> Vec<Change> {
+        let Some(position) = self.outgoing_position(nonce) else {
+            return Vec::new(); // confirmed through the gateway meanwhile
+        };
+        self.outgoing[position].state = SendState::Failed;
+        self.upsert(self.outgoing[position].clone())
+    }
+
+    /// Forget an unsent message.
+    pub fn discard_outgoing(&mut self, nonce: &str) -> Vec<Change> {
+        let Some(position) = self.outgoing_position(nonce) else {
+            return Vec::new();
+        };
+        let entry = self.outgoing.remove(position);
+        self.remove_message(&entry.message.channel_id, nonce)
+    }
+
+    /// Everything up to `message_id` was read.
+    pub fn mark_read(&mut self, channel_id: &str, message_id: &str) -> Vec<Change> {
+        let mark = self.read_marks.entry(channel_id.to_owned()).or_default();
+        let read = mark.last_message_id.as_deref().map_or(0, snowflake);
+        if mark.mentions == 0 && read >= snowflake(message_id) {
+            return Vec::new();
+        }
+        mark.last_message_id = Some(message_id.to_owned());
+        mark.mentions = 0;
+        vec![unread(channel_id)]
+    }
+
+    /// Add threads fetched over REST (forum posts, a channel's threads).
+    pub fn set_threads(&mut self, threads: Vec<Channel>) -> Vec<Change> {
+        let mut guilds: Vec<Option<String>> = Vec::new();
+        for thread in threads {
+            if !guilds.contains(&thread.guild_id) {
+                guilds.push(thread.guild_id.clone());
+            }
+            self.put_channel(thread);
+        }
+        guilds
+            .into_iter()
+            .map(|guild_id| Change::Channels { guild_id })
+            .collect()
+    }
+
+    // ----- gateway events ------------------------------------------------------------------
+
+    pub fn apply(&mut self, event: GatewayEvent, now: Instant) -> Vec<Change> {
+        match event {
+            GatewayEvent::Ready(ready) => self.load_ready(*ready),
+            GatewayEvent::MessageCreate(message) => self.message_created(*message),
+            GatewayEvent::MessageUpdate(mut message) => {
+                self.learn(&mut message);
+                let known = self
+                    .histories
+                    .get(&message.channel_id)
+                    .is_some_and(|history| history.position(&message.id).is_some());
+                if !known {
+                    return Vec::new();
+                }
+                self.upsert(Entry {
+                    message: *message,
+                    state: SendState::Sent,
+                })
+            }
+            GatewayEvent::MessageDelete { id, channel_id, .. } => {
+                self.remove_message(&channel_id, &id)
+            }
+            GatewayEvent::TypingStart {
+                channel_id,
+                user_id,
+                ..
+            } => {
+                if self.is_me(&user_id) {
+                    return Vec::new();
+                }
+                let typers = self.typing.entry(channel_id.clone()).or_default();
+                typers.retain(|(id, _)| *id != user_id);
+                typers.push((user_id, now + TYPING_FOR));
+                vec![Change::Typing { channel_id }]
+            }
+            GatewayEvent::MessageAck {
+                channel_id,
+                message_id,
+                mention_count,
+            } => {
+                let change = unread(&channel_id);
+                let mark = ReadMark {
+                    last_message_id: Some(message_id),
+                    mentions: mention_count.unwrap_or(0),
+                };
+                self.read_marks.insert(channel_id, mark);
+                vec![change]
+            }
+            GatewayEvent::ChannelUpsert(channel) => {
+                let guild_id = channel.guild_id.clone();
+                self.put_channel(*channel);
+                vec![Change::Channels { guild_id }]
+            }
+            GatewayEvent::ChannelDelete { id, guild_id } => {
+                self.remove_channel(&id);
+                vec![Change::Channels { guild_id }]
+            }
+            GatewayEvent::GuildUpsert(guild) => {
+                let guild_id = Some(guild.id.clone());
+                self.put_guild(*guild);
+                vec![Change::Guilds, Change::Channels { guild_id }]
+            }
+            GatewayEvent::GuildDelete { id, unavailable } => self.guild_deleted(id, unavailable),
+            GatewayEvent::Status { status, retry_in } => {
+                self.connection = Some(status);
+                vec![Change::Connection { status, retry_in }]
+            }
+            GatewayEvent::SessionInvalidated => self.clear(),
+            GatewayEvent::ThreadUpsert(mut thread) => {
+                // Thread updates omit membership; it changes through ThreadMembership.
+                thread.joined |= self
+                    .channels
+                    .get(&thread.id)
+                    .is_some_and(|previous| previous.joined);
+                let guild_id = thread.guild_id.clone();
+                self.put_channel(*thread);
+                vec![Change::Channels { guild_id }]
+            }
+            GatewayEvent::ThreadMembership {
+                thread_id, joined, ..
+            } => match self.channels.get_mut(&thread_id) {
+                Some(thread) if thread.joined != joined => {
+                    thread.joined = joined;
+                    vec![Change::Channels {
+                        guild_id: thread.guild_id.clone(),
+                    }]
+                }
+                _ => Vec::new(),
+            },
+            GatewayEvent::ThreadDelete { id, guild_id, .. } => {
+                self.remove_channel(&id);
+                vec![Change::Channels { guild_id }]
+            }
+            GatewayEvent::ThreadListSync {
+                guild_id,
+                channel_ids,
+                threads,
+            } => {
+                self.drop_channels(&guild_id, |channel| {
+                    let synced = channel_ids.as_ref().is_none_or(|parents| {
+                        let parent = channel.parent_id.as_ref();
+                        parent.is_some_and(|parent| parents.contains(parent))
+                    });
+                    channel.kind.is_thread() && !channel.joined && synced
+                });
+                for thread in threads {
+                    self.put_channel(thread);
+                }
+                vec![Change::Channels {
+                    guild_id: Some(guild_id),
+                }]
+            }
+            GatewayEvent::Members { guild_id, members } => {
+                let mut own_changed = false;
+                for member in members {
+                    own_changed |= self.put_member(&guild_id, member);
+                }
+                let mut changes = Vec::new();
+                if own_changed {
+                    // Our roles decide which channels are visible.
+                    changes.push(Change::Channels {
+                        guild_id: Some(guild_id.clone()),
+                    });
+                }
+                changes.push(Change::Members { guild_id });
+                changes
+            }
+            GatewayEvent::RoleUpsert { guild_id, role } => self.change_roles(guild_id, |roles| {
+                roles.retain(|other| other.id != role.id);
+                roles.push(role);
+            }),
+            GatewayEvent::RoleDelete { guild_id, role_id } => {
+                self.change_roles(guild_id, |roles| roles.retain(|role| role.id != role_id))
+            }
+        }
+    }
+
+    fn guild_deleted(&mut self, id: String, unavailable: bool) -> Vec<Change> {
+        let Some(guild) = self.guilds.get_mut(&id) else {
+            return Vec::new();
+        };
+        if unavailable {
+            guild.unavailable = true;
+        } else {
+            self.guilds.remove(&id);
+            self.guild_order.retain(|other| *other != id);
+            self.members.remove(&id);
+            for channel_id in self.guild_channels.remove(&id).unwrap_or_default() {
+                self.remove_channel(&channel_id);
+            }
+        }
+        vec![Change::Guilds, Change::Channels { guild_id: Some(id) }]
+    }
+
+    fn change_roles(
+        &mut self,
+        guild_id: String,
+        change: impl FnOnce(&mut Vec<Role>),
+    ) -> Vec<Change> {
+        let Some(guild) = self.guilds.get_mut(&guild_id) else {
+            return Vec::new();
+        };
+        change(&mut guild.roles);
+        vec![
+            Change::Channels {
+                guild_id: Some(guild_id.clone()),
+            },
+            Change::Members { guild_id },
+        ]
+    }
+
+    fn message_created(&mut self, mut message: Message) -> Vec<Change> {
+        self.learn(&mut message);
+        let mut changes = Vec::new();
+        let channel_id = message.channel_id.clone();
+        let mut private = false;
+        if let Some(channel) = self.channels.get_mut(&channel_id) {
+            private = channel.kind.is_private();
+            let newest = channel.last_message_id.as_deref().map_or(0, snowflake);
+            if snowflake(&message.id) > newest {
+                channel.last_message_id = Some(message.id.clone());
+            }
+        }
+        if let Some(typers) = self.typing.get_mut(&channel_id) {
+            let before = typers.len();
+            typers.retain(|(id, _)| *id != message.author.id);
+            if typers.len() != before {
+                changes.push(Change::Typing {
+                    channel_id: channel_id.clone(),
+                });
+            }
+        }
+        if self.is_me(&message.author.id) {
+            let mark = self.read_marks.entry(channel_id.clone()).or_default();
+            mark.last_message_id = Some(message.id.clone());
+            mark.mentions = 0;
+        } else if private || self.mentions_me(&message) {
+            let mark = self.read_marks.entry(channel_id.clone()).or_default();
+            mark.mentions += 1;
+        }
+        let nonce = message.nonce.clone().unwrap_or_default();
+        if self.outgoing_position(&nonce).is_some() {
+            changes.extend(self.confirm_outgoing(&nonce, message));
+        } else if self.histories.contains_key(&channel_id) {
+            changes.extend(self.upsert(Entry {
+                message,
+                state: SendState::Sent,
+            }));
+        }
+        changes.push(unread(&channel_id));
+        changes
+    }
+
+    fn upsert(&mut self, entry: Entry) -> Vec<Change> {
+        let channel_id = entry.message.channel_id.clone();
+        let id = entry.message.id.clone();
+        // The channel on screen may grow further, so that messages do not vanish while the
+        // user reads old ones.
+        let on_screen = self.active.as_ref() == Some(&channel_id);
+        let limit = self.limits.messages_per_channel * if on_screen { 4 } else { 1 };
+        let history = self.open_history(&channel_id);
+        history.upsert(entry);
+        history.trim(limit);
+        let history = &self.histories[&channel_id];
+        let Some(position) = history.position(&id) else {
+            return Vec::new(); // older than everything kept
+        };
+        let after_id = position
+            .checked_sub(1)
+            .map(|before| history.entries[before].message.id.clone());
+        vec![Change::MessageUpserted {
+            message: Box::new(self.message_view(&history.entries[position])),
+            channel_id,
+            after_id,
+        }]
+    }
+
+    fn remove_message(&mut self, channel_id: &str, message_id: &str) -> Vec<Change> {
+        let removed = self
+            .histories
+            .get_mut(channel_id)
+            .is_some_and(|history| history.remove(message_id));
+        if !removed {
+            return Vec::new();
+        }
+        vec![Change::MessageRemoved {
+            channel_id: channel_id.to_owned(),
+            message_id: message_id.to_owned(),
+        }]
+    }
+
+    /// A delete the user asked for, confirmed by Discord.
+    pub fn deleted(&mut self, channel_id: &str, message_id: &str) -> Vec<Change> {
+        self.remove_message(channel_id, message_id)
+    }
+}
+
+fn unread(channel_id: &str) -> Change {
+    Change::Unread {
+        channel_ids: vec![channel_id.to_owned()],
+    }
+}
+
+/// Active threads and archived ones the user joined.
+fn is_listed_thread(channel: &Channel) -> bool {
+    let archived = channel
+        .thread_metadata
+        .as_ref()
+        .is_some_and(|metadata| metadata.archived);
+    !archived || channel.joined
+}
+
+fn display_name(user: &User, member: Option<&Member>) -> String {
+    member
+        .and_then(|member| member.nick.as_ref())
+        .or(user.global_name.as_ref())
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&user.username)
+        .clone()
+}

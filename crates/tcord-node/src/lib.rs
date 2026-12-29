@@ -1,0 +1,374 @@
+//! The bridge between the engine and TypeScript. It moves data and decides nothing.
+//!
+//! Answers are JSON bytes; their TypeScript types are generated from the engine. Failures are
+//! JavaScript errors whose message is an `ErrorReport` as JSON.
+
+mod changes;
+mod errors;
+mod log;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use napi::bindgen_prelude::{Buffer, spawn};
+use napi_derive::napi;
+use serde::{Deserialize, Serialize};
+use tcord_engine::chat::{ChatStore, to_json};
+use tcord_engine::{Chat, EngineError, ImageRequest, MfaMethod, Session, SessionConfig};
+use tokio_util::sync::CancellationToken;
+use tracing::level_filters::LevelFilter;
+
+use errors::{guard, guard_async, thrown};
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+struct Options {
+    api_base: Option<String>,
+    gateway_url: Option<String>,
+    remote_auth_url: Option<String>,
+    /// Keep the login in memory instead of the system keyring.
+    memory_store: bool,
+    locale: Option<String>,
+    cache_dir: Option<PathBuf>,
+    log_file: Option<PathBuf>,
+    /// `error`, `warn`, `info` (default), `debug` or `trace`.
+    log_level: Option<String>,
+}
+
+/// One frame of an [`Image`], as rows of RGBA bytes.
+#[napi(object)]
+pub struct Frame {
+    pub rgba: Buffer,
+    pub milliseconds: u32,
+}
+
+#[napi(object)]
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub source_width: u32,
+    pub source_height: u32,
+    pub frames: Vec<Frame>,
+}
+
+#[napi]
+pub struct Engine {
+    chat: Arc<Chat>,
+    /// Ends every running call.
+    closed: CancellationToken,
+}
+
+fn json<T: Serialize>(value: &T) -> tcord_engine::Result<Buffer> {
+    Ok(to_json(value)?.into_bytes().into())
+}
+
+impl Engine {
+    fn start(options: &str) -> tcord_engine::Result<Self> {
+        let invalid = |reason: String| EngineError::InvalidInput(reason);
+        let options: Options =
+            serde_json::from_str(options).map_err(|error| invalid(format!("options: {error}")))?;
+        if let Some(path) = &options.log_file {
+            let level = options.log_level.as_deref().unwrap_or("info");
+            let level: LevelFilter = level
+                .parse()
+                .map_err(|_| invalid(format!("unknown log level: {level}")))?;
+            log::start(path, level).map_err(|error| invalid(format!("log file: {error}")))?;
+        }
+        let session = Session::new(SessionConfig {
+            api_base: options.api_base,
+            gateway_url: options.gateway_url,
+            remote_auth_url: options.remote_auth_url,
+            memory_store: options.memory_store,
+            locale: options.locale,
+            cache_dir: options.cache_dir,
+            ..SessionConfig::default()
+        })?;
+        Ok(Self {
+            chat: Arc::new(Chat::new(Arc::new(session))),
+            closed: CancellationToken::new(),
+        })
+    }
+
+    /// Read something from the chat model.
+    fn read<T: Serialize>(&self, read: impl FnOnce(&ChatStore) -> T) -> napi::Result<Buffer> {
+        guard(|| json(&self.chat.read(read))).map_err(thrown)
+    }
+
+    fn run<T>(
+        &self,
+        work: impl Future<Output = tcord_engine::Result<T>>,
+    ) -> impl Future<Output = napi::Result<T>> {
+        // Boxed, because logging in makes for a large future.
+        let work = Box::pin(work);
+        let closed = self.closed.clone();
+        async { guard_async(closed, work).await.map_err(thrown) }
+    }
+}
+
+#[napi]
+impl Engine {
+    /// `options` is JSON.
+    #[napi(constructor)]
+    pub fn new(options: String) -> napi::Result<Self> {
+        log::catch_panics();
+        guard(|| Self::start(&options)).map_err(thrown)
+    }
+
+    /// Call `receive` with a JSON array for every batch of changes. To be called once.
+    #[napi]
+    pub fn on_changes(&self, receive: changes::Sink) {
+        spawn(changes::forward(Arc::clone(&self.chat), receive));
+    }
+
+    /// End the connection and every running call. May be called at any time and repeatedly.
+    #[napi]
+    pub fn close(&self) -> napi::Result<()> {
+        self.closed.cancel();
+        guard(|| {
+            self.chat.close();
+            Ok(())
+        })
+        .map_err(thrown)
+    }
+
+    // ----- login ---------------------------------------------------------------------------
+
+    #[napi]
+    pub fn auth(&self) -> napi::Result<Buffer> {
+        guard(|| json(&self.chat.session().auth().snapshot())).map_err(thrown)
+    }
+
+    /// Log in with the session kept in the system keyring, if there is one.
+    #[napi]
+    pub async fn resume(&self) -> napi::Result<Buffer> {
+        let auth = self.chat.session().auth();
+        self.run(async { json(&auth.resume().await) }).await
+    }
+
+    #[napi]
+    pub async fn login_password(&self, login: String, password: String) -> napi::Result<Buffer> {
+        let auth = self.chat.session().auth();
+        self.run(async { json(&auth.login_password(&login, &password).await?) })
+            .await
+    }
+
+    #[napi]
+    pub async fn submit_mfa(&self, method: String, code: String) -> napi::Result<Buffer> {
+        let auth = self.chat.session().auth();
+        self.run(async {
+            let method = MfaMethod::parse(&method)
+                .ok_or_else(|| EngineError::InvalidInput("unknown two-factor method".into()))?;
+            json(&auth.submit_mfa(method, &code).await?)
+        })
+        .await
+    }
+
+    /// Returns the phone number the code went to, as far as Discord shows it.
+    #[napi]
+    pub async fn send_mfa_sms(&self) -> napi::Result<Buffer> {
+        let auth = self.chat.session().auth();
+        self.run(async { json(&auth.send_mfa_sms().await?) }).await
+    }
+
+    /// Show a QR code. Its progress arrives as login changes.
+    #[napi]
+    pub async fn start_qr(&self) -> napi::Result<Buffer> {
+        let auth = self.chat.session().auth();
+        self.run(async { json(&auth.start_qr().await) }).await
+    }
+
+    #[napi]
+    pub fn cancel_qr(&self) -> napi::Result<()> {
+        guard(|| {
+            self.chat.session().auth().cancel_qr();
+            Ok(())
+        })
+        .map_err(thrown)
+    }
+
+    #[napi]
+    pub async fn set_remember_session(&self, remember: bool) -> napi::Result<Buffer> {
+        let auth = self.chat.session().auth();
+        self.run(async { json(&auth.set_remember_session(remember).await) })
+            .await
+    }
+
+    #[napi]
+    pub async fn logout(&self) -> napi::Result<Buffer> {
+        self.run(async {
+            self.chat.logout().await;
+            json(&self.chat.session().auth().snapshot())
+        })
+        .await
+    }
+
+    /// Connect to the gateway and fill the chat model.
+    #[napi]
+    pub async fn connect(&self) -> napi::Result<()> {
+        self.run(self.chat.connect()).await
+    }
+
+    // ----- reading -------------------------------------------------------------------------
+
+    #[napi]
+    pub fn me(&self) -> napi::Result<Buffer> {
+        self.read(|store| store.me().cloned())
+    }
+
+    #[napi]
+    pub fn guilds(&self) -> napi::Result<Buffer> {
+        self.read(ChatStore::guilds)
+    }
+
+    /// The channels and threads of a server in display order.
+    #[napi]
+    pub fn guild_channels(&self, guild_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.guild_channels(&guild_id))
+    }
+
+    /// Direct messages, most recent first.
+    #[napi]
+    pub fn private_channels(&self) -> napi::Result<Buffer> {
+        self.read(ChatStore::private_channels)
+    }
+
+    #[napi]
+    pub fn channel(&self, channel_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.channel(&channel_id))
+    }
+
+    #[napi]
+    pub fn history(&self, channel_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.history(&channel_id))
+    }
+
+    #[napi]
+    pub fn typing_users(&self, channel_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.typing_users(&channel_id, std::time::Instant::now()))
+    }
+
+    // ----- actions -------------------------------------------------------------------------
+
+    /// Say which channel is on screen; `null` for none.
+    #[napi]
+    pub fn open(&self, channel_id: Option<String>) -> napi::Result<()> {
+        guard(|| {
+            self.chat.open(channel_id);
+            Ok(())
+        })
+        .map_err(thrown)
+    }
+
+    #[napi]
+    pub async fn load_history(&self, channel_id: String, older: bool) -> napi::Result<()> {
+        self.run(self.chat.load_history(&channel_id, older)).await
+    }
+
+    #[napi]
+    pub async fn load_threads(
+        &self,
+        channel_id: String,
+        archived: bool,
+        offset: u32,
+    ) -> napi::Result<Buffer> {
+        self.run(async {
+            json(
+                &self
+                    .chat
+                    .load_threads(&channel_id, archived, offset)
+                    .await?,
+            )
+        })
+        .await
+    }
+
+    #[napi]
+    pub async fn send(
+        &self,
+        channel_id: String,
+        content: String,
+        reply_to: Option<String>,
+    ) -> napi::Result<()> {
+        self.run(self.chat.send(&channel_id, &content, reply_to.as_deref()))
+            .await
+    }
+
+    #[napi]
+    pub async fn retry(&self, nonce: String) -> napi::Result<()> {
+        self.run(self.chat.retry(&nonce)).await
+    }
+
+    #[napi]
+    pub fn discard(&self, nonce: String) -> napi::Result<()> {
+        guard(|| {
+            self.chat.discard(&nonce);
+            Ok(())
+        })
+        .map_err(thrown)
+    }
+
+    #[napi]
+    pub async fn edit(
+        &self,
+        channel_id: String,
+        message_id: String,
+        content: String,
+    ) -> napi::Result<()> {
+        self.run(self.chat.edit(&channel_id, &message_id, &content))
+            .await
+    }
+
+    #[napi]
+    pub async fn delete(&self, channel_id: String, message_id: String) -> napi::Result<()> {
+        self.run(self.chat.delete(&channel_id, &message_id)).await
+    }
+
+    #[napi]
+    pub async fn mark_read(&self, channel_id: String, message_id: String) -> napi::Result<()> {
+        self.run(self.chat.mark_read(&channel_id, &message_id))
+            .await
+    }
+
+    /// Tell others that the user is typing.
+    #[napi]
+    pub async fn typing(&self, channel_id: String) -> napi::Result<()> {
+        self.run(self.chat.session().trigger_typing(&channel_id))
+            .await
+    }
+
+    /// `request` is an `ImageRequest` as JSON.
+    #[napi]
+    pub async fn prepare_image(&self, request: String) -> napi::Result<Image> {
+        self.run(async {
+            let request: ImageRequest = serde_json::from_str(&request)
+                .map_err(|error| EngineError::InvalidInput(format!("image request: {error}")))?;
+            let image = self.chat.session().prepare_image(request).await?;
+            Ok(Image {
+                width: image.width,
+                height: image.height,
+                source_width: image.source_width,
+                source_height: image.source_height,
+                frames: image
+                    .frames
+                    .into_iter()
+                    .map(|frame| Frame {
+                        rgba: frame.rgba.into(),
+                        milliseconds: frame.milliseconds,
+                    })
+                    .collect(),
+            })
+        })
+        .await
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // The task that forwards changes keeps the chat alive until it is closed.
+        self.closed.cancel();
+        let _ = guard(|| {
+            self.chat.close();
+            Ok(())
+        });
+    }
+}

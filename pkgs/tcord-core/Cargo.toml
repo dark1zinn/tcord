@@ -11,7 +11,7 @@ name = "tcord_core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-jiff = "1.1"
+jiff = "0.2"
 pyo3 = { version = "0.30", features = ["jiff-02"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 tcord-engine = { path = "../../crates/tcord-engine" }

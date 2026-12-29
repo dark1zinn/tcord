@@ -11,8 +11,11 @@ use std::time::Duration;
 use flate2::{Compress, Compression, FlushCompress};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use tcord_engine::chat::SendState;
 use tcord_engine::gateway::{GatewayEvent, parse_ready};
-use tcord_engine::{AuthFailure, AuthKind, EngineError, Guild, Session, SessionConfig};
+use tcord_engine::{
+    AuthFailure, AuthKind, Change, Chat, EngineError, Guild, Session, SessionConfig,
+};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -596,6 +599,109 @@ async fn a_manual_reconnect_subscribes_to_visited_servers_again() {
         subscribed(log, 1) == ["100", "200"]
     })
     .await;
+}
+
+/// Collect changes until `last` is among them.
+async fn changes_until(chat: &Chat, last: impl Fn(&Change) -> bool) -> Vec<Change> {
+    let mut seen = Vec::new();
+    while !seen.iter().any(&last) {
+        let batch = tokio::time::timeout(Duration::from_secs(10), chat.next_changes())
+            .await
+            .expect("timed out waiting for changes");
+        seen.extend(batch.expect("the change stream ended"));
+    }
+    seen
+}
+
+async fn chat(script: Script) -> (MockServer, Arc<Chat>) {
+    let (url, _) = fake_gateway(script).await;
+    let (api, session) = session(url).await;
+    let chat = Arc::new(Chat::new(Arc::new(session)));
+    chat.connect().await.unwrap();
+    (api, chat)
+}
+
+#[tokio::test]
+async fn the_chat_model_follows_the_gateway() {
+    let (_api, chat) = chat(Script::ReadyThenMessage).await;
+    let is_unread = |change: &Change| matches!(change, Change::Unread { .. });
+    let changes = changes_until(&chat, is_unread).await;
+    assert!(changes.contains(&Change::Reset));
+    assert_eq!(chat.read(|store| store.guilds()[0].name.clone()), "Guild");
+    assert!(chat.read(|store| store.is_unread("101")));
+}
+
+#[tokio::test]
+async fn a_failed_message_can_be_sent_again() {
+    let (api, chat) = chat(Script::ReadyThenMessage).await;
+    let route = "/channels/101/messages";
+    let mut answer = message("900000000000000000");
+    answer["author"] = json!({"id": "1", "username": "me"});
+    let failure = Mock::given(method("POST"))
+        .and(path(route))
+        .respond_with(ResponseTemplate::new(500))
+        .mount_as_scoped(&api)
+        .await;
+    assert!(chat.send("101", "hello", None).await.is_err());
+    drop(failure);
+    let unsent = chat
+        .read(|store| store.history("101").messages.pop())
+        .unwrap();
+    assert_eq!(unsent.state, SendState::Failed);
+
+    Mock::given(method("POST"))
+        .and(path(route))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+        .mount(&api)
+        .await;
+    let nonce = &unsent.message.id;
+    chat.retry(nonce).await.unwrap();
+    let sent = chat
+        .read(|store| store.history("101").messages.pop())
+        .unwrap();
+    assert_eq!(sent.state, SendState::Sent);
+    assert_eq!(sent.message.id, "900000000000000000");
+    // It is gone from the unsent ones, so it cannot be sent twice.
+    assert_eq!(chat.retry(nonce).await, Err(EngineError::NotFound));
+
+    let requests = api.received_requests().await.unwrap();
+    let nonces: Vec<Value> = requests
+        .iter()
+        .filter(|request| request.url.path() == route)
+        .map(|request| request.body_json::<Value>().unwrap()["nonce"].clone())
+        .collect();
+    assert!(nonces.len() >= 2);
+    assert!(nonces.iter().all(|sent| sent == nonce));
+}
+
+#[tokio::test]
+async fn logging_out_empties_the_chat_model() {
+    let (_api, chat) = chat(Script::ReadyThenMessage).await;
+    chat.logout().await;
+    let ended = |change: &Change| *change == Change::SessionEnded;
+    let changes = changes_until(&chat, ended).await;
+    assert_eq!(changes.iter().filter(|change| ended(change)).count(), 1);
+    assert!(chat.read(|store| store.guilds().is_empty()));
+}
+
+#[tokio::test]
+async fn a_rejected_session_empties_the_chat_model() {
+    let (_api, chat) = chat(Script::AuthFailed).await;
+    changes_until(&chat, |change| *change == Change::SessionEnded).await;
+    assert!(chat.read(|store| store.me().is_none()));
+}
+
+#[tokio::test]
+async fn closing_ends_a_waiting_reader() {
+    let (_api, chat) = chat(Script::ReadyThenMessage).await;
+    let reader = Arc::clone(&chat);
+    let reading = tokio::spawn(async move { while reader.next_changes().await.is_some() {} });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    chat.close();
+    tokio::time::timeout(Duration::from_secs(5), reading)
+        .await
+        .expect("the reader kept waiting")
+        .unwrap();
 }
 
 #[test]
