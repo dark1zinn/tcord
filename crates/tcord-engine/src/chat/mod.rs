@@ -4,6 +4,7 @@
 //! performs actions, and tells the interface what changed.
 
 mod changes;
+mod clean;
 mod history;
 mod live;
 mod mentions;
@@ -14,6 +15,7 @@ mod tests;
 mod view;
 
 pub use changes::Change;
+pub use clean::{link, to_json};
 pub use live::{Chat, ThreadsLoaded};
 pub use store::ChatStore;
 pub use view::{

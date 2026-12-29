@@ -107,6 +107,23 @@ pub(crate) fn text_or_empty<'de, D: Deserializer<'de>>(
     text(deserializer).map(Option::unwrap_or_default)
 }
 
+/// A web address; any other kind of address counts as missing.
+pub(crate) fn link<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(text(deserializer)?.and_then(|address| crate::chat::link(&address)))
+}
+
+pub(crate) fn link_or_empty<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    link(deserializer).map(Option::unwrap_or_default)
+}
+
+pub(crate) fn required_link<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    link(deserializer)?.ok_or_else(|| serde::de::Error::custom("not a web address"))
+}
+
 /// Whether the field holds an object, whatever is in it.
 pub(crate) fn is_object<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(optional::<D, HashMap<String, IgnoredAny>>(deserializer)?.is_some())
