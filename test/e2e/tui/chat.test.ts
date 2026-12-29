@@ -1,0 +1,122 @@
+/** Chatting in a real pseudo-terminal, with the real engine and a small Discord on this machine. */
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FakeDiscord } from "../../fakes/discord.ts";
+import { DIRECT, GENERAL, LOGIN, MESSAGE_IDS } from "../../fakes/world.ts";
+import { TCORD, type TerminalOptions, TerminalSession } from "./harness.ts";
+
+let discord: FakeDiscord;
+let home: string;
+
+beforeEach(async () => {
+  discord = new FakeDiscord();
+  home = await mkdtemp(join(tmpdir(), "tcord-chat-"));
+  await Bun.write(join(home, ".local/state/tcord/risk-notice-read"), "");
+});
+
+afterEach(async () => {
+  await discord.stop();
+  await rm(home, { recursive: true, force: true });
+});
+
+async function start(options: TerminalOptions = {}): Promise<TerminalSession> {
+  const command = [...TCORD, "--server", discord.apiBase];
+  const tcord = await TerminalSession.start(command, { home, ...options });
+  await tcord.shows("Email or phone number");
+  tcord.paste(LOGIN.login);
+  await tcord.press("Tab");
+  tcord.paste(LOGIN.password);
+  await tcord.press("Enter");
+  await tcord.hides("Password");
+  return tcord;
+}
+
+test("reading, answering, and coming back to the same place", async () => {
+  {
+    await using tcord = await start();
+    await tcord.shows("No channel is open yet.");
+    await tcord.press("Alt+C", "Enter");
+    await tcord.shows("hello");
+    // Keys, their sequences, and the text box.
+    tcord.write("r");
+    await tcord.shows("Reply to A Friend: hello");
+    tcord.write("hi there");
+    await tcord.shows("┃ hi there");
+    await tcord.press("Enter");
+    await tcord.hides("Reply to");
+    await tcord.until("the message", () =>
+      discord.requests.includes(`POST /channels/${DIRECT}/messages`),
+    );
+    discord.receive(DIRECT, "6000", "how are you?");
+    await tcord.shows("how are you?");
+    // A paste with several lines is typed, not sent.
+    tcord.paste("not yet\nfinished");
+    await tcord.shows("┃ finished");
+    await tcord.press("Ctrl+Q");
+    expect(await tcord.exited).toBe(0);
+    expect(tcord.terminal.altScreen).toBe(false);
+  }
+  await using tcord = await start();
+  await tcord.shows("how are you?");
+  await tcord.shows("│ finished");
+}, 20_000);
+
+test("the mouse, and windows of another size", async () => {
+  await using tcord = await start({ cols: 130, rows: 30 });
+  await tcord.shows("Workshop");
+  const click = (text: string): void => {
+    const rows = tcord.text.split("\n");
+    const y = rows.findIndex((row) => row.includes(text));
+    const x = rows[y]!.indexOf(text);
+    tcord.write(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+  };
+  click("Workshop");
+  await tcord.shows("# general");
+  click("# general");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.write("\x1b[<64;100;10M".repeat(10));
+  await tcord.shows("newer messages");
+  await tcord.hides(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.write("G");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.resize(50, 14);
+  await tcord.hides("# general");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.resize(12, 4);
+  await tcord.shows("Tcord");
+  tcord.resize(100, 30);
+  await tcord.shows("# general");
+}, 20_000);
+
+test("messages cannot send commands to the terminal", async () => {
+  await using tcord = await start();
+  await tcord.press("Alt+C", "Enter");
+  await tcord.shows("hello");
+  discord.receive(DIRECT, "6000", "\x1b]0;hijacked\x07\u202ebackwards\x1b[2J end");
+  await tcord.shows("backwards");
+  expect(tcord.output).not.toContain("\x1b]0;hijacked");
+  expect(tcord.output).not.toContain("\u202e");
+});
+
+test("the colours follow the terminal", async () => {
+  for (const [background, color] of [
+    ["#ffffff", "48;2;255;255;255"],
+    ["#101010", "48;2;30;31;34"],
+  ] as const) {
+    const command = [...TCORD, "--server", "http://127.0.0.1:1"];
+    await using tcord = await TerminalSession.start(command, { background });
+    await tcord.shows("Before you log in");
+    expect(tcord.output).toContain(color);
+  }
+});
+
+test("a dropped connection is said so and repaired", async () => {
+  await using tcord = await start();
+  discord.receive(GENERAL, "6000", "ping", true);
+  await tcord.shows("read 1 unread channel");
+  // The next unread channel, without looking for it.
+  tcord.write("n");
+  await tcord.shows("ping");
+});

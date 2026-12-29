@@ -6,6 +6,7 @@ import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
 import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
+import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
@@ -67,6 +68,13 @@ export class FakeEngine implements EnginePort, world.World {
   remembered = false;
   /** Ask for one of these after the password; the right code is 123456. */
   secondFactors: MfaMethod[] = [];
+  /** Channels and servers besides those of the world; add them before connecting. */
+  readonly #more: ChannelItem[] = [];
+  readonly #servers = [world.GUILD];
+  /** Every address has a grey picture. */
+  pictures = false;
+  /** Posts that the next page of a forum brings. */
+  readonly posts: ChannelItem[][] = [];
   /** Every call that Discord would notice, with its first argument. */
   readonly calls: string[] = [];
 
@@ -89,6 +97,15 @@ export class FakeEngine implements EnginePort, world.World {
     if (this.#typing.delete(channelId)) this.#emit({ type: "typing", channelId });
     if (this.#histories.has(channelId)) this.#upsert(received);
     this.#emit({ type: "unread", channelIds: [channelId] });
+  }
+
+  addServer(id: string, name: string): void {
+    this.#servers.push({ id, name });
+  }
+
+  addChannel(item: ChannelItem, messages: ChatMessage[] = []): void {
+    this.#more.push(item);
+    this.#remote.set(item.id, messages);
   }
 
   friendTypes(channelId: string): void {
@@ -278,6 +295,7 @@ export class FakeEngine implements EnginePort, world.World {
           lastMessageId: last(world.DIRECT),
           lastReadId: last(world.DIRECT),
         }),
+        ...structuredClone(this.#more),
       ].map((item) => [item.id, item]),
     );
     this.#histories.clear();
@@ -291,16 +309,16 @@ export class FakeEngine implements EnginePort, world.World {
 
   guilds(): GuildItem[] {
     if (!this.#connected) return [];
-    const channels = this.guildChannels(world.GUILD.id);
-    return [
-      {
-        ...world.GUILD,
+    return this.#servers.map((server) => {
+      const channels = this.guildChannels(server.id);
+      return {
+        ...server,
         icon: null,
         unavailable: false,
         unread: channels.some((item) => item.unread),
         mentions: channels.reduce((sum, item) => sum + item.mentions, 0),
-      },
-    ];
+      };
+    });
   }
 
   guildChannels(guildId: string): ChannelItem[] {
@@ -395,6 +413,12 @@ export class FakeEngine implements EnginePort, world.World {
   async loadThreads(channelId: string): Promise<ThreadsLoaded> {
     await this.#signedIn();
     this.#known(channelId);
+    const page = this.posts.shift() ?? [];
+    for (const post of page) {
+      this.#channels.set(post.id, post);
+      this.#remote.set(post.id, []);
+    }
+    this.#emit({ type: "channels", guildId: this.#channels.get(channelId)?.guildId ?? null });
     return { hasMore: false, nextOffset: 0 };
   }
 
@@ -488,7 +512,11 @@ export class FakeEngine implements EnginePort, world.World {
     this.#known(channelId);
   }
 
-  async prepareImage(): Promise<PreparedImage> {
-    throw fail("notFound");
+  async prepareImage({ url, width, height }: ImageRequest): Promise<PreparedImage> {
+    this.calls.push(`prepareImage ${url}`);
+    if (!this.pictures) throw fail("notFound");
+    const rgba = new Uint8Array(width * height * 4).fill(200);
+    const frames = [{ rgba, milliseconds: 0 }];
+    return { width, height, sourceWidth: width, sourceHeight: height, frames };
   }
 }

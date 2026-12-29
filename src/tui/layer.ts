@@ -7,6 +7,7 @@ import type { Notify } from "../session/errors.ts";
 import type { Session } from "../session/session.ts";
 import type { Canvas } from "./canvas.ts";
 import type { Pictures } from "./images/pictures.ts";
+import type { ActionId } from "./keymap/actions.ts";
 import type { KeyReader } from "./keymap/keymap.ts";
 import type { Key } from "./keymap/keys.ts";
 import type { Theme } from "./theme/themes.ts";
@@ -47,6 +48,12 @@ export interface Host {
   push(layer: Layer): void;
   /** Take a layer away, with everything above it. */
   remove(layer: Layer): void;
+  /** Do what a key would do. */
+  run(action: ActionId): void;
+  /** Put text into the system's clipboard, through the terminal. */
+  copy(text: string): void;
+  /** Open a link in the browser. */
+  openUrl(url: string): void;
   /** Hints for keys that always work. */
   commonHints(): Hint[];
 }

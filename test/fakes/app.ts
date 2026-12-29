@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { defaultSettings, type Settings } from "../../src/core/config/settings.ts";
 import { type Paths, resolvePaths } from "../../src/core/paths.ts";
 import { App } from "../../src/tui/app.ts";
-import { Canvas } from "../../src/tui/canvas.ts";
+import { Canvas, hitAt } from "../../src/tui/canvas.ts";
 import type { Protocol } from "../../src/tui/images/detect.ts";
 import { Pictures } from "../../src/tui/images/pictures.ts";
 import type { Key } from "../../src/tui/keymap/keys.ts";
@@ -37,6 +37,11 @@ export class TestApp implements AsyncDisposable {
   /** Where typing goes on the screen. */
   cursor: { x: number; y: number } | null = null;
   quit = false;
+  /** Of the terminal window. */
+  title = "";
+  readonly copied: string[] = [];
+  /** Links opened in the browser. */
+  readonly opened: string[] = [];
   readonly logged: string[] = [];
 
   private constructor(dir: string, options: TestAppOptions) {
@@ -66,6 +71,12 @@ export class TestApp implements AsyncDisposable {
       }),
       write: () => true,
       redraw: () => {},
+      copy: (text) => {
+        this.copied.push(text);
+        return true;
+      },
+      openUrl: async (url) => void this.opened.push(url),
+      setTitle: (title) => (this.title = title),
       quit: () => (this.quit = true),
       log: (event, error) => this.logged.push(`${event}: ${String(error)}`),
     });
@@ -112,14 +123,7 @@ export class TestApp implements AsyncDisposable {
     canvas.fill(canvas.area, "background");
     this.app.paint(canvas);
     this.cursor = canvas.cursor;
-    this.#click = (x, y) => {
-      canvas.hits
-        .findLast(({ rect, click }) => {
-          const isInside = x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
-          return isInside && click;
-        })
-        ?.click?.(x, y);
-    };
+    this.#click = (x, y) => hitAt(canvas.hits, x, y)?.click?.(x, y);
     return this.surface.text();
   }
 
@@ -141,7 +145,12 @@ export class TestApp implements AsyncDisposable {
   }
 
   press(...keys: Key[]): void {
-    for (const key of keys) this.app.key(key);
+    for (const key of keys) {
+      // People press keys for what they see.
+      void this.text;
+      this.app.key(key);
+    }
+    void this.text;
   }
 
   type(text: string): void {

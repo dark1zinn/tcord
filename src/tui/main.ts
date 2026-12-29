@@ -2,6 +2,7 @@
 import { createCliRenderer } from "@opentui/core";
 import { loadSettings } from "../core/config/settings.ts";
 import { fileLog, type Log } from "../core/log.ts";
+import { openUrl } from "../core/open.ts";
 import type { Paths } from "../core/paths.ts";
 import { type EngineOptions, openEngine } from "../engine/client.ts";
 import { App } from "./app.ts";
@@ -78,13 +79,15 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
     pictures,
     write,
     redraw,
+    copy: (text) => renderer.copyToClipboardOSC52(text),
+    openUrl,
+    setTitle: (title) => renderer.setTerminalTitle(title),
     quit: () => renderer.destroy(),
     log,
   });
   // Also when a signal ends Tcord: while the terminal still listens.
   renderer.on("destroy", () => pictures.clear(write));
   new Screen(renderer, app);
-  renderer.setTerminalTitle("Tcord");
   for (const warning of warnings) app.notify(warning, "warning");
   void app.start();
   try {

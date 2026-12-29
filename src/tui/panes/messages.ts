@@ -1,0 +1,486 @@
+/** The messages of the open channel: what is on screen, what is marked, and scrolling. */
+import { type Hex, mix } from "../../core/color.ts";
+import { t, tn } from "../../core/i18n.ts";
+import { truncate, width, wrapWords } from "../../core/text.ts";
+import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
+import type { Row } from "../../render/line.ts";
+import { isGrouped, type MessageOptions, renderMessage } from "../../render/message.ts";
+import { clockTime, dayLabel, sameDay } from "../../render/time.ts";
+import type { Canvas, Rect } from "../canvas.ts";
+import type { Host } from "../layer.ts";
+import { channelLabel, paintMarker } from "../parts.ts";
+
+/** A line above a message. */
+type Lead = { kind: "blank" } | { kind: "day"; text: string } | { kind: "new"; text: string };
+
+/** A message with its place in the list, counted in rows from the top. */
+interface Block {
+  message: ChatMessage;
+  lead: Lead[];
+  rows: readonly Row[];
+  start: number;
+  end: number;
+}
+
+/** Left of the text: the marker, `@` for mentions, and a space. */
+const INDENT = 3;
+/** Above the first message: where the history begins, or how loading goes. */
+const HEAD_ROWS = 2;
+const SKELETON_AFTER_MS = 300;
+
+/** Ids grow with time, and longer ones are larger. */
+const isNewer = (id: string, other: string): boolean =>
+  id.length === other.length ? id > other : id.length > other.length;
+
+export class Messages {
+  readonly #host: Host;
+  readonly #focus: () => void;
+  readonly #activate: () => void;
+  #channelId: string | null = null;
+  /** The first screenful of this channel was shown. */
+  #arrived = false;
+  /** The marked message; null is whatever is newest. */
+  #cursor: string | null = null;
+  /** The newest message stays in view. */
+  #pinned = true;
+  /** Otherwise the top row, counted from the start of a message. */
+  #anchor: { id: string; offset: number } | null = null;
+  /** The newest message when the user scrolled up. */
+  #left: string | null = null;
+  /** As painted last. */
+  #blocks: Block[] = [];
+  #top = 0;
+  #height = 1;
+  readonly #revealed = new Set<string>();
+  readonly #cache = new WeakMap<ChatMessage, { key: string; rows: Row[] }>();
+  /** Animations run from the moment their message was marked. */
+  #playing: { id: string; since: number } | null = null;
+
+  /** `activate` is called for a click on the marked message. */
+  constructor(host: Host, focus: () => void, activate: () => void) {
+    this.#host = host;
+    this.#focus = focus;
+    this.#activate = activate;
+  }
+
+  // ----- what is marked ----------------------------------------------------------------------
+
+  get #at(): number {
+    const at = this.#blocks.findIndex(({ message }) => message.id === this.#cursor);
+    return at < 0 ? this.#blocks.length - 1 : at;
+  }
+
+  get selected(): ChatMessage | null {
+    return this.#blocks[this.#at]?.message ?? null;
+  }
+
+  #select(at: number): void {
+    const block = this.#blocks[at];
+    this.#cursor = at === this.#blocks.length - 1 ? null : (block?.message.id ?? null);
+  }
+
+  /** Mark a message and show it. Returns false when it is not loaded. */
+  goTo(messageId: string): boolean {
+    const at = this.#blocks.findIndex(({ message }) => message.id === messageId);
+    const block = this.#blocks[at];
+    if (!block) return false;
+    this.#select(at);
+    if (block.start < this.#top || block.end > this.#top + this.#height) {
+      this.#scrollTo(block.start - Math.floor(this.#height / 3));
+    }
+    return true;
+  }
+
+  isRevealed(message: ChatMessage): boolean {
+    return this.#revealed.has(message.id);
+  }
+
+  toggleSpoilers(message: ChatMessage): void {
+    if (!this.#revealed.delete(message.id)) this.#revealed.add(message.id);
+  }
+
+  // ----- scrolling ---------------------------------------------------------------------------
+
+  get height(): number {
+    return this.#height;
+  }
+
+  /** The newest message is in view. */
+  get atBottom(): boolean {
+    return this.#pinned;
+  }
+
+  /** Messages that arrived below what is on screen. */
+  get missed(): number {
+    const left = this.#left;
+    if (this.#pinned || left === null) return 0;
+    return this.#blocks.filter(
+      ({ message }) => message.state === "sent" && isNewer(message.id, left),
+    ).length;
+  }
+
+  get #total(): number {
+    return this.#blocks.at(-1)?.end ?? 0;
+  }
+
+  #scrollTo(row: number): void {
+    const lowest = Math.max(0, this.#total - this.#height);
+    this.#top = Math.max(0, Math.min(row, lowest));
+    if (this.#top >= lowest) {
+      this.#pinned = true;
+      this.#anchor = null;
+      return;
+    }
+    if (this.#pinned) {
+      this.#left =
+        this.#blocks.findLast(({ message }) => message.state === "sent")?.message.id ?? null;
+    }
+    this.#pinned = false;
+    const block = this.#blocks.find(({ end }) => end > this.#top);
+    this.#anchor = (block && { id: block.message.id, offset: this.#top - block.start }) || null;
+  }
+
+  toBottom(): void {
+    this.#cursor = null;
+    this.#pinned = true;
+    this.#anchor = null;
+  }
+
+  toTop(): void {
+    this.#select(0);
+    this.#scrollTo(0);
+  }
+
+  /** Mark the next message, or first show the rest of one that does not fit on the screen. */
+  move(by: number): void {
+    const direction = Math.sign(by);
+    const at = this.#at;
+    const block = this.#blocks[at];
+    if (!block) return;
+    const half = Math.ceil(this.#height / 2);
+    const bottom = this.#top + this.#height;
+    if (direction > 0 && block.end > bottom) {
+      return this.#scrollTo(Math.min(block.end - this.#height, this.#top + half));
+    }
+    if (direction < 0 && block.start < this.#top) {
+      return this.#scrollTo(Math.max(block.start, this.#top - half));
+    }
+    const next = this.#blocks[at + direction];
+    if (!next) {
+      if (direction < 0) this.#scrollTo(0);
+      return;
+    }
+    this.#select(at + direction);
+    const isTall = next.end - next.start > this.#height;
+    if (next.start < this.#top) this.#scrollTo(isTall ? next.end - this.#height : next.start);
+    else if (next.end > bottom) this.#scrollTo(isTall ? next.start : next.end - this.#height);
+  }
+
+  /** Scroll by rows; the marker stays on the screen. */
+  scroll(rows: number): void {
+    const block = this.#blocks[this.#at];
+    if (!block) return;
+    this.#scrollTo(this.#top + rows);
+    const bottom = this.#top + this.#height;
+    if (block.start >= this.#top && block.end <= bottom) return;
+    const whole = this.#blocks.filter(({ start, end }) => start >= this.#top && end <= bottom);
+    const nearest = block.start < this.#top ? whole[0] : whole.at(-1);
+    if (nearest) this.#select(this.#blocks.indexOf(nearest));
+    else if (block.end <= this.#top || block.start >= bottom) {
+      // One message fills the screen.
+      this.#select(this.#blocks.findIndex(({ end }) => end > this.#top));
+    }
+  }
+
+  // ----- layout ------------------------------------------------------------------------------
+
+  #options(canvas: Canvas, columns: number): MessageOptions {
+    const { settings, pictures, keys } = this.#host;
+    const { appearance } = settings;
+    const { protocol } = pictures;
+    const key = (id: "message.retry" | "message.delete"): string =>
+      keys.keymap.hint(id, "messages");
+    return {
+      width: columns,
+      glyphs: canvas.glyphs,
+      density: appearance.message_density,
+      timestamps: appearance.show_timestamps,
+      clock: appearance.time_format,
+      now: Date.now(),
+      background: canvas.theme.background,
+      // A few half blocks do not make a face.
+      avatars: appearance.show_avatars && protocol === "kitty",
+      pictures: appearance.show_images && protocol !== "off",
+      inline: appearance.show_images && protocol === "kitty",
+      cell: pictures.cell,
+      broken: pictures.broken,
+      reveal: false,
+      retryHint: t("{retry} tries again, {discard} discards it.", {
+        retry: key("message.retry"),
+        discard: key("message.delete"),
+      }),
+    };
+  }
+
+  #rowsOf(message: ChatMessage, grouped: boolean, options: MessageOptions, base: string): Row[] {
+    const { state, timestamp, content } = message;
+    const reveal = this.#revealed.has(message.id);
+    const isLate = state === "pending" && options.now - timestamp > 1000;
+    if (state === "pending" && !isLate) this.#host.wake(1001 - (options.now - timestamp));
+    // "5 minutes ago" changes without anybody doing something.
+    const minute = content.includes("<t:") ? Math.floor(options.now / 60_000) : 0;
+    const key = `${base} ${grouped} ${reveal} ${isLate} ${minute}`;
+    const known = this.#cache.get(message);
+    if (known?.key === key) return known.rows;
+    const rows = renderMessage(message, grouped, { ...options, reveal });
+    this.#cache.set(message, { key, rows });
+    return rows;
+  }
+
+  #layout(canvas: Canvas, columns: number): void {
+    const { session, settings, pictures } = this.#host;
+    const { history } = session.view;
+    const options = this.#options(canvas, columns);
+    const { glyphs, now, clock } = options;
+    const base = JSON.stringify([
+      { ...options, glyphs: glyphs.text + glyphs.box, now: 0 },
+      pictures.revision,
+    ]);
+    const { newSince } = session;
+    const isCozy = settings.appearance.message_density === "cozy";
+    const news =
+      newSince === null
+        ? []
+        : history.messages.filter(({ id, state }) => state === "sent" && isNewer(id, newSince));
+    const lastRead = history.messages.find(({ id }) => id === newSince);
+    let start = HEAD_ROWS;
+    this.#blocks = history.messages.map((message, index, all) => {
+      const previous = all[index - 1];
+      const lead: Lead[] = [];
+      if (!previous || !sameDay(previous.timestamp, message.timestamp)) {
+        lead.push({ kind: "day", text: dayLabel(message.timestamp, now) });
+      }
+      if (message === news[0]) {
+        const text = lastRead
+          ? tn("{n} new since {time}", "{n} new since {time}", news.length, {
+              time: clockTime(lastRead.timestamp, clock),
+            })
+          : tn("{n} new", "{n} new", news.length);
+        lead.push({ kind: "new", text });
+      }
+      const grouped = lead.length === 0 && isGrouped(previous, message);
+      if (previous && !grouped && isCozy) lead.unshift({ kind: "blank" });
+      const rows = this.#rowsOf(message, grouped, options, base);
+      const block = { message, lead, rows, start, end: start + lead.length + rows.length };
+      start = block.end;
+      return block;
+    });
+  }
+
+  /** Where the first screenful begins: at the news, if they are more than a screen. */
+  #arrive(): void {
+    this.#arrived = true;
+    this.toBottom();
+    const at = this.#blocks.findIndex(({ lead }) => lead.some(({ kind }) => kind === "new"));
+    const block = this.#blocks[at];
+    if (!block || block.start >= this.#total - this.#height) return;
+    this.#select(at);
+    this.#scrollTo(block.start);
+  }
+
+  /** The top row for the messages there are now. */
+  #place(): void {
+    const anchor = this.#anchor;
+    const block = anchor && this.#blocks.find(({ message }) => message.id === anchor.id);
+    if (this.#pinned || !block) this.#scrollTo(Infinity);
+    else this.#scrollTo(block.start + anchor.offset);
+    // News must not push the marked message off the screen.
+    const marked = this.#cursor !== null && this.#blocks[this.#at];
+    if (this.#pinned && marked && marked.start < this.#top) this.#scrollTo(marked.start);
+  }
+
+  // ----- painting ----------------------------------------------------------------------------
+
+  paint(canvas: Canvas, rect: Rect, focused: boolean): void {
+    const { session } = this.#host;
+    const { channel, history } = session.view;
+    if (!channel) return;
+    if (channel.id !== this.#channelId) {
+      this.#channelId = channel.id;
+      this.#arrived = false;
+      this.#revealed.clear();
+      this.toBottom();
+    }
+    this.#height = rect.h;
+    this.#layout(canvas, rect.w - INDENT - 1);
+    const load = session.loading(channel.id);
+    if (this.#blocks.length === 0) {
+      this.#top = 0;
+      this.#paintNothing(canvas, rect, channelLabel(channel), load);
+      return;
+    }
+    // A message sent before the history came is no reason to stay at the top.
+    if (!this.#arrived && history.loaded) this.#arrive();
+    this.#place();
+    if (this.#top < 10 && (!this.#pinned || this.#total < rect.h)) {
+      // Not while painting: it changes what is painted.
+      queueMicrotask(() => session.loadOlder());
+    }
+    // Few messages sit above the text box, not at the top.
+    const gap = Math.max(0, rect.h - this.#total);
+    canvas.clip(rect, () => {
+      canvas.hit({ rect, wheel: (direction) => this.scroll(3 * direction) });
+      this.#paintHead(canvas, rect, rect.y + gap - this.#top, channelLabel(channel), load);
+      const at = this.#at;
+      this.#blocks.forEach((block, index) => {
+        if (block.end <= this.#top || block.start >= this.#top + rect.h) return;
+        const y = rect.y + gap + block.start - this.#top;
+        this.#paintBlock(canvas, { ...rect, y }, block, index === at, focused);
+      });
+    });
+  }
+
+  #paintHead(
+    canvas: Canvas,
+    rect: Rect,
+    y: number,
+    label: string,
+    load: { older: boolean; failed: string | null } | null,
+  ): void {
+    const { history } = this.#host.session.view;
+    const x = rect.x + INDENT;
+    if (load?.failed) {
+      const retry = this.#host.keys.keymap.hint("message.retry", "messages");
+      const text = t("Could not load messages: {reason} {key} tries again.", {
+        reason: load.failed,
+        key: retry,
+      });
+      canvas.text(x, y, `${canvas.glyphs.warning} ${text}`, "error");
+    } else if (history.hasMoreBefore) {
+      if (load?.older) canvas.text(x, y, t("Loading older messages…"), "muted");
+    } else {
+      canvas.text(x, y, t("This is the beginning of {channel}", { channel: label }), "muted", {
+        bold: true,
+      });
+    }
+  }
+
+  /** Loading, failed and empty never look the same. */
+  #paintNothing(
+    canvas: Canvas,
+    rect: Rect,
+    label: string,
+    load: { since: number; failed: string | null } | null,
+  ): void {
+    const { history } = this.#host.session.view;
+    const x = rect.x + INDENT;
+    const room = rect.w - INDENT - 1;
+    const lines = (from: number, text: string, color: "text" | "muted"): number => {
+      const wrapped = wrapWords(text, room);
+      wrapped.forEach((line, index) => canvas.text(x, from + index, line, color));
+      return from + wrapped.length;
+    };
+    canvas.clip(rect, () => {
+      let y = rect.y + 1;
+      if (load?.failed) {
+        const title = `${canvas.glyphs.warning} ${t("Could not load messages")}`;
+        canvas.text(x, y, title, "error", { bold: true });
+        y = lines(y + 2, load.failed, "text");
+        y = lines(y, t("Your draft is safe."), "muted") + 1;
+        const button = `[ ${t("Try again")} ]`;
+        canvas.text(x, y, button, "accent", { bold: true });
+        canvas.hit({
+          rect: { x, y, w: width(button), h: 1 },
+          click: () => void this.reload(),
+        });
+        return;
+      }
+      if (history.loaded) {
+        canvas.text(x, y, t("This is the beginning of {channel}", { channel: label }), "text", {
+          bold: true,
+        });
+        lines(y + 2, t("No messages yet. Write the first one below."), "muted");
+        return;
+      }
+      const waited = load ? Date.now() - load.since : 0;
+      if (waited < SKELETON_AFTER_MS) {
+        this.#host.wake(SKELETON_AFTER_MS - waited);
+        return;
+      }
+      const { loading } = canvas.glyphs;
+      for (const size of [27, 17]) {
+        canvas.text(x, y, `${loading.repeat(7)}  ${loading.repeat(4)}`, "border");
+        canvas.text(x, y + 1, loading.repeat(Math.min(size, room)), "border");
+        y += 3;
+      }
+      canvas.text(x, y, t("Loading messages…"), "muted");
+    });
+  }
+
+  /** After a failure. Returns false when nothing failed. */
+  reload(): boolean {
+    const { session } = this.#host;
+    const { channel } = session.view;
+    const load = channel && session.loading(channel.id);
+    if (!load?.failed) return false;
+    void session.load(channel!.id, load.older);
+    return true;
+  }
+
+  #paintBlock(canvas: Canvas, rect: Rect, block: Block, marked: boolean, focused: boolean): void {
+    const { x, w } = rect;
+    const { message, lead, rows } = block;
+    let { y } = rect;
+    for (const line of lead) {
+      if (line.kind !== "blank") {
+        const color = line.kind === "new" ? "mention" : "border";
+        canvas.rule(x + 1, y, w - 2, canvas.glyphs.line, color);
+        const text = ` ${truncate(line.text, w - 8)} `;
+        canvas.text(x + 3, y, text, line.kind === "new" ? "mention" : "muted", { bold: true });
+      }
+      y++;
+    }
+    const area = { x, y, w, h: rows.length };
+    if (message.mentionsMe) {
+      const { background, mention } = canvas.theme;
+      const tint: Hex = mix(background, mention, 0.12);
+      canvas.fill(area, tint);
+    }
+    if (marked) paintMarker(canvas, area, focused);
+    if (message.mentionsMe) canvas.text(x + 1, y, "@", "mention", { bold: true });
+    canvas.hit({
+      rect: area,
+      click: () => {
+        if (marked && focused) return this.#activate();
+        this.#select(this.#blocks.indexOf(block));
+        this.#focus();
+      },
+    });
+    const playing = this.#playingFor(message, marked && focused);
+    const base = message.state === "pending" ? "muted" : "text";
+    rows.forEach((row, index) => {
+      const at = y + index;
+      if (at < rect.y - rows.length || !canvas.visible(x, at, 1)) return;
+      const left = x + INDENT;
+      if (row.fill) canvas.fill({ x: left, y: at, w: w - INDENT - 1, h: 1 }, row.fill);
+      canvas.line(left, at, row.spans, base);
+      const { pictures } = this.#host;
+      for (const part of row.pictures ?? []) {
+        pictures.draw(canvas, part.picture, part.row, left + part.x, at, playing);
+      }
+      let column = left;
+      for (const span of row.spans) {
+        if (span.picture) pictures.draw(canvas, span.picture, 0, column, at, playing);
+        column += width(span.text);
+      }
+    });
+  }
+
+  /** How long the animations of a message have been running; null when they stand still. */
+  #playingFor(message: ChatMessage, marked: boolean): number | null {
+    const { animate_media, reduced_motion } = this.#host.settings.appearance;
+    if (!marked || !animate_media || reduced_motion) return null;
+    if (this.#playing?.id !== message.id) this.#playing = { id: message.id, since: Date.now() };
+    return Date.now() - this.#playing.since;
+  }
+}
