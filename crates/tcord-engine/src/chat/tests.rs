@@ -603,7 +603,7 @@ fn names_come_from_embeds_and_forwards_too() {
     );
     let (view, _) = upserted(&changes);
     let names: Vec<&str> = view.names.iter().map(|name| name.name.as_str()).collect();
-    assert_eq!(names, ["eva", "r7", "c10", "c11"]);
+    assert_eq!(names, ["r7", "c10", "eva", "c11"]);
 }
 
 #[test]

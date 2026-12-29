@@ -107,6 +107,9 @@ msgstr "Canais"
 msgid "Check your phone — logging in as {username}"
 msgstr "Verifique seu celular — entrando como {username}"
 
+msgid "Choose…"
+msgstr "Escolher…"
+
 msgid "Code"
 msgstr "Código"
 
@@ -608,6 +611,9 @@ msgstr "Padrão"
 msgid "Tcord can't run slash commands. Everybody will see this as plain text."
 msgstr "O Tcord não executa comandos de barra. Todos verão isto como texto comum."
 
+msgid "Tcord cannot do that yet."
+msgstr "O Tcord ainda não faz isso."
+
 msgid "Tcord is an unofficial client. It signs in with your normal Discord account and identifies itself to Discord as the web client. Discord does not authorise this. Accounts have been limited or suspended while using similar clients, and this could happen to yours, including permanently. Do not use an account you cannot afford to lose. Tcord never acts on its own: every message, reaction or upload is something you did."
 msgstr "O Tcord é um cliente não oficial. Ele entra com a sua conta normal do Discord e se identifica ao Discord como o cliente web. O Discord não autoriza isso. Contas já foram limitadas ou suspensas ao usar clientes parecidos, e isso pode acontecer com a sua, inclusive de forma permanente. Não use uma conta que você não pode perder. O Tcord nunca age sozinho: toda mensagem, reação ou envio foi feito por você."
 
@@ -713,6 +719,9 @@ msgstr "Configurações desconhecidas ignoradas: {keys}"
 msgid "Unnamed conversation"
 msgstr "Conversa sem nome"
 
+msgid "Use its buttons and menus"
+msgstr "Usar os botões e menus dela"
+
 msgid "Verify"
 msgstr "Verificar"
 
@@ -767,8 +776,14 @@ msgstr "Sua sessão expirou. Entre novamente."
 msgid "[a kind of message Tcord does not know yet: {kind}]"
 msgstr "[um tipo de mensagem que o Tcord ainda não conhece: {kind}]"
 
+msgid "[a part Tcord does not know yet: {kind}]"
+msgstr "[uma parte que o Tcord ainda não conhece: {kind}]"
+
 msgid "[spoiler: {name}]"
 msgstr "[spoiler: {name}]"
+
+msgid "[spoiler]"
+msgstr "[spoiler]"
 
 msgid "[sticker: {name}]"
 msgstr "[figurinha: {name}]"
@@ -794,6 +809,9 @@ msgstr "ver os canais"
 msgid "browse servers"
 msgstr "ver os servidores"
 
+msgid "button"
+msgstr "botão"
+
 msgid "cancel"
 msgstr "cancelar"
 
@@ -815,8 +833,14 @@ msgstr "fechar"
 msgid "commands"
 msgstr "comandos"
 
+msgid "deleted emoji"
+msgstr "emoji excluído"
+
 msgid "direct message"
 msgstr "mensagem direta"
+
+msgid "file"
+msgstr "arquivo"
 
 msgid "filter"
 msgstr "filtrar"

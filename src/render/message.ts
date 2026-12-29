@@ -2,11 +2,13 @@
 import { fromNumber, readable } from "../core/color.ts";
 import { t, tn } from "../core/i18n.ts";
 import { truncate, width } from "../core/text.ts";
+import type { Attachment } from "../engine/generated/Attachment.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { Embed } from "../engine/generated/Embed.ts";
 import type { Snapshot } from "../engine/generated/Snapshot.ts";
 import type { Sticker } from "../engine/generated/Sticker.ts";
 import * as cdn from "./cdn.ts";
+import { componentRows, flat, isHidden, isInteractive, linksIn, textOf } from "./component.ts";
 import { embedPicture, embedRows } from "./embed.ts";
 import { fileRows, isSpoiler } from "./files.ts";
 import { type Line, type Picture, type Row, type Span, wrap } from "./line.ts";
@@ -40,6 +42,8 @@ const REPLY = 19;
 /** Flags of a message: only this user sees it, and the app has not answered yet. */
 const EPHEMERAL = 1 << 6;
 const LOADING = 1 << 7;
+/** The components are the whole message, and show its files where they belong. */
+const COMPONENTS_V2 = 1 << 15;
 
 /** Whether it follows the message before without a space and a header. So do notices in a row. */
 export function isGrouped(previous: ChatMessage | undefined, message: ChatMessage): boolean {
@@ -86,11 +90,12 @@ class Renderer {
 
   /** Everything below the text. */
   #attached(): Row[] {
-    const { stickers, attachments, embeds, snapshots } = this.#message;
+    const { stickers, embeds, components, snapshots } = this.#message;
     return [
       ...stickers.flatMap((sticker) => this.#sticker(sticker)),
-      ...attachments.flatMap((attachment) => fileRows(attachment, this.#page)),
+      ...filesOf(this.#message).flatMap((file) => fileRows(file, this.#page)),
       ...withoutPacked(embeds).flatMap((embed) => this.#embed(embed)),
+      ...componentRows(components, this.#page),
       ...snapshots.flatMap((snapshot) => this.#forward(snapshot)),
     ];
   }
@@ -259,8 +264,10 @@ class Renderer {
   }
 
   get #isEmpty(): boolean {
-    const { content, stickers, attachments, embeds, snapshots, thread } = this.#message;
-    const parts = [stickers, attachments, embeds, snapshots].some((list) => list.length > 0);
+    const { content, stickers, embeds, components, snapshots, thread } = this.#message;
+    const parts = [stickers, filesOf(this.#message), embeds, components, snapshots].some(
+      (list) => list.length > 0,
+    );
     return !content.trim() && !parts && !thread;
   }
 
@@ -353,7 +360,6 @@ const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
   timestamp: snapshot.timestamp ?? message.timestamp,
   editedTimestamp: null,
   kind: 0,
-  flags: 0,
   referenced: null,
   origin: null,
   snapshots: [],
@@ -361,7 +367,7 @@ const copyOf = (message: ChatMessage, snapshot: Snapshot): ChatMessage => ({
   state: "sent",
 });
 
-type Content = Pick<Snapshot, "content" | "embeds" | "attachments"> & {
+type Content = Pick<Snapshot, "content" | "flags" | "embeds" | "attachments" | "components"> & {
   snapshots?: readonly Snapshot[];
   kind?: number;
   referenced?: Content | null;
@@ -374,6 +380,9 @@ const layers = (message: Content): Content[] => [
   ...(message.kind === THREAD_STARTER && message.referenced ? layers(message.referenced) : []),
 ];
 
+const filesOf = ({ flags, attachments }: Pick<Content, "flags" | "attachments">): Attachment[] =>
+  flags & COMPONENTS_V2 ? [] : attachments;
+
 const embedTexts = ({ title, description, fields }: Embed): string[] => [
   title ?? "",
   description ?? "",
@@ -383,10 +392,14 @@ const embedTexts = ({ title, description, fields }: Embed): string[] => [
 /** The text to copy or to quote: what was written, else what is in embeds and files. */
 export const plainOf = (message: Content): string =>
   layers(message)
-    .flatMap(({ content, embeds, attachments }) =>
+    .flatMap(({ content, embeds, components, attachments }) =>
       content.trim()
         ? [content]
-        : [...embeds.flatMap(embedTexts), ...attachments.map(({ filename }) => filename)],
+        : [
+            ...embeds.flatMap(embedTexts),
+            ...flat(components).map(textOf),
+            ...attachments.map(({ filename }) => filename),
+          ],
     )
     .filter((text) => text.trim() !== "")
     .join("\n");
@@ -394,10 +407,17 @@ export const plainOf = (message: Content): string =>
 /** Whether something is hidden until the reader asks for it. */
 export const hasSpoilers = (message: Content): boolean =>
   layers(message).some(
-    ({ content, embeds, attachments }) =>
+    ({ content, embeds, components, attachments }) =>
       attachments.some(isSpoiler) ||
-      [content, ...embeds.flatMap(embedTexts)].some((text) => /\|\|.+?\|\|/s.test(text)),
+      flat(components).some(isHidden) ||
+      [content, ...embeds.flatMap(embedTexts), ...flat(components).map(textOf)].some((text) =>
+        /\|\|.+?\|\|/s.test(text),
+      ),
   );
+
+/** Whether it has buttons or menus that Tcord cannot use. */
+export const hasControls = (message: Content): boolean =>
+  layers(message).some(({ components }) => flat(components).some(isInteractive));
 
 /** Every link of a message, once each: in its texts, its files and its embeds. */
 export function linksOf(message: Content, options: MarkdownOptions): string[] {
@@ -405,7 +425,7 @@ export function linksOf(message: Content, options: MarkdownOptions): string[] {
     markdown(text, options).flatMap(({ spans, code }) =>
       code ? [] : spans.flatMap(({ link }) => link ?? []),
     );
-  const links = layers(message).flatMap(({ content, embeds, attachments }) => [
+  const links = layers(message).flatMap(({ content, embeds, components, attachments }) => [
     ...inText(content),
     ...attachments.map(({ url }) => url),
     ...embeds.flatMap((embed) => [
@@ -413,6 +433,7 @@ export function linksOf(message: Content, options: MarkdownOptions): string[] {
       ...embedTexts(embed).flatMap(inText),
       ...(embed.kind === "rich" ? [embed.image?.url ?? ""] : []),
     ]),
+    ...flat(components).flatMap((one) => [...inText(textOf(one)), ...linksIn(one)]),
   ]);
   return [...new Set(links)].filter((url) => url !== "");
 }

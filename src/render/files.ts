@@ -28,9 +28,10 @@ export function duration(seconds: number): string {
 export const isSpoiler = ({ spoiler, filename }: Attachment): boolean =>
   spoiler || filename.startsWith("SPOILER_");
 
-export function fileRows(item: Attachment, page: Page): Row[] {
+export function fileRows(item: Attachment, page: Page, box = PICTURE_BOX): Row[] {
   const { glyphs, cell, reveal } = page.options;
-  const size = ` (${humanSize(item.size)})`;
+  // Discord does not say the size of a picture in a layout.
+  const size = item.size > 0 ? ` (${humanSize(item.size)})` : "";
   if (isSpoiler(item) && !reveal) {
     const name = truncate(item.filename, Math.max(1, page.width - 12 - width(size)));
     const text = `${glyphs.hidden} ${t("[spoiler: {name}]", { name })}${size}`;
@@ -41,14 +42,17 @@ export function fileRows(item: Attachment, page: Page): Row[] {
     const link = item.url ? { link: item.url } : {};
     return [textRow({ text: truncate(text, page.width), fg: "link", ...link })];
   }
-  const isPicture = /^image\/(png|jpeg|gif|webp)$/.test(item.contentType ?? "");
+  // Without a type, only something with a size in pixels can be a picture.
+  const isPicture = /^image\/(png|jpeg|gif|webp)$/.test(
+    item.contentType ?? (item.width ? "image/png" : ""),
+  );
   if (isPicture && item.width && item.height) {
-    const cells = page.fit(item.width, item.height, PICTURE_BOX);
+    const cells = page.fit(item.width, item.height, box);
     const remote = cdn.attachment(item, cells.cols * cell.width, cells.rows * cell.height);
     if (page.canDraw(remote.url)) return pictureRows({ ...remote, ...cells, fit: "contain" });
   }
   const name: Span = {
-    text: truncate(item.filename, Math.max(1, page.width - 2 - width(size))),
+    text: truncate(item.filename || t("file"), Math.max(1, page.width - 2 - width(size))),
     fg: "link",
     underline: true,
     ...(item.url && { link: item.url }),

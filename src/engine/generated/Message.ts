@@ -2,6 +2,7 @@
 import type { Attachment } from "./Attachment";
 import type { Call } from "./Call";
 import type { Channel } from "./Channel";
+import type { Component } from "./Component";
 import type { Embed } from "./Embed";
 import type { Member } from "./Member";
 import type { Origin } from "./Origin";
@@ -22,7 +23,11 @@ flags: number,
 /**
  * Mentioned users.
  */
-mentions: Array<User>, mentionRoleIds: Array<string>, mentionEveryone: boolean, attachments: Array<Attachment>, embeds: Array<Embed>, stickers: Array<Sticker>, 
+mentions: Array<User>, mentionRoleIds: Array<string>, mentionEveryone: boolean, attachments: Array<Attachment>, embeds: Array<Embed>, 
+/**
+ * The layout, buttons and menus of an app.
+ */
+components: Array<Component>, stickers: Array<Sticker>, 
 /**
  * The message this one replies to, when Discord sent it along.
  */

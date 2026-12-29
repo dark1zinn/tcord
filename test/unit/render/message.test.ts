@@ -5,7 +5,14 @@ import type { ChatMessage } from "../../../src/engine/generated/ChatMessage.ts";
 import * as cdn from "../../../src/render/cdn.ts";
 import { lineWidth, plainText, type Row, wrap } from "../../../src/render/line.ts";
 import { humanSize } from "../../../src/render/files.ts";
-import { isGrouped, linksOf, plainOf, renderMessage } from "../../../src/render/message.ts";
+import {
+  hasControls,
+  hasSpoilers,
+  isGrouped,
+  linksOf,
+  plainOf,
+  renderMessage,
+} from "../../../src/render/message.ts";
 import type { MessageOptions } from "../../../src/render/page.ts";
 import { dayLabel } from "../../../src/render/time.ts";
 import { attachment, embed, message, snapshot, user } from "../../fakes/build.ts";
@@ -257,6 +264,73 @@ describe("the parts of a message", () => {
     expect(text(render(say("psst", { flags: 1 << 6 })))).toEndWith("psst\nOnly you can see this.");
   });
 
+  test("a layout is shown with all of its parts", () => {
+    const button = {
+      type: "button" as const,
+      label: null,
+      emoji: null,
+      url: null,
+      disabled: false,
+    };
+    const logo = attachment("logo.png", { size: 0, description: "Our logo" });
+    const app = say("", {
+      flags: 1 << 15,
+      // They belong where the layout puts them.
+      attachments: [attachment("game.zip")],
+      components: [
+        {
+          type: "container",
+          color: 0xff0000,
+          spoiler: false,
+          components: [
+            {
+              type: "section",
+              components: [{ type: "text", content: "## Update\nSee <#11> https://a.test" }],
+              accessory: { type: "gallery", items: [logo] },
+            },
+            { type: "separator", divider: true },
+            { type: "file", file: attachment("game.zip", { size: 2048 }) },
+            { type: "container", components: [], color: null, spoiler: true },
+          ],
+        },
+        {
+          type: "row",
+          components: [
+            { ...button, label: "Accept", emoji: { id: null, name: "👍", animated: false } },
+            { ...button, label: "Docs", url: "https://docs.test/" },
+            { ...button, emoji: { id: "1", name: "cat", animated: false } },
+          ],
+        },
+        { type: "row", components: [{ type: "menu", placeholder: "Pick one", disabled: false }] },
+        { type: "unknown", kind: 99 },
+      ],
+      names: [{ kind: "channel", id: "11", name: "news", color: null }],
+    });
+    expect(text(render(app))).toBe(
+      [
+        "Ana  15:30",
+        "│ Update",
+        "│ See #news https://a.test",
+        "│ ▤ logo.png",
+        "│   Our logo",
+        `│ ${"─".repeat(38)}`,
+        "│ ▤ game.zip (2.0 KB)",
+        "│ │ █ [spoiler]",
+        "[ 👍 Accept ] [ Docs ] [ :cat: ]",
+        "[ Pick one ▾ ]",
+        "! [a part Tcord does not know yet: 99]",
+      ].join("\n"),
+    );
+    expect(text(render(app, { width: 16 }))).toContain("[ 👍 Accept ]\n[ Docs ]\n[ :cat: ]");
+    expect(linksOf(app, { ...OPTIONS, names: [] })).toContain("https://docs.test/");
+    expect(plainOf(app)).toStartWith("## Update");
+    expect([hasControls(app), hasSpoilers(app)]).toEqual([true, true]);
+    // The same in a forward.
+    const { content, flags, components, attachments } = app;
+    const copy = snapshot(content, { flags, components, attachments });
+    expect(text(render(say("", { snapshots: [copy] })))).toContain("│ [ 👍 Accept ] [ Docs ]");
+  });
+
   test("a compact message starts on the author's line", () => {
     const sent = say("one two three four five six seven eight");
     expect(text(render(sent, { density: "compact", width: 26 }))).toBe(
@@ -400,6 +474,20 @@ test("no row is wider than allowed, whatever the message holds", () => {
       authorName: content,
       attachments: files,
       embeds: [parts],
+      components: [
+        { type: "text", content },
+        {
+          type: "container",
+          color: 1,
+          spoiler: false,
+          components: [
+            { type: "gallery", items: files },
+            { type: "separator", divider: true },
+            { type: "button", label: content, emoji: null, url: null, disabled: true },
+            { type: "menu", placeholder: content, disabled: false },
+          ],
+        },
+      ],
       snapshots: [snapshot(content, { attachments: files, embeds: [parts] })],
       stickers: [{ id: "1", name: content, format: 3 }],
       state: "failed",

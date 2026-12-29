@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Channel, Member, Timestamp, User, de};
+use super::{Channel, Component, Member, Timestamp, User, de};
 use crate::error::Result;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -209,6 +209,8 @@ pub struct Origin {
 pub struct Snapshot {
     #[serde(default, deserialize_with = "de::text_or_empty")]
     pub content: String,
+    #[serde(default, deserialize_with = "de::or_default")]
+    pub flags: u32,
     #[serde(
         default,
         deserialize_with = "de::optional_time",
@@ -222,6 +224,9 @@ pub struct Snapshot {
     pub attachments: Vec<Attachment>,
     #[serde(default, deserialize_with = "de::list")]
     pub embeds: Vec<Embed>,
+    /// The layout, buttons and menus of an app.
+    #[serde(default, deserialize_with = "de::list")]
+    pub components: Vec<Component>,
     #[serde(
         rename(deserialize = "sticker_items"),
         default,
@@ -334,6 +339,9 @@ pub struct Message {
     pub attachments: Vec<Attachment>,
     #[serde(default, deserialize_with = "de::list")]
     pub embeds: Vec<Embed>,
+    /// The layout, buttons and menus of an app.
+    #[serde(default, deserialize_with = "de::list")]
+    pub components: Vec<Component>,
     #[serde(
         rename(deserialize = "sticker_items"),
         default,
@@ -391,19 +399,29 @@ pub struct Message {
 
 impl Message {
     /// Every text that can hold mentions.
-    pub(crate) fn texts(&self) -> impl Iterator<Item = &str> {
-        let snapshots = &self.snapshots;
-        let embeds = snapshots
+    pub(crate) fn texts(&self) -> Vec<&str> {
+        let mut texts = Vec::new();
+        let copies = self
+            .snapshots
             .iter()
-            .flat_map(|snapshot| &snapshot.embeds)
-            .chain(&self.embeds);
-        let in_embeds = embeds.flat_map(|embed| {
-            let fields = embed.fields.iter().map(|field| field.value.as_str());
-            embed.description.as_deref().into_iter().chain(fields)
-        });
-        std::iter::once(self.content.as_str())
-            .chain(snapshots.iter().map(|snapshot| snapshot.content.as_str()))
-            .chain(in_embeds)
+            .map(|copy| (&copy.content, &copy.embeds, &copy.components));
+        for (content, embeds, components) in
+            std::iter::once((&self.content, &self.embeds, &self.components)).chain(copies)
+        {
+            texts.push(content.as_str());
+            for embed in embeds {
+                texts.extend(embed.description.as_deref());
+                texts.extend(embed.fields.iter().map(|field| field.value.as_str()));
+            }
+            for component in components {
+                component.walk(&mut |component| {
+                    if let Component::Text { content } = component {
+                        texts.push(content);
+                    }
+                });
+            }
+        }
+        texts
     }
 
     pub fn from_value(value: &Value) -> Result<Self> {

@@ -107,6 +107,9 @@ msgstr ""
 msgid "Check your phone — logging in as {username}"
 msgstr ""
 
+msgid "Choose…"
+msgstr ""
+
 msgid "Code"
 msgstr ""
 
@@ -608,6 +611,9 @@ msgstr ""
 msgid "Tcord can't run slash commands. Everybody will see this as plain text."
 msgstr ""
 
+msgid "Tcord cannot do that yet."
+msgstr ""
+
 msgid "Tcord is an unofficial client. It signs in with your normal Discord account and identifies itself to Discord as the web client. Discord does not authorise this. Accounts have been limited or suspended while using similar clients, and this could happen to yours, including permanently. Do not use an account you cannot afford to lose. Tcord never acts on its own: every message, reaction or upload is something you did."
 msgstr ""
 
@@ -713,6 +719,9 @@ msgstr ""
 msgid "Unnamed conversation"
 msgstr ""
 
+msgid "Use its buttons and menus"
+msgstr ""
+
 msgid "Verify"
 msgstr ""
 
@@ -767,7 +776,13 @@ msgstr ""
 msgid "[a kind of message Tcord does not know yet: {kind}]"
 msgstr ""
 
+msgid "[a part Tcord does not know yet: {kind}]"
+msgstr ""
+
 msgid "[spoiler: {name}]"
+msgstr ""
+
+msgid "[spoiler]"
 msgstr ""
 
 msgid "[sticker: {name}]"
@@ -794,6 +809,9 @@ msgstr ""
 msgid "browse servers"
 msgstr ""
 
+msgid "button"
+msgstr ""
+
 msgid "cancel"
 msgstr ""
 
@@ -815,7 +833,13 @@ msgstr ""
 msgid "commands"
 msgstr ""
 
+msgid "deleted emoji"
+msgstr ""
+
 msgid "direct message"
+msgstr ""
+
+msgid "file"
 msgstr ""
 
 msgid "filter"

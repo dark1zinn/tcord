@@ -321,6 +321,7 @@ impl Chat {
                 mention_everyone: false,
                 attachments: Vec::new(),
                 embeds: Vec::new(),
+                components: Vec::new(),
                 stickers: Vec::new(),
                 referenced,
                 origin: None,

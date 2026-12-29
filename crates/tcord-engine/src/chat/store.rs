@@ -554,7 +554,7 @@ impl ChatStore {
 
     fn names(&self, message: &Message) -> Vec<NameRef> {
         let guild_id = message.guild_id.as_deref();
-        let mut wanted = mentioned(message.texts());
+        let mut wanted = mentioned(message.texts().into_iter());
         let origin = message.origin.as_ref();
         if let Some(channel_id) = origin.and_then(|origin| origin.channel_id.as_deref())
             && !wanted.contains(&(NameKind::Channel, channel_id))

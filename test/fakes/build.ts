@@ -77,6 +77,8 @@ export const snapshot = (content: string, fields: Partial<Snapshot> = {}): Snaps
   mentions: [],
   attachments: [],
   embeds: [],
+  components: [],
+  flags: 0,
   stickers: [],
   ...fields,
 });
@@ -107,6 +109,7 @@ export const message = (
   mentionsMe: false,
   attachments: [],
   embeds: [],
+  components: [],
   stickers: [],
   referenced: null,
   origin: null,

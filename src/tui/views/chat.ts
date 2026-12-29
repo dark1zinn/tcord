@@ -3,7 +3,7 @@ import { t, tn } from "../../core/i18n.ts";
 import { truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
-import { hasSpoilers, linksOf, plainOf } from "../../render/message.ts";
+import { hasControls, hasSpoilers, linksOf, plainOf } from "../../render/message.ts";
 import { MAX_MESSAGE } from "../../session/session.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import type { ActionId } from "../keymap/actions.ts";
@@ -383,6 +383,10 @@ export class Chat implements Layer {
         run: () => this.#askToDelete(message),
       },
     ];
+    if (hasControls(message)) {
+      const blocked = t("Tcord cannot do that yet.");
+      items.push({ text: t("Use its buttons and menus"), blocked, run: () => {} });
+    }
     if (hasSpoilers(message)) {
       items.push({
         text: this.#messages.isRevealed(message) ? t("Hide spoilers") : t("Show spoilers"),
