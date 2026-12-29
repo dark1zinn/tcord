@@ -3,6 +3,7 @@
  * registered on the way, so they always match the screen. Copied from `wv` and reduced.
  */
 import { type OptimizedBuffer, RGBA, TextAttributes } from "@opentui/core";
+import type { Hex } from "../core/color.ts";
 import { cells, skipCells, takeCells, truncate, width } from "../core/text.ts";
 import type { Glyphs } from "../core/glyphs.ts";
 import type { Color, Line, TextStyle, Token } from "../render/line.ts";
@@ -115,6 +116,20 @@ export class Canvas {
       at += width(span.text);
     }
     return at - x;
+  }
+
+  /** Which of `count` cells from `x` on lie inside the area: the first one and how many. */
+  visible(x: number, y: number, count: number): [from: number, count: number] | null {
+    const { x: left, y: top, w, h } = this.#area;
+    if (y < top || y >= top + h) return null;
+    const from = Math.max(0, left - x);
+    const visible = Math.min(count, left + w - x) - from;
+    return visible > 0 ? [from, visible] : null;
+  }
+
+  /** Cells of a picture. The caller cuts them to what is `visible`. */
+  raw(x: number, y: number, text: string, fg: Hex, bg?: Hex): void {
+    this.surface.drawText(text, x, y, ink(fg), bg && ink(bg));
   }
 
   /** Text that ends before column `right`. Returns the column it starts in. */
