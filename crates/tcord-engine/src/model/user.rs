@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::de;
@@ -18,8 +18,24 @@ pub struct User {
     /// Avatar hash (`a_` prefix when animated).
     #[serde(default, deserialize_with = "de::text")]
     pub avatar: Option<String>,
+    /// Asset hash of the picture drawn over the avatar.
+    #[serde(
+        rename(deserialize = "avatar_decoration_data"),
+        default,
+        deserialize_with = "decoration"
+    )]
+    pub avatar_decoration: Option<String>,
     #[serde(default, deserialize_with = "de::or_default")]
     pub bot: bool,
+}
+
+fn decoration<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Decoration {
+        #[serde(default, deserialize_with = "de::text")]
+        asset: Option<String>,
+    }
+    Ok(de::optional::<D, Decoration>(deserializer)?.and_then(|decoration| decoration.asset))
 }
 
 impl User {

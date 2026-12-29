@@ -18,7 +18,7 @@ pub use auth::{
 };
 pub use chat::{Change, Chat};
 pub use error::{EngineError, Result};
-pub use media::HostPolicy;
+pub use media::{HostPolicy, ImageFrame, ImageRequest, PreparedImage};
 pub use model::{
     Attachment, Channel, ChannelKind, Embed, EmbedMedia, Guild, Member, Message, MessageReference,
     PermissionOverwrite, Role, Sticker, ThreadMetadata, Timestamp, User,

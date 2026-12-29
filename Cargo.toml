@@ -39,6 +39,16 @@ opt-level = 3
 [profile.dev.package.crypto-primes]
 opt-level = 3
 
+# Decoding pictures is too slow to test unoptimized.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.gif]
+opt-level = 3
+
+[profile.dev.package.weezl]
+opt-level = 3
+
 [profile.release]
 strip = true
 lto = "thin"

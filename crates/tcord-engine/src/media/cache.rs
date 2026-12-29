@@ -1,126 +1,55 @@
-//! Download of Discord-hosted media (avatars, icons, emojis, stickers, attachments) with a
-//! size-capped on-disk cache.
-//!
-//! Cached files are private to the user and are deleted when the session ends.
-//!
-//! Only Discord's CDN and media proxy hosts are fetched, so message content can never make
-//! the client contact arbitrary servers (which would leak the user's IP address).
+//! Files of downloaded media. They are private to the user, limited in size, and deleted when
+//! the session ends.
 
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
-use futures_util::StreamExt;
-use reqwest::{Client, Url, redirect};
 use rsa::sha2::{Digest, Sha256};
+use url::Url;
 
-use crate::error::{EngineError, Result};
-use crate::identity;
-
-/// Largest single download accepted.
-pub const MAX_MEDIA_BYTES: usize = 16 * 1024 * 1024;
 /// Total cache size before the least recently used files are evicted.
 const CACHE_LIMIT_BYTES: u64 = 256 * 1024 * 1024;
-/// Redirects followed for one download (each target is host-checked).
-const MAX_REDIRECTS: usize = 5;
 /// Signed attachment parameters; they change on every refresh, so they are not part of the key.
 const VOLATILE_PARAMS: [&str; 3] = ["ex", "is", "hm"];
 
-/// Which hosts may be fetched.
-#[derive(Clone, Debug)]
-pub enum HostPolicy {
-    /// `cdn.discordapp.com`, `media.discordapp.net` and `*.discordapp.net` over HTTPS.
-    Discord,
-    /// Any host. Only compiled for the engine's own tests (`test-hosts` feature).
-    #[cfg(feature = "test-hosts")]
-    Any,
-    /// Only these `host:port` origins (`test-hosts` feature).
-    #[cfg(feature = "test-hosts")]
-    Origins(Vec<String>),
-}
-
-impl HostPolicy {
-    fn allows(&self, url: &Url) -> bool {
-        match self {
-            #[cfg(feature = "test-hosts")]
-            Self::Any => true,
-            #[cfg(feature = "test-hosts")]
-            Self::Origins(origins) => url
-                .host_str()
-                .zip(url.port_or_known_default())
-                .is_some_and(|(host, port)| origins.contains(&format!("{host}:{port}"))),
-            Self::Discord => {
-                url.scheme() == "https"
-                    && url.host_str().is_some_and(|host| {
-                        host == "cdn.discordapp.com"
-                            || host == "media.discordapp.net"
-                            || host.ends_with(".discordapp.net")
-                    })
-            }
-        }
-    }
-}
-
-pub struct MediaCache {
-    client: Client,
-    dir: Option<PathBuf>,
-    policy: HostPolicy,
+pub(super) struct DiskCache {
+    dir: PathBuf,
     /// Numbers temporary files.
     writes: AtomicU32,
     /// Bytes in the cache directory (`None` until first measured). Held while files change.
     usage: Arc<Mutex<Option<u64>>>,
     /// Increases every time the cache is cleared.
     epoch: Arc<AtomicU64>,
-    limit: u64,
 }
 
-impl MediaCache {
-    pub fn new(dir: Option<PathBuf>, policy: HostPolicy) -> Result<Self> {
-        // Every hop must pass the same host check as the original URL; a refused redirect is
-        // returned as-is (a 3xx, mapped to an error) without contacting its target.
-        let hops = policy.clone();
-        let redirects = redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() < MAX_REDIRECTS && hops.allows(attempt.url()) {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        });
-        let client = Client::builder()
-            .timeout(Duration::from_secs(30))
-            .connect_timeout(Duration::from_secs(10))
-            .user_agent(identity::user_agent())
-            .redirect(redirects)
-            .build()
-            .map_err(|error| EngineError::Network(error.to_string()))?;
-        Ok(Self {
-            client,
+impl DiskCache {
+    pub(super) fn new(dir: PathBuf) -> Self {
+        Self {
             dir,
-            policy,
             writes: AtomicU32::new(0),
-            usage: Arc::new(Mutex::new(None)),
+            usage: Arc::default(),
             epoch: Arc::default(),
-            limit: CACHE_LIMIT_BYTES,
-        })
+        }
     }
 
-    /// The current epoch; [`Self::clear`] ends it.
-    pub fn epoch(&self) -> u64 {
+    pub(super) fn epoch(&self) -> u64 {
         self.epoch.load(Ordering::SeqCst)
     }
 
+    pub(super) fn path(&self, url: &Url) -> PathBuf {
+        self.dir.join(cache_key(url))
+    }
+
     /// Delete every cached file. Downloads of an earlier epoch are no longer stored.
-    pub fn clear(&self) -> std::io::Result<()> {
+    pub(super) fn clear(&self) -> std::io::Result<()> {
         self.epoch.fetch_add(1, Ordering::SeqCst);
-        let Some(dir) = &self.dir else {
-            return Ok(());
-        };
         // Wait for a file being written, which then gets deleted as well.
         let mut usage = self.usage.lock().unwrap_or_else(|error| error.into_inner());
         *usage = None;
-        let entries = match std::fs::read_dir(dir) {
+        let entries = match std::fs::read_dir(&self.dir) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
             entries => entries?,
         };
@@ -136,73 +65,11 @@ impl MediaCache {
         result
     }
 
-    /// Bytes of `url`, from the cache when present. A download is stored when `epoch` is given
-    /// and has not ended.
-    pub async fn fetch(&self, url: &str, epoch: Option<u64>) -> Result<Vec<u8>> {
-        let parsed =
-            Url::parse(url).map_err(|error| EngineError::InvalidInput(error.to_string()))?;
-        if !self.policy.allows(&parsed) {
-            return Err(EngineError::InvalidInput(format!(
-                "media host not allowed: {}",
-                parsed.host_str().unwrap_or("")
-            )));
-        }
-        let path = self.dir.as_ref().map(|dir| dir.join(cache_key(&parsed)));
-        if let Some(path) = &path
-            && let Some(bytes) = read_cached(path).await
-        {
-            return Ok(bytes);
-        }
-        let bytes = self.download(parsed).await?;
-        if let (Some(path), Some(epoch)) = (path, epoch) {
-            self.store(path, bytes.clone(), epoch).await;
-        }
-        Ok(bytes)
-    }
-
-    async fn download(&self, url: Url) -> Result<Vec<u8>> {
-        let response = self
-            .client
-            .get(url)
-            .send()
-            .await
-            .map_err(|error| EngineError::Network(error.to_string()))?;
-        let status = response.status().as_u16();
-        match status {
-            200..=299 => {}
-            404 => return Err(EngineError::NotFound),
-            403 => return Err(EngineError::Forbidden { code: None }),
-            _ => {
-                return Err(EngineError::Http {
-                    status,
-                    code: None,
-                    message: "media download failed".into(),
-                });
-            }
-        }
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_MEDIA_BYTES as u64)
-        {
-            return Err(EngineError::InvalidInput("media too large".into()));
-        }
-        let mut bytes = Vec::new();
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| EngineError::Network(error.to_string()))?;
-            if bytes.len() + chunk.len() > MAX_MEDIA_BYTES {
-                return Err(EngineError::InvalidInput("media too large".into()));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(bytes)
-    }
-
-    async fn store(&self, path: PathBuf, bytes: Vec<u8>, epoch: u64) {
+    /// Keep `bytes` unless `epoch` has ended.
+    pub(super) async fn store(&self, path: PathBuf, bytes: Vec<u8>, epoch: u64) {
         let write = self.writes.fetch_add(1, Ordering::Relaxed);
         let usage = Arc::clone(&self.usage);
         let current = Arc::clone(&self.epoch);
-        let limit = self.limit;
         // Cache failures only cost a re-download, so they are ignored.
         let _ = tokio::task::spawn_blocking(move || {
             let Some(dir) = path.parent() else {
@@ -225,7 +92,13 @@ impl MediaCache {
                 let _ = std::fs::remove_file(&temporary);
                 return;
             }
-            enforce_budget(&mut usage, dir, bytes.len() as u64, replaced, limit);
+            enforce_budget(
+                &mut usage,
+                dir,
+                bytes.len() as u64,
+                replaced,
+                CACHE_LIMIT_BYTES,
+            );
         })
         .await;
     }
@@ -276,7 +149,7 @@ pub fn cache_key(url: &Url) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-async fn read_cached(path: &Path) -> Option<Vec<u8>> {
+pub(super) async fn read_cached(path: &Path) -> Option<Vec<u8>> {
     let path = path.to_owned();
     tokio::task::spawn_blocking(move || {
         let bytes = std::fs::read(&path).ok()?;
@@ -343,6 +216,8 @@ fn evict_oldest(dir: &Path, limit: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -353,26 +228,6 @@ mod tests {
         let other = Url::parse("https://cdn.discordapp.com/a/b.png?size=128").unwrap();
         assert_eq!(cache_key(&first), cache_key(&second));
         assert_ne!(cache_key(&first), cache_key(&other));
-    }
-
-    #[test]
-    fn only_discord_https_hosts_are_allowed() {
-        let policy = HostPolicy::Discord;
-        for allowed in [
-            "https://cdn.discordapp.com/emojis/1.png",
-            "https://media.discordapp.net/stickers/1.gif",
-            "https://images-ext-1.discordapp.net/external/x",
-        ] {
-            assert!(policy.allows(&Url::parse(allowed).unwrap()), "{allowed}");
-        }
-        for denied in [
-            "http://cdn.discordapp.com/emojis/1.png",
-            "https://example.com/a.png",
-            "https://cdn.discordapp.com.evil.net/a.png",
-            "https://discordapp.net.example/a.png",
-        ] {
-            assert!(!policy.allows(&Url::parse(denied).unwrap()), "{denied}");
-        }
     }
 
     fn temp_cache(name: &str) -> PathBuf {
