@@ -4,8 +4,7 @@ Terminal Discord client. Rust (`crates/`) owns Discord, credentials, the chat mo
 TypeScript on Bun (`src/`) owns the interface and the command line. User docs: `README.md`, `docs/`.
 
 This is the `rewrite` branch. `src/` is being built step by step, so some scripts and files named
-here and in the skills do not exist yet. The Python version in `pkgs/` and `tests/` is frozen: do
-not change it, and keep it passing (`just check`) until it is removed.
+here and in the skills do not exist yet. The Python version it replaces is at the tag `python-eol`.
 
 ## Commands
 
@@ -13,7 +12,7 @@ not change it, and keep it passing (`just check`) until it is removed.
 |---|---|
 | Install / rebuild the native module | `bun install` / `bun run native:dev` (`native`: optimised) |
 | Run from source | `bun src/bin/tcord.ts` |
-| Everything CI checks | `bun run ci` |
+| Everything CI checks | `just check` (`bun run ci`: the TypeScript part) |
 | One TypeScript test | `bun test test/unit/render/markdown.test.ts` |
 | One Rust test file | `cargo test -p tcord-engine --test gateway` |
 | Single file for this machine | `bun run build` |

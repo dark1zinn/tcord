@@ -1,1 +1,0 @@
-"""Tcord terminal client."""

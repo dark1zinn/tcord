@@ -1,5 +1,5 @@
 //! Discord engine for Tcord: authentication, REST and gateway work.
-//! This crate has no Python dependency; `pkgs/tcord-core` exposes it to Python.
+//! This crate does not know what draws the interface; `tcord-node` makes it callable.
 
 pub mod auth;
 pub mod chat;

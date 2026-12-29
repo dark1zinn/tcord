@@ -27,10 +27,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
@@ -42,10 +38,10 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy
-        run: PYO3_PYTHON=$(which python3) cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Test
-        run: cargo test --locked -p tcord-engine -p tcord-node
+        run: cargo test --locked --workspace
 
       - name: Generated TypeScript types are current
         run: |
@@ -100,56 +96,3 @@ jobs:
           bun run build --no-aot
           bun test test/e2e
           sudo unshare --net env -i HOME=/nonexistent "$TCORD_E2E_BIN" self-test
-
-  python:
-    name: Python
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read # checkout
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.14"
-
-      - name: Install Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Sync workspace
-        run: uv sync --locked --all-packages --group dev
-
-      - name: Build tcord-core extension
-        run: uv run --no-sync maturin develop -j 4 --uv --locked -m pkgs/tcord-core/Cargo.toml
-
-      - name: Ruff lint
-        run: uv run --no-sync ruff check .
-
-      - name: Ruff format
-        run: uv run --no-sync ruff format --check .
-
-      - name: Type check
-        run: uv run --no-sync ty check
-
-      - name: Tests
-        run: uv run --no-sync pytest
-
-      - name: Upload snapshot report
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: snapshot-report
-          path: snapshot_report.html
-          if-no-files-found: ignore
-
-      - name: Translation catalogs are up to date
-        run: |
-          uv run --no-sync pybabel compile -d pkgs/tcord/src/tcord/locale -D tcord
-          git diff --exit-code -- pkgs/tcord/src/tcord/locale

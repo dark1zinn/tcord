@@ -38,7 +38,7 @@ pub struct ErrorReport {
     pub discord_code: Option<u64>,
 }
 
-/// Every failure the engine can report. Each variant maps to one Python exception class.
+/// Every failure the engine can report.
 #[derive(thiserror::Error, Debug, Clone, PartialEq)]
 pub enum EngineError {
     #[error("network error: {0}")]
