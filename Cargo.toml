@@ -3,6 +3,25 @@
 members = ["crates/tcord-engine", "pkgs/tcord-core"]
 resolver = "2"
 
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+panic = "warn"
+string_slice = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn" # stdout belongs to the TUI
+print_stderr = "warn"
+await_holding_lock = "warn"
+let_underscore_future = "warn"
+redundant_clone = "warn"
+large_futures = "warn"
+unused_async = "warn"
+allow_attributes_without_reason = "warn"
+
 # Smaller target/ directory: keep only line tables for workspace crates.
 [profile.dev]
 debug = "line-tables-only"

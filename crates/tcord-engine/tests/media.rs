@@ -1,4 +1,5 @@
 //! Media downloads, the disk cache, thread search and rich message parsing.
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use serde_json::json;
 use tcord_engine::{EngineError, HostPolicy, Message, Session, SessionConfig};

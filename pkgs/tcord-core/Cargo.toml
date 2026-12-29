@@ -16,3 +16,6 @@ pyo3 = { version = "0.30", features = ["jiff-02"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 tcord-engine = { path = "../../crates/tcord-engine" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

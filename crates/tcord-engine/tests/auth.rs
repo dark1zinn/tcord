@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +12,7 @@ use tcord_engine::{
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-async fn controller(server: &MockServer, store: Arc<MemoryStore>) -> AuthController {
+fn controller(server: &MockServer, store: Arc<MemoryStore>) -> AuthController {
     let http = Arc::new(DiscordHttp::new(Some(server.uri())).unwrap());
     AuthController::new(http, store, None)
 }
@@ -35,7 +37,7 @@ async fn login_authenticates_and_persists() {
         .await;
     mount_me(&server).await;
     let store = Arc::new(MemoryStore::default());
-    let auth = controller(&server, Arc::clone(&store)).await;
+    let auth = controller(&server, Arc::clone(&store));
 
     let snapshot = auth.login_password("a@b.test", "pw").await.unwrap();
 
@@ -58,7 +60,7 @@ async fn logout_during_login_stays_logged_out() {
         .mount(&server)
         .await;
     mount_me(&server).await;
-    let auth = Arc::new(controller(&server, Arc::new(MemoryStore::default())).await);
+    let auth = Arc::new(controller(&server, Arc::new(MemoryStore::default())));
 
     let login = tokio::spawn({
         let auth = Arc::clone(&auth);
@@ -89,7 +91,7 @@ async fn logout_clears_token_for_rest() {
         .mount(&server)
         .await;
     let store = Arc::new(MemoryStore::default());
-    let auth = controller(&server, Arc::clone(&store)).await;
+    let auth = controller(&server, Arc::clone(&store));
     auth.login_password("a@b.test", "pw").await.unwrap();
 
     let snapshot = auth.logout().await;
@@ -119,7 +121,7 @@ async fn resume_with_revoked_token_deletes_it() {
         .await;
     let store = Arc::new(MemoryStore::default());
     store.save(&SecretString::from("old".to_owned())).unwrap();
-    let auth = controller(&server, Arc::clone(&store)).await;
+    let auth = controller(&server, Arc::clone(&store));
 
     let snapshot = auth.resume().await;
 
@@ -221,7 +223,7 @@ async fn a_new_login_survives_the_previous_invalidation() {
     let server = MockServer::start().await;
     mount_login(&server).await;
     let store = Arc::new(MemoryStore::default());
-    let auth = controller(&server, Arc::clone(&store)).await;
+    let auth = controller(&server, Arc::clone(&store));
     auth.login_password("a@b.test", "pw").await.unwrap();
 
     auth.invalidate();
@@ -264,7 +266,7 @@ async fn logout_revokes_the_token_on_discord() {
         .expect(1)
         .mount(&server)
         .await;
-    let auth = controller(&server, Arc::new(MemoryStore::default())).await;
+    let auth = controller(&server, Arc::new(MemoryStore::default()));
     // Nothing to revoke before a login.
     assert!(!auth.logout().await.revoke_failed);
 
@@ -282,7 +284,7 @@ async fn an_unconfirmed_revocation_is_visible() {
         .mount(&server)
         .await;
     let store = Arc::new(MemoryStore::default());
-    let auth = controller(&server, Arc::clone(&store)).await;
+    let auth = controller(&server, Arc::clone(&store));
     auth.login_password("a@b.test", "pw").await.unwrap();
 
     let snapshot = auth.logout().await;

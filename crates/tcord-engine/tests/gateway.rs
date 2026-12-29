@@ -1,4 +1,9 @@
 //! Gateway lifecycle against an in-process fake gateway speaking zlib-stream.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a failed unwrap is a failed test"
+)]
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -134,7 +139,7 @@ fn message(id: &str) -> Value {
 
 async fn serve(stream: TcpStream, connection: usize, script: Script, url: String, log: SharedLog) {
     let path_log = Arc::clone(&log);
-    #[allow(clippy::result_large_err)]
+    #[allow(clippy::result_large_err, reason = "the callback type is given")]
     let record = move |request: &Request, response: Response| {
         path_log
             .lock()

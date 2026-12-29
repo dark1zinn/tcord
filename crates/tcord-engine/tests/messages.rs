@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
 use serde_json::{Value, json};
 use tcord_engine::{EngineError, MessageReference, Session, SessionConfig};
 use wiremock::matchers::{body_partial_json, method, path};
