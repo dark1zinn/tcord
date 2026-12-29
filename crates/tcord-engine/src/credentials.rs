@@ -12,7 +12,7 @@ pub trait CredentialStore: Send + Sync {
     fn delete(&self) -> Result<()>;
 }
 
-/// Operating-system credential store (Secret Service / keyutils, Keychain, Credential Manager).
+/// Operating-system credential store (Secret Service, Keychain, Credential Manager).
 pub struct KeyringStore {
     service: String,
     user: String,
@@ -27,6 +27,10 @@ impl KeyringStore {
     }
 
     fn entry(&self) -> Result<Entry> {
+        // `Entry::new` only says that there is no store; this says why.
+        if let Err(error) = Entry::store_status() {
+            return Err(EngineError::CredentialStore(error.to_string()));
+        }
         Entry::new(&self.service, &self.user).map_err(store_error)
     }
 }
@@ -41,20 +45,37 @@ impl CredentialStore for KeyringStore {
     fn load(&self) -> Result<Option<SecretString>> {
         match self.entry()?.get_password() {
             Ok(token) => Ok(Some(SecretString::from(token))),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            // Several entries: which one is current is unknown, so ask for a new login.
+            Err(keyring::Error::NoEntry | keyring::Error::Ambiguous(_)) => Ok(None),
             Err(error) => Err(store_error(error)),
         }
     }
 
     fn save(&self, token: &SecretString) -> Result<()> {
-        self.entry()?
-            .set_password(token.expose_secret())
-            .map_err(store_error)
+        let entry = self.entry()?;
+        match entry.set_password(token.expose_secret()) {
+            Err(keyring::Error::Ambiguous(_)) => {
+                self.delete()?;
+                entry.set_password(token.expose_secret())
+            }
+            result => result,
+        }
+        .map_err(store_error)
     }
 
     fn delete(&self) -> Result<()> {
         match self.entry()?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(keyring::Error::Ambiguous(entries)) => {
+                // Try every entry before reporting a failure.
+                let mut result = Ok(());
+                for entry in &entries {
+                    if let Err(error) = entry.delete_credential() {
+                        result = Err(store_error(error));
+                    }
+                }
+                result
+            }
             Err(error) => Err(store_error(error)),
         }
     }

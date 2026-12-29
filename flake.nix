@@ -53,9 +53,6 @@
             packages = with pkgs; [
               rustToolchain
               bun
-              openssl
-              dbus # libdbus for the keyring secret-service backend
-              pkg-config
               cargo-deny
               cargo-edit
               cargo-watch
@@ -72,8 +69,6 @@
             env = {
               # Required by rust-analyzer
               RUST_SRC_PATH = "${pkgs.rustToolchain}/lib/rustlib/src/rust/library";
-              # keyring's Secret Service backend loads libdbus at runtime
-              LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.dbus ];
             };
           };
         }

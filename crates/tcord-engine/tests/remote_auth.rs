@@ -70,7 +70,7 @@ async fn serve<S>(mut socket: tokio_tungstenite::WebSocketStream<S>, script: Scr
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    let send = |value: Value| Message::Text(value.to_string());
+    let send = |value: Value| Message::text(value.to_string());
     socket
         .send(send(
             json!({"op": "hello", "heartbeat_interval": 41250, "timeout_ms": 120000}),

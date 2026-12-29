@@ -86,11 +86,9 @@ async fn attempt(
     request
         .headers_mut()
         .insert("Origin", HeaderValue::from_static(ORIGIN));
-    let config = WebSocketConfig {
-        max_message_size: Some(MAX_MESSAGE_BYTES),
-        max_frame_size: Some(MAX_MESSAGE_BYTES),
-        ..WebSocketConfig::default()
-    };
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_MESSAGE_BYTES))
+        .max_frame_size(Some(MAX_MESSAGE_BYTES));
     let connecting = connect_async_with_config(request, Some(config), false);
     let (mut socket, _) = timeout(CONNECT_TIMEOUT, connecting)
         .await
@@ -232,7 +230,7 @@ where
     S::Error: ToString,
 {
     socket
-        .send(Message::Text(payload.to_string()))
+        .send(Message::text(payload.to_string()))
         .await
         .map_err(network)
 }
