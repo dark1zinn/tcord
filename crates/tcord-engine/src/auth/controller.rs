@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::state::{AuthFailure, AuthKind, AuthSnapshot, set_kind};
 use super::store::CredentialStore;
 use crate::error::{EngineError, Result};
-use crate::models::User;
+use crate::model::User;
 use crate::rest::DiscordHttp;
 
 pub const DEFAULT_REMOTE_AUTH_URL: &str = "wss://remote-auth-gateway.discord.gg/?v=2";

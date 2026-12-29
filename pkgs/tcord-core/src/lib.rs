@@ -198,7 +198,7 @@ impl From<tcord_engine::Channel> for Channel {
     fn from(channel: tcord_engine::Channel) -> Self {
         Self {
             id: channel.id,
-            kind: channel.kind,
+            kind: channel.kind.code(),
             name: channel.name,
             guild_id: channel.guild_id,
             position: channel.position,
@@ -415,7 +415,7 @@ impl From<tcord_engine::Message> for Message {
             timestamp: message.timestamp,
             edited_timestamp: message.edited_timestamp,
             kind: message.kind,
-            mention_ids: message.mention_ids,
+            mention_ids: message.mentions.into_iter().map(|user| user.id).collect(),
             mention_role_ids: message.mention_role_ids,
             mention_everyone: message.mention_everyone,
             attachments: message

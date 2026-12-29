@@ -4,8 +4,8 @@ use reqwest::Method;
 use serde_json::Value;
 
 use super::array;
-use crate::discord::Channel;
 use crate::error::Result;
+use crate::model::Channel;
 use crate::session::Session;
 
 const THREAD_PAGE: u32 = 25;

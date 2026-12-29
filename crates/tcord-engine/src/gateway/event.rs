@@ -1,7 +1,6 @@
 //! What the gateway reports to the rest of the engine.
 
-use crate::discord::{Channel, Guild, Member, Message, Role};
-use crate::models::User;
+use crate::model::{Channel, Guild, Member, Message, Role, User};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadState {

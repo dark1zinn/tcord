@@ -3,8 +3,8 @@
 use reqwest::Method;
 
 use super::array;
-use crate::discord::{Channel, Guild};
 use crate::error::Result;
+use crate::model::{Channel, Guild};
 use crate::session::Session;
 
 impl Session {

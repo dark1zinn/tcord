@@ -35,4 +35,5 @@ test-hosts = []
 [dev-dependencies]
 tcord-engine = { path = ".", features = ["test-hosts"] }
 tokio = { version = "1", features = ["full", "test-util"] }
+ts-rs = { version = "12", default-features = false }
 wiremock = "0.6"
