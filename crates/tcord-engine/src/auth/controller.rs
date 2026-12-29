@@ -1,17 +1,19 @@
+//! The authentication state machine and the stored token.
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use reqwest::Method;
 use secrecy::{ExposeSecret, SecretString};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use crate::credentials::CredentialStore;
+use super::state::{AuthFailure, AuthKind, AuthSnapshot, set_kind};
+use super::store::CredentialStore;
 use crate::error::{EngineError, Result};
-use crate::http::DiscordHttp;
-use crate::models::{AuthFailure, AuthKind, AuthSnapshot, MfaMethod, User};
-use crate::remote_auth::{self, QrEvent};
+use crate::models::User;
+use crate::rest::DiscordHttp;
 
 pub const DEFAULT_REMOTE_AUTH_URL: &str = "wss://remote-auth-gateway.discord.gg/?v=2";
 /// How long logout waits for Discord to confirm that the token is revoked.
@@ -20,12 +22,12 @@ const REVOKE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Removes other data of an account (cached media) when its session ends.
 pub type Cleanup = Arc<dyn Fn() -> std::io::Result<()> + Send + Sync>;
 
-struct AuthInner {
+pub(super) struct AuthInner {
     generation: u64,
     op_cancel: CancellationToken,
     token: Option<SecretString>,
-    mfa_ticket: Option<String>,
-    login_instance_id: Option<String>,
+    pub(super) mfa_ticket: Option<String>,
+    pub(super) login_instance_id: Option<String>,
     remember: bool,
 }
 
@@ -38,12 +40,12 @@ struct AuthInner {
 /// its operation is still current once it is its turn, and a logout's delete waits for a save
 /// already running, so no timing leaves a token behind.
 pub struct AuthController {
-    http: Arc<DiscordHttp>,
+    pub(super) http: Arc<DiscordHttp>,
     store: Arc<dyn CredentialStore>,
     /// Serialises `store`; holds the generation of the last saved token.
     store_turn: Arc<tokio::sync::Mutex<u64>>,
     cleanup: Option<Cleanup>,
-    remote_auth_url: String,
+    pub(super) remote_auth_url: String,
     state: watch::Sender<AuthSnapshot>,
     inner: Mutex<AuthInner>,
 }
@@ -52,7 +54,7 @@ pub struct AuthController {
 #[derive(Clone)]
 pub struct Op {
     generation: u64,
-    cancel: CancellationToken,
+    pub(super) cancel: CancellationToken,
 }
 
 impl AuthController {
@@ -112,7 +114,7 @@ impl AuthController {
         self.lock().remember
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, AuthInner> {
+    pub(super) fn lock(&self) -> std::sync::MutexGuard<'_, AuthInner> {
         self.inner.lock().expect("auth state poisoned")
     }
 
@@ -129,7 +131,11 @@ impl AuthController {
     }
 
     /// Apply `update` to the auth inner state and published snapshot if `op` is still current.
-    fn commit(&self, op: &Op, update: impl FnOnce(&mut AuthInner, &mut AuthSnapshot)) -> bool {
+    pub(super) fn commit(
+        &self,
+        op: &Op,
+        update: impl FnOnce(&mut AuthInner, &mut AuthSnapshot),
+    ) -> bool {
         let mut inner = self.lock();
         if inner.generation != op.generation {
             return false;
@@ -141,7 +147,7 @@ impl AuthController {
         true
     }
 
-    fn publish(&self, op: &Op, kind: AuthKind, failure: Option<AuthFailure>) -> bool {
+    pub(super) fn publish(&self, op: &Op, kind: AuthKind, failure: Option<AuthFailure>) -> bool {
         self.commit(op, |_, snapshot| set_kind(snapshot, kind, failure))
     }
 
@@ -167,193 +173,6 @@ impl AuthController {
             }
         }
         self.snapshot()
-    }
-
-    /// Log in with email (or phone) and password.
-    pub async fn login_password(&self, login: &str, password: &str) -> Result<AuthSnapshot> {
-        if login.trim().is_empty() || password.is_empty() {
-            return Err(EngineError::InvalidInput(
-                "login and password are required".into(),
-            ));
-        }
-        let op = self.begin_op();
-        self.publish(&op, AuthKind::WaitingForCredentials, None);
-        let body = json!({"login": login, "password": password, "undelete": false});
-        let response = tokio::select! {
-            _ = op.cancel.cancelled() => return Ok(self.snapshot()),
-            response = self.http.send_raw(Method::POST, "/auth/login", None, &[], Some(&body)) => response,
-        };
-        self.handle_login_response(&op, response, AuthKind::WaitingForCredentials)
-            .await;
-        Ok(self.snapshot())
-    }
-
-    /// Complete a pending MFA challenge.
-    pub async fn submit_mfa(&self, method: MfaMethod, code: &str) -> Result<AuthSnapshot> {
-        if code.trim().is_empty() {
-            return Err(EngineError::InvalidInput(
-                "authentication code is required".into(),
-            ));
-        }
-        let (ticket, instance) = {
-            let inner = self.lock();
-            (inner.mfa_ticket.clone(), inner.login_instance_id.clone())
-        };
-        let Some(ticket) = ticket else {
-            return Err(EngineError::InvalidInput(
-                "no MFA challenge is pending".into(),
-            ));
-        };
-        let snapshot = self.snapshot();
-        if snapshot.kind != AuthKind::WaitingForMfa {
-            return Err(EngineError::InvalidInput(
-                "no MFA challenge is pending".into(),
-            ));
-        }
-        if !snapshot.mfa_methods.contains(&method) {
-            return Err(EngineError::InvalidInput(format!(
-                "MFA method {} is not available for this account",
-                method.as_str()
-            )));
-        }
-        let op = self.begin_op();
-        let body = json!({"ticket": ticket, "code": code.trim(), "login_instance_id": instance});
-        let path = format!("/auth/mfa/{}", method.as_str());
-        let response = tokio::select! {
-            _ = op.cancel.cancelled() => return Ok(self.snapshot()),
-            response = self.http.send_raw(Method::POST, &path, None, &[], Some(&body)) => response,
-        };
-        self.handle_login_response(&op, response, AuthKind::WaitingForMfa)
-            .await;
-        Ok(self.snapshot())
-    }
-
-    /// Ask Discord to text an MFA code. Returns the redacted phone number it was sent to.
-    pub async fn send_mfa_sms(&self) -> Result<Option<String>> {
-        let snapshot = self.snapshot();
-        if snapshot.kind != AuthKind::WaitingForMfa
-            || !snapshot.mfa_methods.contains(&MfaMethod::Sms)
-        {
-            return Err(EngineError::InvalidInput(
-                "SMS verification is not available".into(),
-            ));
-        }
-        let ticket = self
-            .lock()
-            .mfa_ticket
-            .clone()
-            .ok_or_else(|| EngineError::InvalidInput("no MFA challenge is pending".into()))?;
-        let body = json!({"ticket": ticket});
-        let response = self
-            .http
-            .send(Method::POST, "/auth/mfa/sms/send", None, &[], Some(&body))
-            .await?;
-        Ok(response
-            .get("phone")
-            .and_then(Value::as_str)
-            .map(str::to_owned))
-    }
-
-    async fn handle_login_response(
-        &self,
-        op: &Op,
-        response: Result<crate::http::RawResponse>,
-        retry_kind: AuthKind,
-    ) {
-        let response = match response {
-            Ok(response) => response,
-            Err(_) => {
-                self.publish(op, retry_kind, Some(AuthFailure::Network));
-                return;
-            }
-        };
-        let body = &response.body;
-        if (200..300).contains(&response.status) {
-            if let Some(token) = body.get("token").and_then(Value::as_str) {
-                self.accept(op, SecretString::from(token.to_owned()), true)
-                    .await;
-                return;
-            }
-            if let Some(ticket) = body.get("ticket").and_then(Value::as_str) {
-                let methods = mfa_methods(body);
-                let instance = body
-                    .get("login_instance_id")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-                let ticket = ticket.to_owned();
-                if methods.is_empty() {
-                    self.publish(op, AuthKind::Failed, Some(AuthFailure::WebauthnUnsupported));
-                    return;
-                }
-                self.commit(op, |inner, snapshot| {
-                    inner.mfa_ticket = Some(ticket);
-                    inner.login_instance_id = instance;
-                    set_kind(snapshot, AuthKind::WaitingForMfa, None);
-                    snapshot.mfa_methods = methods;
-                });
-                return;
-            }
-            self.publish(op, retry_kind, Some(AuthFailure::InvalidCredentials));
-            return;
-        }
-        let failure = login_failure(response.status, body, retry_kind);
-        let retry_after = body.get("retry_after").and_then(Value::as_f64);
-        let methods = self.snapshot().mfa_methods;
-        let kind = if failure == AuthFailure::AccountDisabled
-            || failure == AuthFailure::PhoneVerificationRequired
-        {
-            AuthKind::Failed
-        } else {
-            retry_kind
-        };
-        self.commit(op, |_, snapshot| {
-            set_kind(snapshot, kind, Some(failure));
-            snapshot.retry_after = retry_after;
-            if kind == AuthKind::WaitingForMfa {
-                snapshot.mfa_methods = methods;
-            }
-        });
-    }
-
-    /// Start QR (remote-auth) login. Progress is published through snapshots.
-    pub async fn start_qr(&self) -> AuthSnapshot {
-        let op = self.begin_op();
-        self.publish(&op, AuthKind::WaitingForQr, None);
-        let on_event = |event: QrEvent| {
-            self.commit(&op, |_, snapshot| match event {
-                QrEvent::Ready { url, expires_at } => {
-                    snapshot.qr_url = Some(url);
-                    snapshot.qr_expires_at = expires_at;
-                    snapshot.qr_user = None;
-                }
-                QrEvent::Scanned(user) => snapshot.qr_user = Some(user),
-            });
-        };
-        let result = tokio::select! {
-            _ = op.cancel.cancelled() => return self.snapshot(),
-            result = remote_auth::authenticate(&self.remote_auth_url, &self.http, &on_event) => result,
-        };
-        match result {
-            Ok(token) => self.accept(&op, token, true).await,
-            Err(EngineError::Cancelled) => {
-                self.publish(&op, AuthKind::Failed, Some(AuthFailure::QrCancelled));
-            }
-            Err(EngineError::Protocol(reason)) if reason == "expired" => {
-                self.publish(&op, AuthKind::Failed, Some(AuthFailure::QrExpired));
-            }
-            Err(_) => {
-                self.publish(&op, AuthKind::Failed, Some(AuthFailure::Network));
-            }
-        }
-        self.snapshot()
-    }
-
-    /// Abort a running QR login and go back to the credential form.
-    pub fn cancel_qr(&self) {
-        if self.snapshot().kind == AuthKind::WaitingForQr {
-            let op = self.begin_op();
-            self.publish(&op, AuthKind::WaitingForCredentials, None);
-        }
     }
 
     /// End the session: cancels running work, clears the token, deletes the stored copy and
@@ -451,7 +270,8 @@ impl AuthController {
         self.snapshot()
     }
 
-    async fn accept(&self, op: &Op, token: SecretString, save: bool) {
+    /// Check a new or stored token with Discord and enter the authenticated state.
+    pub(super) async fn accept(&self, op: &Op, token: SecretString, save: bool) {
         let response = tokio::select! {
             _ = op.cancel.cancelled() => return,
             response = self.http.send(Method::GET, "/users/@me", Some(&token), &[], None) => response,
@@ -546,47 +366,4 @@ async fn revoke(http: &DiscordHttp, token: &SecretString) -> bool {
         // 401: the token was revoked already.
         Ok(Ok(_) | Err(EngineError::Unauthorized))
     )
-}
-
-fn set_kind(snapshot: &mut AuthSnapshot, kind: AuthKind, failure: Option<AuthFailure>) {
-    snapshot.kind = kind;
-    snapshot.failure = failure;
-    snapshot.retry_after = None;
-    snapshot.revoke_failed = false;
-    if kind != AuthKind::WaitingForMfa {
-        snapshot.mfa_methods.clear();
-    }
-    if kind != AuthKind::WaitingForQr {
-        snapshot.qr_url = None;
-        snapshot.qr_expires_at = None;
-        snapshot.qr_user = None;
-    }
-}
-
-fn mfa_methods(body: &Value) -> Vec<MfaMethod> {
-    [
-        ("totp", MfaMethod::Totp),
-        ("sms", MfaMethod::Sms),
-        ("backup", MfaMethod::Backup),
-    ]
-    .into_iter()
-    .filter(|(flag, _)| body.get(flag).and_then(Value::as_bool).unwrap_or(false))
-    .map(|(_, method)| method)
-    .collect()
-}
-
-fn login_failure(status: u16, body: &Value, retry_kind: AuthKind) -> AuthFailure {
-    let code = body.get("code").and_then(Value::as_u64);
-    if status == 400 && body.get("captcha_key").is_some() {
-        return AuthFailure::CaptchaRequired;
-    }
-    match (status, code) {
-        (429, _) => AuthFailure::RateLimited,
-        // Not an answer about the credentials: a redirect or a server failure.
-        (300..400 | 500.., _) => AuthFailure::Network,
-        (_, Some(70007)) => AuthFailure::PhoneVerificationRequired,
-        (_, Some(20011 | 20013)) => AuthFailure::AccountDisabled,
-        _ if retry_kind == AuthKind::WaitingForMfa => AuthFailure::InvalidCode,
-        _ => AuthFailure::InvalidCredentials,
-    }
 }

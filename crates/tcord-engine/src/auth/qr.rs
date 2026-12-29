@@ -19,10 +19,10 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::{connect_async_with_config, tungstenite::Message};
 
+use super::state::QrUser;
 use crate::error::{EngineError, Result};
-use crate::http::DiscordHttp;
 use crate::limits::{checked_url, heartbeat_interval};
-use crate::models::QrUser;
+use crate::rest::DiscordHttp;
 
 /// How many times an expired QR code is replaced with a fresh one before giving up.
 const MAX_RESTARTS: usize = 3;
