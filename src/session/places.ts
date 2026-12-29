@@ -19,6 +19,12 @@ export class Places {
     this.#at = this.#visited.length - 1;
   }
 
+  /** Every place once, the last one first, without the current one. */
+  get recent(): string[] {
+    const { current } = this;
+    return [...new Set(this.#visited.toReversed())].filter((channelId) => channelId !== current);
+  }
+
   /** Go back (-1) or forward (1), over places that `exists` no longer knows. */
   step(direction: -1 | 1, exists: (channelId: string) => boolean): string | null {
     for (let at = this.#at + direction; at >= 0 && at < this.#visited.length; at += direction) {

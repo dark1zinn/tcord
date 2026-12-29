@@ -191,6 +191,11 @@ export class Session {
     this.#options.changed();
   }
 
+  /** Ids of the channels that were open before, the last one first. */
+  get recent(): string[] {
+    return this.#places.recent;
+  }
+
   /** Go back (-1) or forward (1) to a channel that was open before. */
   step(direction: -1 | 1): boolean {
     const channelId = this.#places.step(direction, (id) => this.#find(id) !== null);

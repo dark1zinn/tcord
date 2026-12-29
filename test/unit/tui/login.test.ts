@@ -52,7 +52,7 @@ describe("email and password", () => {
     ]) {
       expect(tcord.text).toContain(text);
     }
-    expect(tcord.row("Ctrl+Q quit")).toStartWith(" Enter log in   Tab next field   Alt+Q use a QR");
+    expect(tcord.row("F1 help")).toStartWith(" Enter log in   Tab next field   Alt+Q use a QR");
   });
 
   test("a wrong password can be corrected", async () => {

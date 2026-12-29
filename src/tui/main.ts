@@ -6,7 +6,7 @@ import { openUrl } from "../core/open.ts";
 import type { Paths } from "../core/paths.ts";
 import { type EngineOptions, openEngine } from "../engine/client.ts";
 import { App } from "./app.ts";
-import { chooseProtocol, detectPictures } from "./images/detect.ts";
+import { chooseProtocol, detectPictures, type Protocol } from "./images/detect.ts";
 import { Pictures } from "./images/pictures.ts";
 import { Screen } from "./screen.ts";
 import { resolveThemeName } from "./theme/detect.ts";
@@ -63,9 +63,11 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
     width: Math.floor(resolution.width / renderer.terminalWidth),
     height: Math.floor(resolution.height / renderer.terminalHeight),
   };
+  const protocolFor = (wanted: typeof appearance.image_protocol): Protocol =>
+    chooseProtocol(wanted, found, env);
   const pictures = new Pictures({
     engine,
-    protocol: chooseProtocol(appearance.image_protocol, found, env),
+    protocol: protocolFor(appearance.image_protocol),
     tmux: found.tmux,
     cell: found.cell ?? (measured && measured.width > 0 ? measured : COMMON_CELL),
     changed: redraw,
@@ -77,6 +79,7 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
     autoTheme,
     env,
     pictures,
+    protocolFor,
     write,
     redraw,
     copy: (text) => renderer.copyToClipboardOSC52(text),

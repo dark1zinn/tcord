@@ -39,6 +39,7 @@ const definitions = {
   "app.help": { scope: "everywhere", text: msg("Keyboard shortcuts"), keys: ["f1", "?"] },
   "app.settings": { scope: "everywhere", text: msg("Settings"), keys: ["f2"] },
   "app.quit": { scope: "everywhere", text: msg("Quit"), keys: ["ctrl+q"] },
+  "app.logout": { scope: "everywhere", text: msg("Log out"), keys: [] },
   "app.leader": { scope: "panes", text: msg("Show the next keys"), keys: ["space"] },
   "channel.next_unread": {
     scope: "everywhere",
@@ -68,6 +69,7 @@ const definitions = {
     vim: ["ctrl+alt+up", "g T"],
     helix: ["ctrl+alt+up", "g p"],
   },
+  "guild.direct": { scope: "everywhere", text: msg("Direct Messages"), keys: [] },
   "focus.next": { scope: "everywhere", text: msg("Next pane"), keys: ["f6", "tab"] },
   "focus.prev": {
     scope: "everywhere",

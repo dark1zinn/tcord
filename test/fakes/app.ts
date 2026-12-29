@@ -69,6 +69,7 @@ export class TestApp implements AsyncDisposable {
         cell: { width: 10, height: 20 },
         changed: () => {},
       }),
+      protocolFor: (wanted) => (wanted === "auto" ? (options.pictures ?? "off") : wanted),
       write: () => true,
       redraw: () => {},
       copy: (text) => {

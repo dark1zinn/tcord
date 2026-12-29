@@ -17,14 +17,20 @@ import type { Level } from "../session/errors.ts";
 import { Session } from "../session/session.ts";
 import type { Canvas } from "./canvas.ts";
 import type { Write } from "./images/kitty.ts";
+import type { Protocol } from "./images/detect.ts";
 import type { Pictures } from "./images/pictures.ts";
 import type { ActionId } from "./keymap/actions.ts";
 import { KeyReader, Keymap } from "./keymap/keymap.ts";
 import { displaySequence, type Key } from "./keymap/keys.ts";
 import type { Hint, Host, Layer } from "./layer.ts";
+import { Confirm } from "./menu.ts";
 import type { ScreenApp } from "./screen.ts";
 import { type Theme, type ThemeName, THEMES } from "./theme/themes.ts";
+import { Help } from "./views/help.ts";
+import { Leader } from "./views/leader.ts";
 import { Login } from "./views/login.ts";
+import { Picker } from "./views/picker.ts";
+import { SettingsView } from "./views/settings.ts";
 import { Chat } from "./views/chat.ts";
 
 export interface AppOptions {
@@ -35,6 +41,8 @@ export interface AppOptions {
   autoTheme: ThemeName;
   env: Record<string, string | undefined>;
   pictures: Pictures;
+  /** How pictures are drawn in this terminal with a setting. */
+  protocolFor(wanted: Settings["appearance"]["image_protocol"]): Protocol;
   /** To the terminal, for pictures. */
   write: Write;
   /** Draw the screen again soon. */
@@ -86,6 +94,7 @@ export class App implements ScreenApp, Host {
   /** When something on screen changes by itself. */
   #wakeAt = Infinity;
   #quitting = false;
+  #saving: Promise<void> = Promise.resolve();
 
   constructor(options: AppOptions) {
     const { engine, paths, settings, log, redraw } = options;
@@ -120,7 +129,7 @@ export class App implements ScreenApp, Host {
   async close(): Promise<void> {
     clearTimeout(this.#timer);
     this.keys.reset();
-    await this.session.close();
+    await Promise.all([this.session.close(), this.#saving]);
   }
 
   quit(): void {
@@ -150,16 +159,47 @@ export class App implements ScreenApp, Host {
   }
 
   /** Use a setting now and keep it. */
-  async change(key: SettingKey, value: SettingValue): Promise<void> {
+  change(key: SettingKey, value: SettingValue): Promise<void> {
     setSetting(this.settings, key, value);
-    if (key === "general.remember_session") void this.session.connection.remember(value === true);
+    this.#apply(key, value);
     this.redraw();
-    const { settings: file } = this.#options.paths;
-    try {
-      await saveSetting(file, key, value);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.notify(t("Couldn't save settings: {error}", { error: reason }), "error");
+    // One after the other, because each reads the file and writes it back.
+    this.#saving = this.#saving
+      .then(() => saveSetting(this.paths.settings, key, value))
+      .catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.notify(t("Couldn't save settings: {error}", { error: reason }), "error");
+      });
+    return this.#saving;
+  }
+
+  /** Most settings are read when something is painted; these are not. */
+  #apply(key: SettingKey, value: SettingValue): void {
+    switch (key) {
+      case "general.remember_session":
+        void this.session.connection.remember(value === true);
+        break;
+      case "general.save_drafts":
+        void this.session.drafts.enable(value === true);
+        break;
+      case "appearance.theme":
+        this.theme = this.#theme();
+        break;
+      case "appearance.icons":
+      case "appearance.ascii_only":
+        this.glyphs = this.#glyphs();
+        break;
+      case "appearance.image_protocol":
+        this.pictures.use(
+          this.#options.protocolFor(this.settings.appearance.image_protocol),
+          this.#options.write,
+        );
+        break;
+      case "navigation.preset":
+        this.keys.keymap = this.#keymap();
+        break;
+      default:
+        break;
     }
   }
 
@@ -295,14 +335,45 @@ export class App implements ScreenApp, Host {
 
   /** The keys that always work, for the end of a line of hints. */
   commonHints(): Hint[] {
-    return [{ keys: this.keys.keymap.hint("app.quit", "composer"), text: t("quit") }];
+    const hint = (action: ActionId, text: string): Hint => ({
+      keys: this.keys.keymap.hint(action, "composer"),
+      text,
+    });
+    const isOnline = this.#base === this.#chat;
+    return [
+      ...(isOnline ? [hint("app.switcher", t("go to"))] : []),
+      hint("app.help", t("help")),
+      ...(isOnline ? [] : [hint("app.settings", t("settings"))]),
+      hint("app.quit", t("quit")),
+    ];
   }
 
   // ----- keys --------------------------------------------------------------------------------
 
   run(action: ActionId): void {
-    if (action === "app.quit") this.quit();
-    else if (this.session.connection.stage.kind === "online") this.#chat.run(action);
+    if (action === "app.quit") return this.quit();
+    if (action === "app.help") return this.push(new Help(this));
+    if (action === "app.settings") return this.push(new SettingsView(this));
+    if (this.#base !== this.#chat) return;
+    switch (action) {
+      case "app.switcher":
+        return this.push(new Picker(this, this.#chat));
+      case "app.palette":
+        return this.push(new Picker(this, this.#chat, ">"));
+      case "app.leader":
+        return this.push(new Leader(this));
+      case "app.logout":
+        return this.push(
+          new Confirm(this, {
+            title: t("Log out of Tcord?"),
+            text: t("This ends the session on Discord and deletes your unsent messages."),
+            yes: t("Log Out"),
+            run: () => void this.session.logout(),
+          }),
+        );
+      default:
+        this.#chat.run(action);
+    }
   }
 
   copy(text: string): void {
@@ -317,13 +388,17 @@ export class App implements ScreenApp, Host {
   }
 
   key(key: Key): void {
-    if (this.keys.keymap.find([key], "composer") === "app.quit") return this.quit();
+    const action = this.keys.keymap.find([key], "composer");
+    if (action === "app.quit") return this.quit();
     if (key === "ctrl+c") {
       const keys = this.keys.keymap.hint("app.quit", "composer");
       this.notify(t("{keys} quits Tcord.", { keys }));
       return;
     }
-    this.#top.key(key);
+    // The login screen has no use for the keymap but these.
+    const isLogin = this.#top === this.#login;
+    if (isLogin && (action === "app.help" || action === "app.settings")) this.run(action);
+    else this.#top.key(key);
     this.redraw();
   }
 

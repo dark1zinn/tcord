@@ -37,7 +37,7 @@ export class Chat implements Layer {
 
   constructor(host: Host) {
     this.#host = host;
-    this.#servers = new Servers(host, (place) => this.#showServer(place));
+    this.#servers = new Servers(host, (place) => this.showServer(place));
     this.#channels = new Channels(host, (item) => this.open(item));
     this.#messages = new Messages(
       host,
@@ -96,7 +96,7 @@ export class Chat implements Layer {
     if (next) this.#setFocus(next);
   }
 
-  #showServer(place: Place): void {
+  showServer(place: Place): void {
     this.#servers.cursor = place;
     const { channel } = this.#session.view;
     this.#channels.show(place, channel && channel.guildId === place ? channel.id : null);
@@ -205,8 +205,10 @@ export class Chat implements Layer {
       case "guild.next":
       case "guild.prev": {
         const direction = action === "guild.next" ? 1 : -1;
-        return this.#showServer(this.#servers.neighbour(this.#channels.place, direction));
+        return this.showServer(this.#servers.neighbour(this.#channels.place, direction));
       }
+      case "guild.direct":
+        return this.showServer(null);
       case "focus.next":
         return this.#cycle(1);
       case "focus.prev":
@@ -289,7 +291,7 @@ export class Chat implements Layer {
         return;
       case "cursor.right":
       case "item.open":
-        if (this.focus === "servers") this.#showServer(this.#servers.cursor);
+        if (this.focus === "servers") this.showServer(this.#servers.cursor);
         else if (this.focus === "channels") this.#channels.activate();
         else if (action === "item.open" && !this.#messages.reload()) this.#showActions();
         return;

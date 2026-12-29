@@ -72,9 +72,11 @@ describe("keys", () => {
 describe.each(PRESETS)("the %s preset", (preset) => {
   const keymap = new Keymap(preset);
 
-  test("has no conflicts and a key for every action", () => {
+  test("has no conflicts and a key for nearly every action", () => {
     expect(keymap.conflicts()).toEqual([]);
-    for (const id of ACTION_IDS) expect(keymap.keys(id).length).toBeGreaterThan(0);
+    const without = ACTION_IDS.filter((id) => keymap.keys(id).length === 0);
+    // These are in the menus only.
+    expect(without).toEqual(["app.logout", "guild.direct"]);
   });
 
   test("avoids keys that terminals confuse or keep", () => {
