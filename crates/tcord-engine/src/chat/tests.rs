@@ -1000,7 +1000,7 @@ fn a_full_history_drops_the_oldest_and_allows_paging() {
     assert!(chat.history("10").has_more_before);
 
     // On screen it may grow, so the user can read on.
-    chat.set_active(Some("10".into()));
+    chat.set_active(vec!["10".into()]);
     create(&mut chat, message("6"));
     assert_eq!(ids(&chat, "10"), ["2", "3", "4", "6"]);
 }
@@ -1021,7 +1021,7 @@ fn the_history_on_screen_is_never_evicted() {
         ..Limits::default()
     };
     let mut chat = store_limited(limits);
-    chat.set_active(Some("10".into()));
+    chat.set_active(vec!["10".into()]);
     for (channel_id, id) in [("10", "5"), ("11", "2"), ("20", "7")] {
         let message = message_with(id, json!({"channel_id": channel_id}));
         chat.set_history(channel_id, &HistoryPage::Newest, vec![message], false);

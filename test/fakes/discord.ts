@@ -150,8 +150,8 @@ export class FakeDiscord implements World {
     this.#failNextSend = true;
   }
 
-  holdUploads(): void {
-    this.#holdUploads = true;
+  holdUploads(held = true): void {
+    this.#holdUploads = held;
   }
 
   hang(): void {

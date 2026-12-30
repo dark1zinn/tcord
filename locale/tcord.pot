@@ -910,6 +910,9 @@ msgstr ""
 msgid "The first message of this thread is not available."
 msgstr ""
 
+msgid "The marked message has no thread."
+msgstr ""
+
 msgid "The original message is not available."
 msgstr ""
 
@@ -971,6 +974,9 @@ msgid "Those that were not sent stay in the channel, and you can send them."
 msgstr ""
 
 msgid "Thread"
+msgstr ""
+
+msgid "Thread beside the messages"
 msgstr ""
 
 msgid "Threads"
@@ -1235,6 +1241,9 @@ msgid "folder above"
 msgstr ""
 
 msgid "for {time}"
+msgstr ""
+
+msgid "full width"
 msgstr ""
 
 msgid "go to"

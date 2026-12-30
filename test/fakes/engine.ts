@@ -566,7 +566,7 @@ export class FakeEngine implements EnginePort, world.World {
     return this.#typing.has(channelId) ? [{ id: FRIEND.id, name }] : [];
   }
 
-  open(_channelId: string | null): void {}
+  open(_channelIds: readonly string[]): void {}
 
   #opened(channelId: string): HistoryView {
     let history = this.#histories.get(channelId);
@@ -900,8 +900,8 @@ export class FakeEngine implements EnginePort, world.World {
     await Promise.all(made.map(({ path }) => rm(path, { force: true })));
   }
 
-  holdUploads(): void {
-    this.#holdUploads = true;
+  holdUploads(held = true): void {
+    this.#holdUploads = held;
   }
 
   async edit(channelId: string, messageId: string, content: string): Promise<void> {

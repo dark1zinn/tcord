@@ -8,6 +8,7 @@ import type { SearchRequest } from "../engine/generated/SearchRequest.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { describeError } from "./errors.ts";
 import { dayOf, HAS, idAt, parseQuery, type Term } from "./query.ts";
+import type { Room } from "./room.ts";
 import type { View } from "./view.ts";
 
 export type SearchState =
@@ -21,6 +22,7 @@ export type SearchState =
 export interface SearchOptions {
   engine: EnginePort;
   view: View;
+  main: Room;
   me(): string | null;
   changed(): void;
 }
@@ -98,7 +100,7 @@ export class Search {
 
   /** Search for what was typed. */
   async start(text: string): Promise<void> {
-    const { channel } = this.#options.view;
+    const { channel } = this.#options.main;
     this.stop();
     this.text = text;
     this.#found = null;

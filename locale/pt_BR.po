@@ -910,6 +910,9 @@ msgstr "O código não cabe nesta janela. Aumente-a, ou use o e-mail com Alt+Q."
 msgid "The first message of this thread is not available."
 msgstr "A primeira mensagem deste tópico não está disponível."
 
+msgid "The marked message has no thread."
+msgstr "A mensagem marcada não tem tópico."
+
 msgid "The original message is not available."
 msgstr "A mensagem original não está disponível."
 
@@ -972,6 +975,9 @@ msgstr "As que não foram enviadas ficam no canal, e você pode enviá-las."
 
 msgid "Thread"
 msgstr "Tópico"
+
+msgid "Thread beside the messages"
+msgstr "Tópico ao lado das mensagens"
 
 msgid "Threads"
 msgstr "Tópicos"
@@ -1236,6 +1242,9 @@ msgstr "pasta acima"
 
 msgid "for {time}"
 msgstr "há {time}"
+
+msgid "full width"
+msgstr "largura total"
 
 msgid "go to"
 msgstr "ir para"

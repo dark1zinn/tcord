@@ -27,7 +27,7 @@ async function withNews(options: TestAppOptions = {}): Promise<TestApp> {
   return tcord;
 }
 
-const openChannel = (tcord: TestApp) => tcord.app.session.view.channel?.id;
+const openChannel = (tcord: TestApp) => tcord.app.session.main.channel?.id;
 
 describe("the inbox", () => {
   test("shows what waits in three tabs", async () => {
@@ -142,14 +142,14 @@ test("a message can be marked as unread, and seeing it does not undo that", asyn
   expect(tcord.engine.calls).toContain(`markUnread ${GENERAL} ${MESSAGE_IDS.at(-3)}`);
   await Bun.sleep(1100);
   void tcord.text;
-  expect(tcord.app.session.view.channel?.unread).toBe(true);
+  expect(tcord.app.session.main.channel?.unread).toBe(true);
   // Coming back later is what it was for.
   tcord.app.session.open(QUIET);
   tcord.press("alt+a");
   await tcord.shows("── 3 new");
   await tcord.until("that it is read", () => {
     void tcord.text;
-    return tcord.app.session.view.channel?.unread === false;
+    return tcord.app.session.main.channel?.unread === false;
   });
 });
 

@@ -166,7 +166,7 @@ impl Shared {
     /// Send the files of a message, unless an earlier attempt did.
     async fn upload(&self, message: &Message) -> Result<Vec<UploadedFile>> {
         let nonce = &message.id;
-        let Some(waiting) = self.files.begin(nonce) else {
+        let Some(waiting) = self.files.get(nonce) else {
             return Ok(Vec::new());
         };
         if let Some(uploaded) = waiting.uploaded {
@@ -341,14 +341,14 @@ impl Chat {
         }
     }
 
-    /// Say which channel is on screen. Its server's live events are asked for.
-    pub fn open(&self, channel_id: Option<String>) {
-        let guild_id = channel_id
-            .as_ref()
-            .and_then(|id| self.read(|store| store.channel(id)))
-            .and_then(|item| item.channel.guild_id);
-        self.shared.store().set_active(channel_id);
-        if let Some(guild_id) = guild_id {
+    /// Say which channels are on screen. The live events of their servers are asked for.
+    pub fn open(&self, channel_ids: Vec<String>) {
+        let guild_ids: Vec<String> = channel_ids
+            .iter()
+            .filter_map(|id| self.guild_of(id))
+            .collect();
+        self.shared.store().set_active(channel_ids);
+        for guild_id in guild_ids {
             self.session().subscribe_guild(guild_id);
         }
     }
@@ -530,6 +530,7 @@ impl Chat {
                 _ => return Err(EngineError::NotFound),
             }
         };
+        self.shared.files.renew(nonce);
         self.deliver(message).await
     }
 

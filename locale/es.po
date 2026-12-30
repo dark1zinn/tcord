@@ -910,6 +910,9 @@ msgstr "El código no cabe en esta ventana. Agrándala, o usa el correo con Alt+
 msgid "The first message of this thread is not available."
 msgstr "El primer mensaje de este hilo no está disponible."
 
+msgid "The marked message has no thread."
+msgstr "El mensaje marcado no tiene hilo."
+
 msgid "The original message is not available."
 msgstr "El mensaje original no está disponible."
 
@@ -972,6 +975,9 @@ msgstr "Los que no se enviaron quedan en el canal, y puedes enviarlos."
 
 msgid "Thread"
 msgstr "Hilo"
+
+msgid "Thread beside the messages"
+msgstr "Hilo junto a los mensajes"
 
 msgid "Threads"
 msgstr "Hilos"
@@ -1236,6 +1242,9 @@ msgstr "carpeta superior"
 
 msgid "for {time}"
 msgstr "desde hace {time}"
+
+msgid "full width"
+msgstr "ancho completo"
 
 msgid "go to"
 msgstr "ir a"

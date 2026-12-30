@@ -41,7 +41,7 @@ export class SearchView implements Layer {
 
   /** Before it is shown: results of another server are gone. */
   prepare(): void {
-    const { channel } = this.#host.session.view;
+    const { channel } = this.#host.session.main;
     if (channel) this.#search.enter(channel);
     this.#input.set(this.#search.text);
     this.#isInList = this.#search.found.messages.length > 0;
@@ -53,8 +53,8 @@ export class SearchView implements Layer {
   /** What can stand after the filter that is being typed. */
   #suggestions(): string[] {
     const at = filterAt(this.#input.text, this.#input.cursor);
-    const { view, completer } = this.#host.session;
-    const { channel } = view;
+    const { view, main } = this.#host.session;
+    const { channel, completer } = main;
     if (!at || !channel) return [];
     const typed = fold(at.typed.replace(/^[@#]/, ""));
     const fits = (name: string): boolean => fold(name).startsWith(typed) && fold(name) !== typed;
@@ -192,9 +192,10 @@ export class SearchView implements Layer {
 
   /** The server or conversation that is searched. */
   get #place(): string {
-    const { channel, guilds } = this.#host.session.view;
+    const { view, main } = this.#host.session;
+    const { channel } = main;
     if (!channel) return "";
-    const guild = guilds.find(({ id }) => id === channel.guildId);
+    const guild = view.guilds.find(({ id }) => id === channel.guildId);
     return t("in {place}", { place: guild?.name ?? channelLabel(channel) });
   }
 

@@ -41,7 +41,7 @@ async function start(): Promise<void> {
   await session.start();
   await until("the servers", () => session.view.guilds.length > 0);
   session.open(GENERAL);
-  await until("the history", () => session.view.history.loaded);
+  await until("the history", () => session.main.history.loaded);
 }
 
 beforeEach(async () => {
@@ -63,15 +63,15 @@ async function until(what: string, holds: () => boolean, limit = 4000): Promise<
 }
 
 const own = () =>
-  session.view.history.messages
+  session.main.history.messages
     .filter(({ id }) => !MESSAGE_IDS.includes(id))
     .map(({ content, state }) => `${content}: ${state}`);
 
 /** Write something that cannot be sent now. */
 async function writeOffline(text: string): Promise<void> {
   const before = own().length;
-  session.type(text, text.length);
-  session.submit();
+  session.main.type(text, text.length);
+  session.main.submit();
   await until("the failure", () => own().filter((line) => line.endsWith("failed")).length > before);
 }
 
@@ -80,7 +80,7 @@ const goOffline = (): void => {
   engine.drop(60);
 };
 const waiting = () =>
-  session.view.history.messages.filter(({ id }) => session.outbox.waitsUntil(id) !== null);
+  session.main.history.messages.filter(({ id }) => session.outbox.waitsUntil(id) !== null);
 
 describe("automatically", () => {
   test("messages are sent in order once the connection is back", async () => {
@@ -108,7 +108,7 @@ describe("automatically", () => {
     engine.reconnect();
     await Bun.sleep(2200);
     expect(own()).toEqual(["good morning: failed"]);
-    session.retry(session.view.history.messages.at(-1)!);
+    session.retry(session.main.history.messages.at(-1)!);
     await until("the message", () => own().join() === "good morning: sent");
   });
 
@@ -143,7 +143,7 @@ describe("nothing is lost", () => {
     engine.offline = true;
     await writeOffline("one");
     await writeOffline("two");
-    session.type("three", 5);
+    session.main.type("three", 5);
     await session.close();
     await start();
     await until("the draft", () => session.drafts.has(GENERAL));
@@ -178,9 +178,9 @@ describe("nothing is lost", () => {
 
   test("messages on their way are given a moment when Tcord closes", async () => {
     session.open(QUIET);
-    await until("the history", () => session.view.history.loaded);
-    session.type("bye", 3);
-    session.submit();
+    await until("the history", () => session.main.history.loaded);
+    session.main.type("bye", 3);
+    session.main.submit();
     await session.close();
     expect(drafts.text).toBeNull();
   });

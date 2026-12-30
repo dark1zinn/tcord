@@ -346,8 +346,9 @@ export class App implements ScreenApp, Host {
     }
     if (isOnline) this.#wasOnline = true;
     session.present = this.#present;
-    session.reading =
-      isOnline && this.#present && this.#layers.length === 0 && this.#chat.showsNewest;
+    const isLooking = isOnline && this.#present && this.#layers.length === 0;
+    session.main.reading = isLooking && this.#chat.showsNewest;
+    session.side.reading = isLooking && this.#chat.showsNewestBeside;
     const mentions = isOnline
       ? session.view.unread.reduce((sum, item) => sum + item.mentions, 0)
       : 0;

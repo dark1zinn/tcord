@@ -6,12 +6,12 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writePrivate } from "../core/files.ts";
 import { t } from "../core/i18n.ts";
+import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { OutgoingFile } from "../engine/generated/OutgoingFile.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { humanSize } from "../render/files.ts";
 import type { DraftFile, Drafts } from "./drafts.ts";
 import type { Notify } from "./errors.ts";
-import type { View } from "./view.ts";
 
 /** Discord's limit for one message. */
 export const MAX_FILES = 10;
@@ -58,7 +58,8 @@ export function droppedFiles(text: string): string[] {
 
 export interface AttachmentsOptions {
   engine: EnginePort;
-  view: View;
+  /** The channel it is for. */
+  open(): ChannelItem | null;
   drafts: Drafts;
   /** Where pasted pictures and texts are kept. */
   folder: string;
@@ -74,7 +75,7 @@ export class Attachments {
   }
 
   get #channelId(): string {
-    return this.#options.view.channel?.id ?? "";
+    return this.#options.open()?.id ?? "";
   }
 
   /** Those of the open channel. */
@@ -84,9 +85,10 @@ export class Attachments {
 
   /** Why no file can be added now. */
   get refusal(): string | null {
-    const { view, drafts } = this.#options;
-    if (!view.channel?.attachable) return t("You don't have permission to send files here.");
-    if (drafts.edit(view.channel.id)) return t("Files can't be added while you edit a message.");
+    const { open, drafts } = this.#options;
+    const channel = open();
+    if (!channel?.attachable) return t("You don't have permission to send files here.");
+    if (drafts.edit(channel.id)) return t("Files can't be added while you edit a message.");
     return null;
   }
 
@@ -101,8 +103,8 @@ export class Attachments {
   }
 
   async #add(files: readonly OutgoingFile[]): Promise<void> {
-    const { view, drafts, notify, changed } = this.#options;
-    const { channel } = view;
+    const { open, drafts, notify, changed } = this.#options;
+    const channel = open();
     for (const file of files) {
       const refusal = this.refusal ?? (channel && (await this.#problemOf(file, channel)));
       if (channel && refusal === null) {

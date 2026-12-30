@@ -34,7 +34,7 @@ test("a name leads to the card, and the card to the conversation", async () => {
   tcord.click("A Friend");
   await tcord.shows("@friend");
   tcord.press("m");
-  await tcord.until("the conversation", () => tcord.app.session.view.channel?.id === DIRECT);
+  await tcord.until("the conversation", () => tcord.app.session.main.channel?.id === DIRECT);
   expect(tcord.text).not.toContain("@friend");
 });
 

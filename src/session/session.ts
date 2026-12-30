@@ -5,20 +5,19 @@ import type { Change } from "../engine/generated/Change.ts";
 import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { Emoji } from "../engine/generated/Emoji.ts";
-import type { EmojiGroup } from "../engine/generated/EmojiGroup.ts";
-import { EngineError, type EnginePort, type HistoryPage } from "../engine/port.ts";
+import { EngineError, type EnginePort } from "../engine/port.ts";
 import { type Alert, Alerts } from "./alerts.ts";
-import { Attachments, MAX_FILES } from "./attachments.ts";
-import { Completer } from "./completer.ts";
 import { Connection } from "./connection.ts";
 import { type Draft, Drafts, type TextStore } from "./drafts.ts";
 import { describeError, type Notify } from "./errors.ts";
+import { type Load, Loads } from "./loads.ts";
 import { decode, encode } from "./marks.ts";
 import { Members } from "./members.ts";
 import { Memory, sameEmoji } from "./memory.ts";
 import { isOffline, Outbox, type ResendPolicy } from "./outbox.ts";
 import { Person } from "./person.ts";
 import { inOrder, Places } from "./places.ts";
+import { Room } from "./room.ts";
 import { Search } from "./search.ts";
 import { View } from "./view.ts";
 
@@ -44,30 +43,13 @@ export interface SessionOptions {
   log(event: string, error: unknown): void;
 }
 
-/** A request for messages of a channel that is running or failed. */
-export interface Load {
-  page: HistoryPage;
-  since: number;
-  /** Null while it runs. */
-  failed: string | null;
-}
-
 /** Lists of messages that are fetched page by page. */
 export type List = "mentions" | "pins";
 
-/** Why a text cannot be sent as it is. The last two can be sent after asking. */
-export type Obstacle = "empty" | "tooLong" | "tooManyFiles" | "slowmode" | "command" | "everyone";
-
-export const MAX_MESSAGE = 2000;
-const READ_AFTER_MS = 1000;
 /** When Tcord ends, messages on their way get this long to arrive. */
 const LAST_SENDING_MS = 2000;
 /** Channels remembered for the next run. */
 const RECENT_KEPT = 20;
-/** Discord shows somebody as typing for ten seconds. */
-const TYPING_EVERY_MS = 8000;
-
-export const messageLength = (text: string): number => [...text].length;
 
 export class Session {
   readonly #options: SessionOptions;
@@ -76,8 +58,10 @@ export class Session {
   readonly connection: Connection;
   readonly view: View;
   readonly drafts: Drafts;
-  readonly completer: Completer;
-  readonly attachments: Attachments;
+  /** The open channel. */
+  readonly main: Room;
+  /** A thread beside it. */
+  readonly side: Room;
   readonly outbox: Outbox;
   readonly search: Search;
   readonly members: Members;
@@ -90,25 +74,13 @@ export class Session {
   readonly #alerts: Alerts;
   /** The window has the keyboard, as far as the terminal says. */
   present = true;
-  readonly #loads = new Map<string, Load>();
+  readonly #loads: Loads;
   /** Requests for lists outside of a channel, running or failed. */
   readonly #lists = new Map<List, Load>();
-  readonly #typingSent = new Map<string, number>();
   /** The user is logging out. */
   #isLeaving = false;
   /** The channel from the last run was looked for. */
   #reopened = false;
-  #reading = false;
-  #readTimer: Timer | undefined;
-  /**
-   * The last message that was read when the channel was opened. A line below it says what is new,
-   * and stays there until the channel is left.
-   */
-  newSince: string | null = null;
-  /** Everything after the line was read, so the next news get a new line. */
-  #caughtUp = true;
-  /** The user marked the open channel as unread, so seeing it does not change that. */
-  #keepsUnread = false;
 
   constructor(options: SessionOptions) {
     const { engine, notify, changed } = options;
@@ -138,26 +110,36 @@ export class Session {
       },
     });
     this.#memory = new Memory(options.state, (error) => options.log("state", error));
-    this.completer = new Completer({
+    this.#loads = new Loads({
       engine,
-      view: this.view,
-      drafts: this.drafts,
-      recentEmoji: () => this.recentEmoji,
-      used: (emoji) => this.#memory.used(emoji),
+      arrived: (channelId) => {
+        for (const room of this.#rooms) if (room.channel?.id === channelId) room.readHistory();
+      },
       changed,
     });
-    this.attachments = new Attachments({
-      engine,
-      view: this.view,
-      drafts: this.drafts,
-      folder: options.files,
-      notify,
-      changed,
-    });
+    const room = (): Room =>
+      new Room({
+        engine,
+        view: this.view,
+        drafts: this.drafts,
+        loads: this.#loads,
+        files: options.files,
+        recentEmoji: () => this.recentEmoji,
+        usedEmoji: (emoji) => this.#memory.used(emoji),
+        send: (channelId) => this.#follow(this.#send(channelId)),
+        saveEdit: (channelId) => void this.#saveEdit(channelId),
+        notify,
+        changed,
+        tell: (error) => this.#tell(error),
+        log: (event) => this.#log(event),
+      });
+    this.main = room();
+    this.side = room();
     this.members = new Members(engine);
     this.search = new Search({
       engine,
       view: this.view,
+      main: this.main,
       me: () => this.connection.auth.user?.id ?? null,
       changed,
     });
@@ -169,6 +151,10 @@ export class Session {
       for (const change of changes) this.#apply(change);
       changed();
     });
+  }
+
+  get #rooms(): readonly Room[] {
+    return [this.main, this.side];
   }
 
   start(): Promise<void> {
@@ -183,8 +169,7 @@ export class Session {
 
   /** Save what is unsaved and end the connection. */
   async close(): Promise<void> {
-    clearTimeout(this.#readTimer);
-    this.completer.forget();
+    for (const room of this.#rooms) room.stop();
     this.search.stop();
     this.#alerts.clear();
     this.outbox.clear();
@@ -196,7 +181,7 @@ export class Session {
     const saved = this.drafts.flush();
     this.#unsubscribe();
     this.#engine.close();
-    await Promise.all([saved, this.attachments.close()]);
+    await Promise.all([saved, this.main.attachments.close()]);
   }
 
   /** Messages that would be lost if Tcord ended now, as drafts. */
@@ -222,6 +207,7 @@ export class Session {
 
   #apply(change: Change): void {
     this.view.apply(change);
+    for (const room of this.#rooms) room.apply(change);
     switch (change.type) {
       case "reset":
         this.#startOver();
@@ -246,6 +232,7 @@ export class Session {
         this.search.clear();
         this.members.hide();
         this.view.clear();
+        for (const room of this.#rooms) room.show(null);
         this.#places.clear();
         this.#loads.clear();
         this.#alerts.clear();
@@ -265,40 +252,34 @@ export class Session {
       case "presences":
         this.members.changed();
         break;
-      case "unread":
-        this.#watchNews();
-        break;
       case "alert":
         this.#alerts.add(change);
         break;
       case "channels":
       case "guilds":
-        if (this.#places.current !== undefined && !this.view.channel) this.#lost();
+        if (this.#places.current !== undefined && !this.main.channel) this.#lost();
         break;
       default:
         break;
     }
-    this.#watchReading();
   }
 
   /** The engine has a fresh copy of everything. */
   #startOver(): void {
     this.members.changed();
-    this.completer.forget();
     this.connection.update(this.#engine.auth());
     const me = this.#engine.me();
     if (!me) return;
     this.#isLeaving = false;
     void this.drafts.load(me.id).then(() => {
       this.#options.changed();
-      this.attachments.clean().catch(this.#log("clean files"));
+      this.main.attachments.clean().catch(this.#log("clean files"));
     });
     if (!this.#reopened) void this.#recall(me.id);
-    const open = this.view.channel;
-    if (open) {
-      this.#engine.open(open.id);
-      void this.load(open.id);
-    } else if (this.#places.current !== undefined) this.#lost();
+    this.#tellOpen();
+    for (const room of this.#rooms) void room.load();
+    if (this.main.channel) return;
+    if (this.#places.current !== undefined) this.#lost();
   }
 
   /** The open channel was deleted or cannot be seen any more. */
@@ -315,7 +296,7 @@ export class Session {
     await this.#memory.load(userId);
     const { channelId, recent } = this.#memory;
     this.#places.restore(recent);
-    if (channelId !== null && !this.view.channel) this.open(channelId);
+    if (channelId !== null && !this.main.channel) this.open(channelId);
   }
 
   // ----- channels ----------------------------------------------------------------------------
@@ -330,7 +311,7 @@ export class Session {
   open(channelId: string): boolean {
     const item = this.find(channelId);
     if (!item) return false;
-    if (item.id === this.view.channel?.id) return true;
+    if (item.id === this.main.channel?.id) return true;
     this.#places.visit(channelId);
     this.#show(item);
     this.#memory.opened(channelId, this.recent.slice(0, RECENT_KEPT));
@@ -340,14 +321,34 @@ export class Session {
   #show(item: ChannelItem | null): void {
     void this.drafts.flush();
     this.#lists.delete("pins");
-    this.view.show(item);
-    this.newSince = item?.unread ? item.lastReadId : null;
-    this.#caughtUp = !item?.unread;
-    this.#keepsUnread = false;
-    this.#engine.open(item?.id ?? null);
-    if (item && !this.view.history.loaded) void this.load(item.id);
-    this.#watchReading();
+    this.main.show(item);
+    this.#tellOpen();
     this.#options.changed();
+  }
+
+  /** Show a thread beside the open channel. Returns whether there is such a thread. */
+  openBeside(channelId: string): boolean {
+    const item = this.find(channelId);
+    if (!item) return false;
+    if (item.id === this.side.channel?.id) return true;
+    this.#showBeside(item);
+    return true;
+  }
+
+  closeBeside(): void {
+    if (this.side.channel) this.#showBeside(null);
+  }
+
+  #showBeside(item: ChannelItem | null): void {
+    void this.drafts.flush();
+    this.side.show(item);
+    this.#tellOpen();
+    this.#options.changed();
+  }
+
+  /** The engine keeps the messages of what is on screen. */
+  #tellOpen(): void {
+    this.#engine.open(this.#rooms.flatMap(({ channel }) => channel?.id ?? []));
   }
 
   /** Ids of the channels that were open before, the last one first. */
@@ -365,7 +366,7 @@ export class Session {
 
   /** Open the next (1) or previous (-1) unread channel of any server. */
   openUnread(direction: -1 | 1): boolean {
-    const open = this.view.channel;
+    const open = this.main.channel;
     const waiting = inOrder(this.view.unread, open?.guildId ?? null);
     const at = waiting.findIndex(({ id }) => id === open?.id);
     const others = [...waiting.slice(at + 1), ...waiting.slice(0, Math.max(at, 0))];
@@ -382,7 +383,7 @@ export class Session {
 
   /** Look somebody up, as they are in the server on screen. */
   person(userId: string): Person {
-    return new Person(userId, this.view.channel?.guildId ?? null, {
+    return new Person(userId, this.main.channel?.guildId ?? null, {
       engine: this.#engine,
       view: this.view,
       me: this.connection.auth.user?.id ?? null,
@@ -392,34 +393,6 @@ export class Session {
 
   // ----- history -----------------------------------------------------------------------------
 
-  loading(channelId: string): Readonly<Load> | null {
-    return this.#loads.get(channelId) ?? null;
-  }
-
-  /** Fetch the newest messages, or another part of the channel. */
-  async load(channelId: string, page: HistoryPage = "newest"): Promise<void> {
-    const running = this.#loads.get(channelId);
-    const isRunning = running !== undefined && running.failed === null;
-    // What continues the messages there would not fit after a jump.
-    if (isRunning && (page === "older" || page === "newer" || running.page === page)) return;
-    const load: Load = { page, since: Date.now(), failed: null };
-    this.#loads.set(channelId, load);
-    this.#options.changed();
-    const isCurrent = (): boolean => this.#loads.get(channelId) === load;
-    try {
-      await this.#engine.loadHistory(channelId, page);
-      // The change that says so may come later; without this the channel would look empty.
-      if (channelId === this.view.channel?.id) this.view.readHistory();
-      if (isCurrent()) this.#loads.delete(channelId);
-    } catch (error) {
-      if (!isCurrent()) return;
-      const failed = describeError(error);
-      if (failed === null) this.#loads.delete(channelId);
-      else this.#loads.set(channelId, { ...load, failed });
-    }
-    this.#options.changed();
-  }
-
   /** The request for a list that is running or failed. */
   listLoad(list: List): Readonly<Load> | null {
     return this.#lists.get(list) ?? null;
@@ -427,7 +400,7 @@ export class Session {
 
   /** Fetch the first page of a list, or the next one. */
   async loadList(list: List, page: "newest" | "older" = "newest"): Promise<void> {
-    const { channel } = this.view;
+    const { channel } = this.main;
     if (this.#lists.get(list)?.failed === null || (list === "pins" && !channel)) return;
     const load: Load = { page, since: Date.now(), failed: null };
     this.#lists.set(list, load);
@@ -449,26 +422,6 @@ export class Session {
     this.#options.changed();
   }
 
-  /** Fetch older messages if there are any and nothing failed or is running. */
-  loadOlder(): void {
-    const { channel, history } = this.view;
-    if (!channel || !history.loaded || !history.hasMoreBefore) return;
-    if (!this.#loads.has(channel.id)) void this.load(channel.id, "older");
-  }
-
-  /** The same for newer ones, after a jump into the past. */
-  loadNewer(): void {
-    const { channel, history } = this.view;
-    if (!channel || !history.loaded || !history.hasMoreAfter) return;
-    if (!this.#loads.has(channel.id)) void this.load(channel.id, "newer");
-  }
-
-  /** Leave the past. */
-  loadNewest(): void {
-    const { channel, history } = this.view;
-    if (channel && history.hasMoreAfter) void this.load(channel.id);
-  }
-
   async loadThreads(channelId: string, archived: boolean, offset: number): Promise<number | null> {
     try {
       const page = await this.#engine.loadThreads(channelId, archived, offset);
@@ -483,70 +436,15 @@ export class Session {
 
   /** The user sees what arrives there. */
   #isWatched(channelId: string): boolean {
-    return this.present && this.view.channel?.id === channelId;
-  }
-
-  /** The user can see the newest message: the window has the keyboard and nothing covers it. */
-  set reading(reading: boolean) {
-    if (reading === this.#reading) return;
-    this.#reading = reading;
-    this.#watchReading();
-  }
-
-  get #newest(): string | null {
-    return this.view.history.messages.findLast(({ state }) => state === "sent")?.id ?? null;
-  }
-
-  /** A channel counts as read when its newest message was visible for a moment. */
-  #watchReading(): void {
-    const { channel, history, stale } = this.view;
-    const waiting = channel !== null && (channel.unread || channel.mentions > 0);
-    const isThere = history.loaded && !stale && !history.hasMoreAfter;
-    if (!this.#reading || !waiting || !isThere || this.#keepsUnread) {
-      clearTimeout(this.#readTimer);
-      this.#readTimer = undefined;
-      return;
-    }
-    this.#readTimer ??= setTimeout(() => {
-      this.#readTimer = undefined;
-      this.markRead();
-    }, READ_AFTER_MS);
-  }
-
-  /** News for the open channel while the user looks elsewhere get a line of their own. */
-  #watchNews(): void {
-    const { channel } = this.view;
-    if (!channel?.unread || !this.#caughtUp || this.#reading) return;
-    this.newSince = channel.lastReadId;
-    this.#caughtUp = false;
-  }
-
-  markRead(): void {
-    const { channel, history } = this.view;
-    const newest = (history.hasMoreAfter ? null : this.#newest) ?? channel?.lastMessageId;
-    if (!channel || !newest) return;
-    this.#caughtUp = true;
-    this.#keepsUnread = false;
-    this.#engine.markRead(channel.id, newest).catch(this.#log("mark read"));
+    return this.present && this.#rooms.some(({ channel }) => channel?.id === channelId);
   }
 
   /** Everything in these channels was seen. */
   markAllRead(channelIds: string[]): void {
-    if (this.view.channel && channelIds.includes(this.view.channel.id)) {
-      this.#caughtUp = true;
-      this.#keepsUnread = false;
+    for (const room of this.#rooms) {
+      if (room.channel && channelIds.includes(room.channel.id)) room.caughtUp();
     }
     this.#engine.markAllRead(channelIds).catch((error: unknown) => this.#tell(error));
-  }
-
-  /** The user wants to come back to this message of the open channel and what follows. */
-  markUnread(message: ChatMessage): void {
-    this.newSince = String(BigInt(message.id) - 1n);
-    this.#caughtUp = false;
-    this.#keepsUnread = true;
-    this.#engine
-      .markUnread(message.channelId, message.id)
-      .catch((error: unknown) => this.#tell(error));
   }
 
   /**
@@ -579,43 +477,6 @@ export class Session {
     if (text !== null) this.#options.notify(text, "error");
   }
 
-  /** The text box changed. */
-  type(text: string, cursor: number): void {
-    const { channel } = this.view;
-    if (!channel) return;
-    const before = this.drafts.current(channel.id).text;
-    this.drafts.type(channel.id, text, cursor);
-    if (text === before || !text.trim() || this.drafts.edit(channel.id)) return;
-    const now = Date.now();
-    if (now - (this.#typingSent.get(channel.id) ?? 0) < TYPING_EVERY_MS) return;
-    this.#typingSent.set(channel.id, now);
-    this.#engine.typing(channel.id).catch(this.#log("typing"));
-  }
-
-  /** What stands in the way of sending the text in the box. */
-  obstacle(): Obstacle | null {
-    const { channel } = this.view;
-    if (!channel) return "empty";
-    const text = encode(this.drafts.current(channel.id));
-    const files = this.drafts.edit(channel.id) ? [] : this.drafts.draft(channel.id).files;
-    if (!text.trim() && files.length === 0) return "empty";
-    if (messageLength(text) > MAX_MESSAGE) return "tooLong";
-    if (this.drafts.edit(channel.id)) return null;
-    if (files.length > MAX_FILES) return "tooManyFiles";
-    if ((channel.nextMessageAt ?? 0) > Date.now()) return "slowmode";
-    if (/^\/[\w-]+(\s|$)/.test(text)) return "command";
-    return /@(everyone|here)\b/.test(text) ? "everyone" : null;
-  }
-
-  /** Send the draft, or save the edit. Whatever Discord does not take is not lost. */
-  submit(): void {
-    const { channel } = this.view;
-    if (!channel) return;
-    this.loadNewest();
-    if (this.drafts.edit(channel.id)) void this.#saveEdit(channel.id);
-    else this.#follow(this.#send(channel.id));
-  }
-
   /** Remember that something is on its way until it is settled, and save what that changes. */
   #follow(sending: Promise<void>): void {
     this.#sending.add(sending);
@@ -630,7 +491,6 @@ export class Session {
     const text = draft.text.trim() ? encode(draft) : "";
     const files = draft.files.map(({ path, name, temporary }) => ({ path, name, temporary }));
     this.drafts.sent(channelId);
-    this.#typingSent.delete(channelId);
     try {
       await this.#engine.send(channelId, text, draft.reply?.messageId, files);
     } catch (error) {
@@ -687,16 +547,6 @@ export class Session {
     return message.author.id === this.connection.auth.user?.id;
   }
 
-  /** Take back the reply or the edit. Returns whether there was one. */
-  cancel(): boolean {
-    const { channel } = this.view;
-    if (!channel) return false;
-    if (this.drafts.edit(channel.id)) this.drafts.endEdit(channel.id);
-    else if (this.drafts.draft(channel.id).reply) this.drafts.reply(channel.id, null);
-    else return false;
-    return true;
-  }
-
   /** The emoji used last. */
   get recentEmoji(): readonly Emoji[] {
     return this.#memory.emoji;
@@ -719,25 +569,12 @@ export class Session {
       .catch((error: unknown) => this.#tell(error));
   }
 
-  /** The servers' emoji the user may use in the open channel. */
-  emojis(): EmojiGroup[] {
-    const { channel } = this.view;
-    return channel ? this.#engine.emojis(channel.id) : [];
-  }
-
   retry(message: ChatMessage): void {
     const sending = this.#engine.retry(message.id).then(
       () => this.outbox.forget(message.id),
       (error: unknown) => this.#failed(message, error),
     );
     this.#follow(sending);
-  }
-
-  /** Read again whether the user may write in the open channel. */
-  recheck(): void {
-    const { channel } = this.view;
-    if (channel) this.view.apply({ type: "unread", channelIds: [channel.id] });
-    this.#options.changed();
   }
 
   /** Delete a message, or drop one that was not sent. An upload that runs stops first. */
@@ -758,9 +595,11 @@ export class Session {
 
   async logout(): Promise<void> {
     this.#isLeaving = true;
-    await Promise.all([this.drafts.clear(), this.#memory.clear(), this.attachments.clear()]).catch(
-      this.#log("logout"),
-    );
+    await Promise.all([
+      this.drafts.clear(),
+      this.#memory.clear(),
+      this.main.attachments.clear(),
+    ]).catch(this.#log("logout"));
     await this.connection.logout();
   }
 }

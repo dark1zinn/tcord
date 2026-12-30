@@ -93,6 +93,11 @@ const definitions = {
     helix: ["i", "a", "alt+4"],
   },
   "channel.members": { scope: "everywhere", text: msg("Members"), keys: ["alt+m", "f8"] },
+  "channel.thread": {
+    scope: "everywhere",
+    text: msg("Thread beside the messages"),
+    keys: ["alt+t"],
+  },
   "attach.file": { scope: "everywhere", text: msg("Attach a file"), keys: ["ctrl+o"] },
   "attach.paste": {
     scope: "everywhere",

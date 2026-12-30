@@ -161,7 +161,7 @@ describe("the channel list", () => {
     expect(tcord.text).toContain("Voice channels aren't supported yet.");
     tcord.click("x secret");
     expect(tcord.text).toContain("You don't have access to this channel.");
-    expect(tcord.app.session.view.channel?.id).toBe(GENERAL);
+    expect(tcord.app.session.main.channel?.id).toBe(GENERAL);
   });
 
   test("a forum opens into its posts, page by page", async () => {
@@ -222,7 +222,7 @@ describe("reading", () => {
     expect(marked(tcord)).toEndWith("message 1010");
     await tcord.until("older messages", () => {
       void tcord.text;
-      return tcord.app.session.view.history.messages.length === 60;
+      return tcord.app.session.main.history.messages.length === 60;
     });
     // They came above; what was on screen did not move.
     expect(marked(tcord)).toEndWith("message 1010");
@@ -301,7 +301,7 @@ describe("reading", () => {
     tcord.engine.receive(GENERAL, "2000", "psst", true);
     await tcord.shows("psst");
     expect(tcord.title).toBe("(1) Tcord");
-    expect(tcord.app.session.view.channel?.unread).toBe(true);
+    expect(tcord.app.session.main.channel?.unread).toBe(true);
     // A popup over the messages counts as elsewhere, too.
     tcord.app.attention(true);
     tcord.press("enter");
@@ -496,7 +496,7 @@ describe("messages", () => {
     expect(tcord.text).toContain("You can only delete your own messages");
     // Keys of the panes below do nothing now.
     tcord.press("J");
-    expect(tcord.app.session.view.channel?.id).toBe(GENERAL);
+    expect(tcord.app.session.main.channel?.id).toBe(GENERAL);
     tcord.press("down", "down", "down", "enter");
     expect(tcord.copied).toEqual([newest]);
     expect(tcord.text).toContain("Copied.");
@@ -527,7 +527,7 @@ describe("messages", () => {
     tcord.type("me: ||the gardener||");
     tcord.press("enter");
     await tcord.until("the message", () => {
-      const last = tcord.app.session.view.history.messages.at(-1);
+      const last = tcord.app.session.main.history.messages.at(-1);
       return last?.content === "me: ||the gardener||" && last.state === "sent";
     });
     tcord.press("escape", "d");
@@ -541,7 +541,7 @@ describe("messages", () => {
     tcord.type("one");
     tcord.press("enter");
     await tcord.until("the message", () => {
-      const last = tcord.app.session.view.history.messages.at(-1);
+      const last = tcord.app.session.main.history.messages.at(-1);
       return last?.content === "one" && last.state === "sent";
     });
     tcord.press("up");
@@ -567,7 +567,7 @@ describe("messages", () => {
     tcord.type("mine");
     tcord.press("enter");
     await tcord.until("the message", () => {
-      const last = tcord.app.session.view.history.messages.at(-1);
+      const last = tcord.app.session.main.history.messages.at(-1);
       return last?.content === "mine" && last.state === "sent";
     });
     tcord.press("escape", "d");
@@ -654,7 +654,7 @@ describe("writing", () => {
     tcord.app.paste("line\n".repeat(200));
     tcord.click("Insert the text");
     expect(tcord.app.session.drafts.current(GENERAL).text).toBe("line\n".repeat(200));
-    expect(tcord.app.session.view.history.messages.at(-1)?.content).toBe(newest);
+    expect(tcord.app.session.main.history.messages.at(-1)?.content).toBe(newest);
   });
 
   test("long, slash and everyone messages are not sent just like that", async () => {
@@ -674,7 +674,7 @@ describe("writing", () => {
     expect(tcord.text).toContain("Notify everyone?");
     tcord.press("enter");
     await tcord.until("the message", () => {
-      return tcord.app.session.view.history.messages.at(-1)?.content === "hi @everyone";
+      return tcord.app.session.main.history.messages.at(-1)?.content === "hi @everyone";
     });
   });
 
@@ -711,7 +711,7 @@ test("text from others cannot break the screen", async () => {
       },
     });
     tcord.app.session.open("800");
-    await tcord.until("the message", () => tcord.app.session.view.history.loaded);
+    await tcord.until("the message", () => tcord.app.session.main.history.loaded);
     for (const key of ["alt+s", "alt+c", "alt+3", "enter"]) {
       tcord.press(key);
       expect(tcord.text).not.toMatch(/[^\P{C}\n\u200d]/u);

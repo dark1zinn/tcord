@@ -33,6 +33,8 @@ const CLOSED_EMOJI = /(?:^|[\s([{"']):([\p{L}\p{N}_+-]{2,32}):$/u;
 export interface CompleterOptions {
   engine: EnginePort;
   view: View;
+  /** The channel it is for. */
+  open(): ChannelItem | null;
   drafts: Drafts;
   recentEmoji(): readonly Emoji[];
   used(emoji: Emoji): void;
@@ -54,9 +56,10 @@ export class Completer {
   }
 
   get #trigger(): Trigger | null {
-    const { view, drafts } = this.#options;
-    if (!view.channel?.writable) return null;
-    const { text, marks, cursor } = drafts.current(view.channel.id);
+    const { open, drafts } = this.#options;
+    const channel = open();
+    if (!channel?.writable) return null;
+    const { text, marks, cursor } = drafts.current(channel.id);
     const before = text.slice(Math.max(0, cursor - 40), cursor);
     const match = TRIGGER.exec(before);
     if (!match) return null;
@@ -72,16 +75,17 @@ export class Completer {
 
   /** People whose name begins like that, also those only Discord knows. */
   people(word: string): Mentionable[] {
-    const { engine, view } = this.#options;
-    if (!view.channel) return [];
-    if (view.channel.guildId !== null) this.#ask(view.channel.id, word);
-    return engine.mentionables(view.channel.id, word).filter(({ kind }) => kind === "user");
+    const { engine, open } = this.#options;
+    const channel = open();
+    if (!channel) return [];
+    if (channel.guildId !== null) this.#ask(channel.id, word);
+    return engine.mentionables(channel.id, word).filter(({ kind }) => kind === "user");
   }
 
   /** What fits, the best first. Empty while there is nothing to complete. */
   candidates(): Candidate[] {
-    const { engine, view } = this.#options;
-    const { channel } = view;
+    const { engine, open } = this.#options;
+    const channel = open();
     const trigger = this.#trigger;
     if (!channel || !trigger) {
       this.#closedAt = null;
@@ -162,10 +166,11 @@ export class Completer {
   }
 
   #put(start: number, candidate: Candidate): void {
-    const { view, drafts, used } = this.#options;
-    if (!view.channel) return;
+    const { open, drafts, used } = this.#options;
+    const channel = open();
+    if (!channel) return;
     const put = (text: string, value: string | null): void =>
-      drafts.complete(view.channel?.id ?? "", start, text, value);
+      drafts.complete(channel.id, start, text, value);
     switch (candidate.kind) {
       case "mention": {
         const { kind, id, name } = candidate.mention;
@@ -185,9 +190,9 @@ export class Completer {
 
   /** Write somebody's name where the cursor is. */
   mention({ id, name }: { id: string; name: string }): void {
-    const { view, drafts } = this.#options;
-    if (!view.channel) return;
-    const channelId = view.channel.id;
+    const { open, drafts } = this.#options;
+    const channelId = open()?.id;
+    if (channelId === undefined) return;
     const { text, cursor } = drafts.current(channelId);
     // Completing nothing writes a space.
     if (cursor > 0 && !/\s/.test(text.charAt(cursor - 1)))
@@ -197,12 +202,13 @@ export class Completer {
 
   /** The user typed a colon: a whole name such as `:tada:` becomes the emoji, as in Discord. */
   closeEmoji(): void {
-    const { view, drafts } = this.#options;
-    if (!view.channel) return;
-    const { text, cursor } = drafts.current(view.channel.id);
+    const { open, drafts } = this.#options;
+    const channelId = open()?.id;
+    if (channelId === undefined) return;
+    const { text, cursor } = drafts.current(channelId);
     const word = CLOSED_EMOJI.exec(text.slice(Math.max(0, cursor - 40), cursor))?.[1];
     if (!word) return;
-    const entry = this.#emojiFor(view.channel.id, word).find(({ emoji, name, words }) =>
+    const entry = this.#emojiFor(channelId, word).find(({ emoji, name, words }) =>
       emoji.id === null ? words.includes(fold(word)) : name === word,
     );
     if (entry) this.#put(cursor - word.length - 2, { kind: "emoji", entry });

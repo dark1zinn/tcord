@@ -40,7 +40,7 @@ test("a pin far up is one step away, and G comes back", async () => {
   expect(loads(tcord) - before).toBeLessThanOrEqual(2);
   // What arrives now does not stand below old messages.
   tcord.engine.receive(ROOM, "900", "just now");
-  await tcord.until("the news", () => tcord.app.session.view.channel?.lastMessageId === "900");
+  await tcord.until("the news", () => tcord.app.session.main.channel?.lastMessageId === "900");
   expect(tcord.text).not.toContain("just now");
   tcord.press("G");
   await tcord.shows("just now", "number 400.");
@@ -50,7 +50,7 @@ test("a pin far up is one step away, and G comes back", async () => {
 test("scrolling down from the past arrives at the newest message without a gap", async () => {
   await using tcord = await inRoom();
   tcord.app.session.open(ROOM);
-  await tcord.app.session.load(ROOM, { around: "300" });
+  await tcord.app.session.main.load({ around: "300" });
   await tcord.shows("number 310.");
   tcord.press("k");
   for (let step = 0; step < 60 && !tcord.text.includes("number 400."); step++) {
@@ -58,13 +58,13 @@ test("scrolling down from the past arrives at the newest message without a gap",
     await Bun.sleep(5);
   }
   await tcord.shows("number 400.");
-  const ids = tcord.app.session.view.history.messages.map(({ id }) => Number(id));
+  const ids = tcord.app.session.main.history.messages.map(({ id }) => Number(id));
   expect(ids.every((id, index) => index === 0 || id === ids[index - 1]! + 1)).toBe(true);
 });
 
 test("writing leaves the past", async () => {
   await using tcord = await inRoom();
-  await tcord.app.session.load(ROOM, { around: "20" });
+  await tcord.app.session.main.load({ around: "20" });
   await tcord.shows("number 30.");
   tcord.press("i");
   tcord.type("hello");
@@ -77,13 +77,13 @@ test("pinning asks first, and the list follows", async () => {
   tcord.press("P");
   await tcord.shows("Pin this message?", "A Friend: number 400.");
   tcord.press("enter");
-  await tcord.until("the pin", () => tcord.app.session.view.history.messages.at(-1)!.pinned);
+  await tcord.until("the pin", () => tcord.app.session.main.history.messages.at(-1)!.pinned);
   tcord.press("p");
   await tcord.shows("Pinned messages", " 3 ");
   tcord.press("P");
   await tcord.shows("Unpin this message?");
   tcord.press("enter");
-  await tcord.until("two pins", () => tcord.app.session.view.pins.items.length === 2);
+  await tcord.until("two pins", () => tcord.app.session.view.pins(ROOM).items.length === 2);
   tcord.press("escape");
   expect(tcord.text).not.toContain("Pinned messages");
 });

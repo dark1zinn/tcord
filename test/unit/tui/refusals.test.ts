@@ -55,7 +55,7 @@ test("slow mode counts down, and keeps the text until it is over", async () => {
   await tcord.shows("slow mode 1:30");
   tcord.press("enter");
   await tcord.until("the message", () => {
-    const last = tcord.app.session.view.history.messages.at(-1);
+    const last = tcord.app.session.main.history.messages.at(-1);
     return last?.content === "hello" && last.state === "sent";
   });
 });
