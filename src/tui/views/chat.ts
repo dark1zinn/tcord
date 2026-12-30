@@ -8,7 +8,9 @@ import type { Target } from "../../render/line.ts";
 import type { MarkdownOptions } from "../../render/markdown.ts";
 import { hasControls, hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
 import { isOver } from "../../render/poll.ts";
-import { MAX_MESSAGE } from "../../session/session.ts";
+import { droppedFiles } from "../../session/attachments.ts";
+import { describeError } from "../../session/errors.ts";
+import { MAX_MESSAGE, messageLength } from "../../session/session.ts";
 import { markRead, muteChannel, muteServer } from "../attention.ts";
 import type { Canvas, Point, Rect } from "../canvas.ts";
 import type { ActionId } from "../keymap/actions.ts";
@@ -22,8 +24,11 @@ import { Messages, type Tool } from "../panes/messages.ts";
 import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
 import { EmojiPicker } from "./emoji.ts";
+import { FilePicker } from "./files.ts";
 import { Welcome } from "./welcome.ts";
 
+/** A pasted text with this many lines is offered as a file. */
+const LONG_LINES = 20;
 /** Emoji offered beside a message under the mouse. */
 const MAX_QUICK = 3;
 const ORDER: readonly Pane[] = ["servers", "channels", "messages", "composer"];
@@ -61,7 +66,11 @@ export class Chat implements Layer {
       tools: (message) => this.#toolsFor(message),
       follow: (target, message) => this.#follow(target, message),
     });
-    this.#composer = new Composer(host, () => this.#setFocus("composer"));
+    this.#composer = new Composer(
+      host,
+      () => this.#setFocus("composer"),
+      (at) => this.#showFiles(at),
+    );
     this.#welcome = new Welcome(host);
   }
 
@@ -251,8 +260,77 @@ export class Chat implements Layer {
     if (this.focus === "channels" && this.#channels.filter) this.#channels.filter.insert(text);
     else {
       if (this.focus !== "composer" && this.#composer.isUsable) this.#setFocus("composer");
-      this.#composer.paste(text);
+      this.#pasteText(text);
     }
+  }
+
+  // ----- files -------------------------------------------------------------------------------
+
+  /** Files dropped on the terminal arrive as their paths, and a long text may be meant as one. */
+  #pasteText(text: string): void {
+    const { attachments } = this.#session;
+    const insert = (): void => this.#composer.paste(text);
+    const files = droppedFiles(text);
+    const isLong = messageLength(text) > MAX_MESSAGE || text.split("\n").length >= LONG_LINES;
+    if ((files.length === 0 && !isLong) || attachments.refusal !== null) return insert();
+    const send = {
+      text: files.length > 0 ? t("Attach the file") : t("Send as a file"),
+      run: () =>
+        this.#attach(files.length > 0 ? attachments.add(files) : attachments.addText(text)),
+    };
+    const title = files.length > 0 ? t("A file") : t("A long text");
+    this.#host.push(
+      new Menu(this.#host, title, [send, { text: t("Insert the text"), run: insert }]),
+    );
+  }
+
+  /** Follow an attempt to attach something. */
+  #attach(work: Promise<void>): void {
+    this.#setFocus("composer");
+    work.catch((error: unknown) => {
+      const text = describeError(error);
+      if (text) this.#host.notify(text, "error");
+      this.#host.redraw();
+    });
+  }
+
+  async #pasteClipboard(): Promise<void> {
+    const text = await this.#session.attachments.paste();
+    if (text !== null) this.paste(text);
+    this.#host.redraw();
+  }
+
+  /** Whether files can be added now; says why not. */
+  #mayAttach(): boolean {
+    const { refusal } = this.#session.attachments;
+    if (refusal !== null) this.#host.notify(refusal, "warning");
+    return refusal === null;
+  }
+
+  #chooseFile(): void {
+    const { attachments } = this.#session;
+    if (!this.#mayAttach()) return;
+    const picker = new FilePicker(this.#host, (path) => this.#attach(attachments.add([path])));
+    this.#host.push(picker);
+  }
+
+  #showFiles(at?: Point): void {
+    const { attachments } = this.#session;
+    if (attachments.files.length === 0) return this.#chooseFile();
+    const items = attachments.files.flatMap((file): MenuItem[] => {
+      const name = truncate(file.name, 40);
+      return [
+        { text: t("Remove {name}", { name }), run: () => attachments.remove(file) },
+        {
+          text: attachments.isSpoiler(file)
+            ? t("Show {name} openly", { name })
+            : t("Mark {name} as a spoiler", { name }),
+          run: () => attachments.toggleSpoiler(file),
+        },
+      ];
+    });
+    items.push({ text: t("Attach another file"), run: () => this.#chooseFile() });
+    this.#host.push(new Menu(this.#host, t("Files of the message"), items, at));
   }
 
   run(action: ActionId): void {
@@ -299,6 +377,13 @@ export class Chat implements Layer {
       case "channels.filter":
         this.#setFocus("channels");
         return this.#channels.startFilter();
+      case "attach.file":
+        return this.#chooseFile();
+      case "attach.paste":
+        if (this.#mayAttach()) this.#attach(this.#pasteClipboard());
+        return;
+      case "attach.list":
+        return this.#showFiles();
       case "composer.send":
         return this.#send();
       case "composer.newline":
@@ -385,6 +470,10 @@ export class Chat implements Layer {
     const isMine = session.isMine(message);
     if (message.state !== "sent") {
       const blocked = message.state === "pending" ? t("It is being sent.") : null;
+      if (message.uploaded !== null) {
+        const stop = t("Stop sending");
+        return [{ text: stop, action: "message.delete", run: () => session.remove(message) }];
+      }
       return [
         {
           text: t("Try again"),
@@ -513,6 +602,7 @@ export class Chat implements Layer {
     const { glyphs } = this.#host;
     const labels: [ActionId, string][] = [
       ["message.retry", t("try again")],
+      ...(message.uploaded === null ? [] : [["message.delete", t("stop")] as [ActionId, string]]),
       ["message.react", `+ ${t("react")}`],
       ["message.reply", `${glyphs.reply} ${t("reply")}`],
       ["message.edit", `${glyphs.draft} ${t("edit")}`],

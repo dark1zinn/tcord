@@ -10,6 +10,18 @@ use crate::model::Message;
 pub(super) struct Entry {
     pub(super) message: Message,
     pub(super) state: SendState,
+    /// How much of its files is on its way, in percent.
+    pub(super) uploaded: Option<u8>,
+}
+
+impl Entry {
+    pub(super) fn sent(message: Message) -> Self {
+        Self {
+            message,
+            state: SendState::Sent,
+            uploaded: None,
+        }
+    }
 }
 
 /// Messages oldest first: sent ones by id, then the ones still being sent.
@@ -89,10 +101,7 @@ impl History {
 
     fn add(&mut self, page: Vec<Message>) {
         for message in page {
-            self.upsert(Entry {
-                message,
-                state: SendState::Sent,
-            });
+            self.upsert(Entry::sent(message));
         }
     }
 

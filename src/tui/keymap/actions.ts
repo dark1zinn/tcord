@@ -91,6 +91,13 @@ const definitions = {
     vim: ["i", "a", "alt+4"],
     helix: ["i", "a", "alt+4"],
   },
+  "attach.file": { scope: "everywhere", text: msg("Attach a file"), keys: ["ctrl+o"] },
+  "attach.paste": {
+    scope: "everywhere",
+    text: msg("Paste a picture or files from the clipboard"),
+    keys: ["ctrl+v"],
+  },
+  "attach.list": { scope: "everywhere", text: msg("Files of the message"), keys: ["alt+o"] },
   "layout.zoom": { scope: "everywhere", text: msg("Messages in full width"), keys: ["alt+z"] },
 
   "cursor.down": { scope: "panes", text: msg("Move down"), keys: ["j", "down"] },

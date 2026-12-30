@@ -47,6 +47,9 @@ says so: nothing stays blank.
 While you write, `@`, `#` and `:` complete people, roles, channels and emoji. The mouse works everywhere:
 hover a message to react or reply. [docs/keymaps.md](docs/keymaps.md) has the details.
 
+`Ctrl+O` attaches files, `Ctrl+V` a picture from the clipboard, and a file can be dropped on the terminal.
+They are uploaded when you send the message. If that fails, neither the text nor the files are lost.
+
 Mentions and direct messages raise a notification on your desktop, with the sender and the text of the
 message. The settings can hide the text, ring the terminal's bell instead, or turn both off. Tcord
 respects the mutes of your account: [docs/notifications.md](docs/notifications.md) says what counts

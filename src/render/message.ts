@@ -354,11 +354,16 @@ class Renderer {
   }
 
   #state(): Row[] {
-    const { state, timestamp, flags } = this.#message;
+    const { state, uploaded, timestamp, flags } = this.#message;
     const { glyphs, now, retryHint } = this.#options;
     if (state === "failed") {
       const text = `${glyphs.warning} ${t("Not sent.")} ${retryHint}`;
       return wrap([{ text, fg: "error", bold: true }], this.#width).map((spans) => ({ spans }));
+    }
+    if (uploaded !== null) {
+      return [
+        textRow({ text: t("sending files… {percent}%", { percent: uploaded }), fg: "muted" }),
+      ];
     }
     // Usually it is gone before anybody could read it.
     if (state === "pending" && now - timestamp > 1000) {

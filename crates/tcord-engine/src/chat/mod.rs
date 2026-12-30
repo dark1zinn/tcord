@@ -6,6 +6,7 @@
 mod attention;
 mod changes;
 mod clean;
+mod files;
 mod history;
 mod live;
 mod mentions;

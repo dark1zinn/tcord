@@ -67,7 +67,7 @@ async fn send_reply_sets_nonce_reference_and_mentions() {
     };
 
     session
-        .send_message("10", "hi", Some(reply), Some("777".into()))
+        .send_message("10", "hi", Some(reply), Some("777".into()), &[])
         .await
         .unwrap();
 
@@ -94,7 +94,10 @@ async fn generated_nonce_is_reused_on_rate_limited_retry() {
         .mount(&server)
         .await;
 
-    session.send_message("10", "hi", None, None).await.unwrap();
+    session
+        .send_message("10", "hi", None, None, &[])
+        .await
+        .unwrap();
 
     let sent = bodies(&server, "/channels/10/messages").await;
     assert_eq!(sent.len(), 2);
@@ -108,7 +111,7 @@ async fn oversized_content_is_rejected_locally() {
     let content = "a".repeat(2001);
 
     let error = session
-        .send_message("10", &content, None, None)
+        .send_message("10", &content, None, None, &[])
         .await
         .unwrap_err();
 
@@ -116,7 +119,7 @@ async fn oversized_content_is_rejected_locally() {
     assert!(bodies(&server, "/channels/10/messages").await.is_empty());
     assert!(
         session
-            .send_message("10", &"é".repeat(2000), None, None)
+            .send_message("10", &"é".repeat(2000), None, None, &[])
             .await
             .is_err_and(|error| !matches!(error, EngineError::InvalidInput(_)))
     );

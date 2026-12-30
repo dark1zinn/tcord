@@ -2,6 +2,7 @@
 import type { AuthSnapshot } from "./generated/AuthSnapshot.ts";
 import type { Change } from "./generated/Change.ts";
 import type { ChannelItem } from "./generated/ChannelItem.ts";
+import type { Clipboard } from "./generated/Clipboard.ts";
 import type { Emoji } from "./generated/Emoji.ts";
 import type { EmojiGroup } from "./generated/EmojiGroup.ts";
 import type { ErrorReport } from "./generated/ErrorReport.ts";
@@ -10,6 +11,7 @@ import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
 import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
+import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
 import type { User } from "./generated/User.ts";
@@ -221,8 +223,18 @@ class Client implements EnginePort {
     return this.#ask(() => this.#native.loadThreads(channelId, archived, offset));
   }
 
-  send(channelId: string, content: string, replyTo?: string): Promise<void> {
-    return later(() => this.#native.send(channelId, content, replyTo ?? null));
+  send(
+    channelId: string,
+    content: string,
+    replyTo?: string,
+    files: readonly OutgoingFile[] = [],
+  ): Promise<void> {
+    const list = JSON.stringify(files);
+    return later(() => this.#native.send(channelId, content, replyTo ?? null, list));
+  }
+
+  clipboard(picture: string): Promise<Clipboard> {
+    return this.#ask(() => this.#native.clipboard(picture));
   }
 
   retry(nonce: string): Promise<void> {

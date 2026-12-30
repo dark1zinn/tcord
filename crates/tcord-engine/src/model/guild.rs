@@ -83,6 +83,8 @@ pub struct Guild {
     pub emojis: Option<Vec<GuildEmoji>>,
     /// Which messages notify members who chose nothing themselves.
     pub default_level: Option<Level>,
+    /// What its boosts give it, from 0 to 3.
+    pub premium_tier: Option<u8>,
 }
 
 /// A REST partial guild or a gateway guild, whose texts may sit in `properties`.
@@ -122,6 +124,8 @@ struct GuildTexts {
         deserialize_with = "Level::read"
     )]
     default_level: Option<Level>,
+    #[serde(default, deserialize_with = "de::optional")]
+    premium_tier: Option<u8>,
 }
 
 impl RawGuild {
@@ -140,6 +144,7 @@ impl RawGuild {
             icon: properties.icon.or(self.texts.icon),
             owner_id: properties.owner_id.or(self.texts.owner_id),
             default_level: properties.default_level.or(self.texts.default_level),
+            premium_tier: properties.premium_tier.or(self.texts.premium_tier),
             channels: self.channels.map(own),
             threads: self.threads.map(own),
             emojis: self.emojis,

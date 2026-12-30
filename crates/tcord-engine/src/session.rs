@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use reqwest::Method;
+use reqwest::{Client, Method};
 use secrecy::SecretString;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -13,7 +13,7 @@ use crate::auth::{AuthController, CredentialStore, KeyringStore, MemoryStore};
 use crate::error::{EngineError, Result};
 use crate::gateway::{GatewayConfig, GatewayEvent, GatewayHandle, Ready, Subscriptions};
 use crate::media::{HostPolicy, ImageRequest, MediaCache, PreparedImage};
-use crate::rest::DiscordHttp;
+use crate::rest::{DiscordHttp, upload_client};
 
 #[derive(Clone, Debug, Default)]
 pub struct SessionConfig {
@@ -48,6 +48,8 @@ pub struct Session {
     auth: Arc<AuthController>,
     http: Arc<DiscordHttp>,
     media: Arc<MediaCache>,
+    /// Sends files to Discord's storage.
+    uploads: Client,
     gateway_config: GatewayConfig,
     gateway: Mutex<GatewaySlot>,
     subscriptions: Subscriptions,
@@ -85,6 +87,7 @@ impl Session {
             auth,
             http,
             media,
+            uploads: upload_client()?,
             gateway_config,
             gateway: Mutex::default(),
             subscriptions: Subscriptions::default(),
@@ -95,6 +98,14 @@ impl Session {
 
     pub fn auth(&self) -> &Arc<AuthController> {
         &self.auth
+    }
+
+    pub(crate) fn http(&self) -> &DiscordHttp {
+        &self.http
+    }
+
+    pub(crate) fn uploads(&self) -> &Client {
+        &self.uploads
     }
 
     /// Cancel every running operation. The session can no longer authenticate afterwards.
@@ -224,7 +235,7 @@ impl Session {
         self.auth.token().map(|_| epoch)
     }
 
-    async fn until_closed<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
+    pub(crate) async fn until_closed<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
         tokio::select! {
             biased;
             _ = self.closed.cancelled() => Err(EngineError::Cancelled),

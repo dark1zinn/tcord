@@ -5,13 +5,22 @@ mod messages;
 mod notifications;
 mod ratelimit;
 mod threads;
+mod uploads;
 
 use serde_json::Value;
 
 pub use client::DiscordHttp;
-pub(crate) use messages::validate_content;
+pub(crate) use messages::validate_message;
 pub use messages::{MAX_MESSAGE_CHARS, generate_nonce};
 pub use threads::ThreadPage;
+pub use uploads::{MAX_FILES, OutgoingFile, UploadedFile};
+pub(crate) use uploads::{client as upload_client, size_of};
+
+/// Read an answer; `what` names it in the error.
+fn read<T: serde::de::DeserializeOwned>(value: &Value, what: &str) -> crate::error::Result<T> {
+    T::deserialize(value)
+        .map_err(|error| crate::error::EngineError::Protocol(format!("{what}: {error}")))
+}
 
 fn array(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()

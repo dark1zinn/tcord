@@ -9,14 +9,15 @@ use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
 use super::changes::Change;
+use super::files::WaitingFiles;
 use super::store::ChatStore;
 use super::view::SendState;
 use crate::auth::AuthKind;
 use crate::error::{EngineError, Result};
 use crate::gateway::outbox::{Next, Outbox};
 use crate::gateway::{ConnectionStatus, GatewayEvent};
-use crate::model::{Emoji, Message, MessageReference, Timestamp};
-use crate::rest::{generate_nonce, validate_content};
+use crate::model::{Attachment, Emoji, Message, MessageReference, Timestamp};
+use crate::rest::{OutgoingFile, UploadedFile, generate_nonce, size_of, validate_message};
 use crate::session::Session;
 
 /// Changes kept for an interface that does not read them; then one [`Change::Reset`] replaces
@@ -25,6 +26,8 @@ const CHANGE_BUFFER: usize = 4096;
 /// Most changes handed over at once.
 const CHANGE_BATCH: usize = 256;
 const HISTORY_PAGE: u32 = 50;
+/// How often the progress of an upload is shown.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const MENTIONS_PAGE: u32 = 25;
 /// How often to look for mutes that ended. No timer for each: they stand still while the computer
 /// sleeps.
@@ -44,6 +47,7 @@ struct Shared {
     session: Arc<Session>,
     store: Mutex<ChatStore>,
     changes: Outbox<Change>,
+    files: WaitingFiles,
     /// Version of the last login state handed over.
     auth_seen: AtomicU64,
 }
@@ -111,25 +115,63 @@ impl Shared {
             guild_id: replied.guild_id.clone(),
         });
         let nonce = message.id.clone();
-        let sent = self
-            .session
-            .send_message(
-                &message.channel_id,
-                &message.content,
-                reference,
-                Some(nonce.clone()),
-            )
-            .await;
-        match sent {
+        let sent = async {
+            let uploaded = self.upload(message).await?;
+            self.session
+                .send_message(
+                    &message.channel_id,
+                    &message.content,
+                    reference,
+                    Some(nonce.clone()),
+                    &uploaded,
+                )
+                .await
+        };
+        match sent.await {
             Ok(sent) => {
+                self.files.forget(&nonce);
                 self.update(|store| store.confirm_outgoing(&nonce, sent));
                 Ok(())
             }
             Err(error) => {
+                // Discord may not know the files any more; then the next try has to send them.
+                if matches!(&error, EngineError::Http { status, .. } if *status < 500) {
+                    self.files.set_uploaded(&nonce, None);
+                }
                 self.update(|store| store.fail_outgoing(&nonce));
                 Err(error)
             }
         }
+    }
+
+    /// Send the files of a message, unless an earlier attempt did.
+    async fn upload(&self, message: &Message) -> Result<Vec<UploadedFile>> {
+        let nonce = &message.id;
+        let Some(waiting) = self.files.begin(nonce) else {
+            return Ok(Vec::new());
+        };
+        if let Some(uploaded) = waiting.uploaded {
+            return Ok(uploaded);
+        }
+        // What was shown last, and when.
+        let shown = Mutex::new((0, Instant::now()));
+        let progress = |sent: u64, total: u64| {
+            let percent = u8::try_from(sent * 100 / total.max(1)).unwrap_or(100);
+            let mut shown = shown.lock().expect("progress poisoned");
+            if percent != shown.0 && (shown.1.elapsed() >= PROGRESS_EVERY || percent == 100) {
+                *shown = (percent, Instant::now());
+                self.update(|store| store.set_uploaded(nonce, percent));
+            }
+        };
+        let work = self
+            .session
+            .upload(&message.channel_id, &waiting.files, &progress);
+        let uploaded = tokio::select! {
+            () = waiting.cancel.cancelled() => Err(EngineError::Cancelled),
+            result = self.session.until_closed(work) => result,
+        }?;
+        self.files.set_uploaded(nonce, Some(uploaded.clone()));
+        Ok(uploaded)
     }
 }
 
@@ -142,6 +184,7 @@ impl Chat {
                 session,
                 store: Mutex::new(ChatStore::default()),
                 changes: Outbox::new(CHANGE_BUFFER),
+                files: WaitingFiles::default(),
             }),
             pump: Mutex::new(None),
         }
@@ -229,6 +272,7 @@ impl Chat {
     pub async fn logout(&self) {
         self.session().auth().logout().await;
         self.set_pump(None);
+        self.shared.files.clear();
         self.shared.update(|store| {
             if store.me().is_some() {
                 store.clear()
@@ -305,15 +349,31 @@ impl Chat {
         Ok(())
     }
 
-    /// Send a message. It shows up at once as pending; when this fails it stays as failed, to
-    /// be sent again with [`Self::retry`] or dropped with [`Self::discard`].
+    /// Send a message with files. It shows up at once as pending; when this fails it stays as
+    /// failed, to be sent again with [`Self::retry`] or dropped with [`Self::discard`].
     pub async fn send(
         &self,
         channel_id: &str,
         content: &str,
         reply_to: Option<&str>,
+        files: Vec<OutgoingFile>,
     ) -> Result<()> {
-        validate_content(content)?;
+        validate_message(content, files.len())?;
+        let mut attachments = Vec::with_capacity(files.len());
+        for file in &files {
+            attachments.push(Attachment {
+                filename: file.name.clone(),
+                url: String::new(),
+                proxy_url: None,
+                size: size_of(&file.path).await?,
+                content_type: None,
+                width: None,
+                height: None,
+                description: None,
+                seconds: None,
+                spoiler: false,
+            });
+        }
         let nonce = generate_nonce();
         let message = {
             let store = self.shared.store();
@@ -339,7 +399,7 @@ impl Chat {
                 mentions: Vec::new(),
                 mention_role_ids: Vec::new(),
                 mention_everyone: false,
-                attachments: Vec::new(),
+                attachments,
                 embeds: Vec::new(),
                 components: Vec::new(),
                 stickers: Vec::new(),
@@ -353,9 +413,12 @@ impl Chat {
                 product_name: None,
                 application_name: None,
                 thread: None,
-                nonce: Some(nonce),
+                nonce: Some(nonce.clone()),
             }
         };
+        if !files.is_empty() {
+            self.shared.files.put(nonce, files);
+        }
         self.deliver(message).await
     }
 
@@ -381,12 +444,17 @@ impl Chat {
             .unwrap_or(Err(EngineError::Cancelled))
     }
 
-    /// Drop a failed message.
+    /// Drop a failed message. One whose files are on their way stops and counts as failed.
     pub fn discard(&self, nonce: &str) {
-        self.shared.update(|store| match store.outgoing(nonce) {
-            Some((_, SendState::Failed)) => store.discard_outgoing(nonce),
-            _ => Vec::new(),
-        });
+        let state = self.read(|store| store.outgoing(nonce).map(|(_, state)| state));
+        match state {
+            Some(SendState::Failed) => {
+                self.shared.files.forget(nonce);
+                self.shared.update(|store| store.discard_outgoing(nonce));
+            }
+            Some(_) => self.shared.files.cancel(nonce),
+            None => {}
+        }
     }
 
     pub async fn edit(&self, channel_id: &str, message_id: &str, content: &str) -> Result<()> {

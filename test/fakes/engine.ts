@@ -1,11 +1,14 @@
 /** An engine without Rust or network, for tests of the app. test/unit/engine keeps it honest. */
+import { rm } from "node:fs/promises";
 import type { AuthSnapshot } from "../../src/engine/generated/AuthSnapshot.ts";
 import type { Change } from "../../src/engine/generated/Change.ts";
 import type { ChannelItem } from "../../src/engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
 import type { Emoji } from "../../src/engine/generated/Emoji.ts";
 import type { EmojiGroup } from "../../src/engine/generated/EmojiGroup.ts";
+import type { Clipboard } from "../../src/engine/generated/Clipboard.ts";
 import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
+import type { OutgoingFile } from "../../src/engine/generated/OutgoingFile.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
 import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
@@ -15,7 +18,7 @@ import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts"
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
 import type { User } from "../../src/engine/generated/User.ts";
 import { EngineError, type EnginePort, type PreparedImage } from "../../src/engine/port.ts";
-import { channel, message, user } from "./build.ts";
+import { attachment, channel, message, user } from "./build.ts";
 import * as world from "./world.ts";
 
 const PAGE = 50;
@@ -84,6 +87,12 @@ export class FakeEngine implements EnginePort, world.World {
   /** Members that were looked for. */
   readonly #found: User[] = [];
   failReactions = false;
+  /** Null when there is no desktop. */
+  clipboardHolds: Clipboard | null = null;
+  #holdUploads = false;
+  #upload: PromiseWithResolvers<void> | null = null;
+  /** Temporary files of messages that are not sent yet. */
+  readonly #made = new Map<string, string[]>();
   /** What the desktop would show. */
   readonly notified: { key: string; title: string; body: string }[] = [];
   noDesktop = false;
@@ -585,8 +594,20 @@ export class FakeEngine implements EnginePort, world.World {
     return { hasMore: false, nextOffset: 0 };
   }
 
-  async send(channelId: string, content: string, replyTo?: string): Promise<void> {
-    if (!content.trim()) throw fail("invalidInput");
+  async clipboard(picture: string): Promise<Clipboard> {
+    if (!this.clipboardHolds) throw fail("desktop");
+    if (this.clipboardHolds.kind !== "picture") return this.clipboardHolds;
+    await Bun.write(picture, "a picture");
+    return { kind: "picture", path: picture };
+  }
+
+  async send(
+    channelId: string,
+    content: string,
+    replyTo?: string,
+    files: readonly OutgoingFile[] = [],
+  ): Promise<void> {
+    if (!content.trim() && (content || files.length === 0)) throw fail("invalidInput");
     if (!this.#connected) throw fail("unauthorized");
     const referenced = this.#histories
       .get(channelId)
@@ -594,14 +615,32 @@ export class FakeEngine implements EnginePort, world.World {
     if (replyTo !== undefined && !referenced) throw fail("notFound");
     this.#nextId += 1;
     const nonce = `9${this.#nextId}`;
-    const fields = { nonce, referenced: referenced ?? null, kind: referenced ? 19 : 0 };
+    const attachments = [];
+    for (const { path, name } of files) {
+      const file = Bun.file(path);
+      if (!(await file.exists())) throw fail("file");
+      attachments.push(attachment(name, { url: "", size: file.size }));
+    }
+    this.#made.set(
+      nonce,
+      files.filter(({ temporary }) => temporary).map(({ path }) => path),
+    );
+    const kind = referenced ? 19 : 0;
+    const fields = { nonce, attachments, referenced: referenced ?? null, kind };
     await this.#deliver(message(nonce, channelId, ME, content, fields));
   }
 
   async #deliver(outgoing: ChatMessage): Promise<void> {
-    this.#upsert({ ...outgoing, state: "pending" });
+    const hasFiles = outgoing.attachments.length > 0;
+    this.#upsert({ ...outgoing, state: "pending", uploaded: hasFiles ? 0 : null });
     try {
       await this.#signedIn();
+      if (hasFiles && this.#holdUploads) {
+        this.#holdUploads = false;
+        this.#upsert({ ...outgoing, state: "pending", uploaded: 40 });
+        this.#upload = Promise.withResolvers();
+        await this.#upload.promise;
+      }
       const remote = this.#known(outgoing.channelId);
       if (this.#failNextSend) {
         this.#failNextSend = false;
@@ -610,6 +649,7 @@ export class FakeEngine implements EnginePort, world.World {
       this.#nextId += 1;
       const sent: ChatMessage = { ...outgoing, id: String(this.#nextId), state: "sent" };
       remote.push(sent);
+      await this.#deleteMade(outgoing.id);
       const known = this.#channels.get(sent.channelId);
       if (known) known.lastMessageId = known.lastReadId = sent.id;
       this.#remove(outgoing.channelId, outgoing.id);
@@ -634,7 +674,18 @@ export class FakeEngine implements EnginePort, world.World {
 
   discard(nonce: string): void {
     const failed = this.#failed(nonce);
-    if (failed) this.#remove(failed.channelId, nonce);
+    if (failed) {
+      void this.#deleteMade(nonce);
+      this.#remove(failed.channelId, nonce);
+    } else this.#upload?.reject(fail("cancelled"));
+  }
+
+  async #deleteMade(nonce: string): Promise<void> {
+    await Promise.all((this.#made.get(nonce) ?? []).map((path) => rm(path, { force: true })));
+  }
+
+  holdUploads(): void {
+    this.#holdUploads = true;
   }
 
   async edit(channelId: string, messageId: string, content: string): Promise<void> {

@@ -10,8 +10,8 @@ use super::history::{Entry, History};
 use super::mentions::mentioned;
 use super::people::{fit, fold, last_authors};
 use super::permissions::{
-    self, ADD_REACTIONS, MANAGE_THREADS, MENTION_EVERYONE, READ_MESSAGE_HISTORY, SEND_MESSAGES,
-    SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
+    self, ADD_REACTIONS, ATTACH_FILES, MANAGE_THREADS, MENTION_EVERYONE, READ_MESSAGE_HISTORY,
+    SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
 };
 use super::snowflake;
 use super::view::{
@@ -173,6 +173,7 @@ impl ChatStore {
                 guild.me = guild.me.or(previous.me);
                 guild.default_level = guild.default_level.or(previous.default_level);
                 guild.emojis = guild.emojis.or(previous.emojis);
+                guild.premium_tier = guild.premium_tier.or(previous.premium_tier);
             }
             None => self.guild_order.push(id.clone()),
         }
@@ -417,8 +418,27 @@ impl ChatStore {
             accessible: allowed(VIEW_CHANNEL),
             writable: channel.kind.is_readable() && allowed(send),
             reactable: allowed(ADD_REACTIONS) && allowed(READ_MESSAGE_HISTORY),
+            attachable: channel.kind.is_readable() && allowed(send) && allowed(ATTACH_FILES),
+            max_file_size: self.max_file_size(channel.guild_id.as_deref()),
             channel: channel.clone(),
         }
+    }
+
+    /// The larger of what the user's Nitro and the server's boosts allow.
+    fn max_file_size(&self, guild_id: Option<&str>) -> u64 {
+        const MIB: u64 = 1024 * 1024;
+        let own = match self.me.as_ref().map(|me| me.premium_type) {
+            Some(1 | 3) => 50 * MIB,
+            Some(2) => 500 * MIB,
+            _ => 10 * MIB,
+        };
+        let guild = guild_id.and_then(|id| self.guilds.get(id));
+        let boosted = match guild.and_then(|guild| guild.premium_tier) {
+            Some(2) => 50 * MIB,
+            Some(3) => 100 * MIB,
+            _ => 0,
+        };
+        own.max(boosted)
     }
 
     fn title(&self, channel: &Channel) -> String {
@@ -746,6 +766,7 @@ impl ChatStore {
             .or_else(|| self.member(guild_id, &message.author.id));
         ChatMessage {
             state: entry.state,
+            uploaded: entry.uploaded,
             author_name: display_name(&message.author, member),
             author_color: self.color(guild_id, member),
             mentions_me: self.mentions_me(message),
@@ -883,10 +904,7 @@ impl ChatStore {
         if rules.muted || rules.level == Level::Nothing {
             return None;
         }
-        let entry = Entry {
-            message: message.clone(),
-            state: SendState::Sent,
-        };
+        let entry = Entry::sent(message.clone());
         Some(Change::Alert {
             message: Box::new(self.message_view(&entry)),
             channel: Box::new(self.channel_item(channel)),
@@ -1072,6 +1090,7 @@ impl ChatStore {
     pub fn add_outgoing(&mut self, mut message: Message) -> Vec<Change> {
         self.learn(&mut message);
         let entry = Entry {
+            uploaded: (!message.attachments.is_empty()).then_some(0),
             message,
             state: SendState::Pending,
         };
@@ -1098,10 +1117,7 @@ impl ChatStore {
     pub fn confirm_outgoing(&mut self, nonce: &str, mut message: Message) -> Vec<Change> {
         self.learn(&mut message);
         let mut changes = self.discard_outgoing(nonce);
-        changes.extend(self.upsert(Entry {
-            message,
-            state: SendState::Sent,
-        }));
+        changes.extend(self.upsert(Entry::sent(message)));
         changes
     }
 
@@ -1110,6 +1126,16 @@ impl ChatStore {
             return Vec::new(); // confirmed through the gateway meanwhile
         };
         self.outgoing[position].state = SendState::Failed;
+        self.outgoing[position].uploaded = None;
+        self.upsert(self.outgoing[position].clone())
+    }
+
+    /// How much of the files of an unsent message is on its way, in percent.
+    pub(super) fn set_uploaded(&mut self, nonce: &str, percent: u8) -> Vec<Change> {
+        let Some(position) = self.outgoing_position(nonce) else {
+            return Vec::new();
+        };
+        self.outgoing[position].uploaded = Some(percent);
         self.upsert(self.outgoing[position].clone())
     }
 
@@ -1203,10 +1229,7 @@ impl ChatStore {
                 self.learn(&mut message);
                 let mut changes = Vec::new();
                 if self.mentions.position(&message.id).is_some() {
-                    self.mentions.upsert(Entry {
-                        message: (*message).clone(),
-                        state: SendState::Sent,
-                    });
+                    self.mentions.upsert(Entry::sent((*message).clone()));
                     changes.push(Change::Mentions);
                 }
                 let Some(known) = self.message(&message.channel_id, &message.id) else {
@@ -1219,10 +1242,7 @@ impl ChatStore {
                 if let (Some(poll), Some(known)) = (&mut message.poll, &known.poll) {
                     poll.keep_votes(known);
                 }
-                changes.extend(self.upsert(Entry {
-                    message: *message,
-                    state: SendState::Sent,
-                }));
+                changes.extend(self.upsert(Entry::sent(*message)));
                 changes
             }
             GatewayEvent::MessageDelete { id, channel_id, .. } => {
@@ -1496,10 +1516,7 @@ impl ChatStore {
             && !self.attention.ignores(&message.author.id)
             && self.mentions_me(&message)
         {
-            self.mentions.upsert(Entry {
-                message: message.clone(),
-                state: SendState::Sent,
-            });
+            self.mentions.upsert(Entry::sent(message.clone()));
             self.mentions.trim(self.limits.messages_per_channel);
             changes.push(Change::Mentions);
         }
@@ -1508,10 +1525,7 @@ impl ChatStore {
         if self.outgoing_position(&nonce).is_some() {
             changes.extend(self.confirm_outgoing(&nonce, message));
         } else if self.histories.contains_key(&channel_id) {
-            changes.extend(self.upsert(Entry {
-                message,
-                state: SendState::Sent,
-            }));
+            changes.extend(self.upsert(Entry::sent(message)));
         }
         changes.push(unread(&channel_id));
         changes.extend(alert);

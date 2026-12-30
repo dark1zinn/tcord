@@ -18,6 +18,7 @@ interface RawMessage {
   channel_id: string;
   author: object;
   content: string;
+  attachments?: object[];
   timestamp: string;
   nonce?: string;
   mentions?: object[];
@@ -50,6 +51,9 @@ export class FakeDiscord implements World {
   ]);
   readonly #settings = new Map<string, { own: object; channels: Record<string, object> }>();
   readonly requests: string[] = [];
+  /** Files in the storage, by the name Discord gave them. */
+  readonly stored = new Map<string, string>();
+  #holdUploads = false;
   /** Texts the user sent. */
   readonly sent: string[] = [];
   #sequence = 0;
@@ -122,6 +126,10 @@ export class FakeDiscord implements World {
     this.#failNextSend = true;
   }
 
+  holdUploads(): void {
+    this.#holdUploads = true;
+  }
+
   hang(): void {
     this.#hanging = true;
   }
@@ -157,7 +165,7 @@ export class FakeDiscord implements World {
         {
           id: GUILD.id,
           properties: { name: GUILD.name },
-          roles: [{ id: GUILD.id, name: "@everyone", permissions: "3072" }],
+          roles: [{ id: GUILD.id, name: "@everyone", permissions: "35840" }],
           members: [{ user_id: ME.id, roles: [] }],
           emojis: [{ id: "77", name: "party_cat", roles: [], available: true }],
           channels: [
@@ -175,8 +183,33 @@ export class FakeDiscord implements World {
     };
   }
 
+  /** Hand out places for files, and take them. */
+  async #storeFile(request: Request, name: string): Promise<Response> {
+    if (this.#holdUploads) {
+      this.#holdUploads = false;
+      return new Promise(() => {});
+    }
+    // Discord's storage must not hear who sends the file.
+    if (request.headers.has("authorization")) return new Response(null, { status: 400 });
+    this.stored.set(name, await request.text());
+    return new Response(null);
+  }
+
+  #placesFor(files: { id: string; filename: string }[]): Response {
+    return Response.json({
+      attachments: files.map(({ id, filename }) => {
+        const upload_filename = `${crypto.randomUUID()}/${filename}`;
+        const place = encodeURIComponent(upload_filename);
+        return { id, upload_filename, upload_url: `${this.apiBase}/storage/${place}?sign=1` };
+      }),
+    });
+  }
+
   async #answer(request: Request, url: URL): Promise<Response> {
     const { pathname } = url;
+    if (pathname.startsWith("/storage/")) {
+      return this.#storeFile(request, decodeURIComponent(pathname.slice("/storage/".length)));
+    }
     const body =
       request.method === "GET"
         ? {}
@@ -217,6 +250,7 @@ export class FakeDiscord implements World {
       });
       return new Response(null, { status: 204 });
     }
+    if (kind === "attachments") return this.#placesFor(body.files as never);
     if (kind === "typing" || pathname.endsWith("/ack")) return Response.json({ token: null });
     if (request.method === "GET") return Response.json(this.#page(messages, url.searchParams));
     if (request.method === "POST") return this.#post(channelId, messages, body);
@@ -262,7 +296,11 @@ export class FakeDiscord implements World {
     return older.slice(-Number(query.get("limit") ?? 50)).reverse();
   }
 
-  #post(channelId: string, messages: RawMessage[], body: Record<string, string>): Response {
+  #post(
+    channelId: string,
+    messages: RawMessage[],
+    { attachments, ...body }: Record<string, string> & { attachments?: unknown },
+  ): Response {
     if (this.#failNextSend) {
       this.#failNextSend = false;
       return Response.json({ message: "internal" }, { status: 500 });
@@ -271,6 +309,13 @@ export class FakeDiscord implements World {
     const sent = message(String(this.#nextId), channelId, ME, body.content ?? "");
     this.sent.push(sent.content);
     if (body.nonce) sent.nonce = body.nonce;
+    const files = (attachments ?? []) as { filename: string; uploaded_filename: string }[];
+    sent.attachments = files.map(({ filename, uploaded_filename: name }, index) => ({
+      id: String(index),
+      filename,
+      url: "https://cdn.discordapp.com/attachments/file",
+      size: this.stored.get(name)?.length ?? 0,
+    }));
     messages.push(sent);
     this.#dispatch("MESSAGE_CREATE", sent);
     return Response.json(sent);

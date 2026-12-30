@@ -2,6 +2,7 @@
 import type { AuthSnapshot } from "./generated/AuthSnapshot.ts";
 import type { Change } from "./generated/Change.ts";
 import type { ChannelItem } from "./generated/ChannelItem.ts";
+import type { Clipboard } from "./generated/Clipboard.ts";
 import type { Emoji } from "./generated/Emoji.ts";
 import type { EmojiGroup } from "./generated/EmojiGroup.ts";
 import type { ErrorCode } from "./generated/ErrorCode.ts";
@@ -11,6 +12,7 @@ import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
 import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
+import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
 import type { User } from "./generated/User.ts";
@@ -102,11 +104,19 @@ export interface EnginePort {
   /** Fetch the newest mentions, or with `older` the ones before those already here. */
   loadMentions(older?: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<ThreadsLoaded>;
-  /** The message shows up at once as pending. When this rejects it stays as failed. */
-  send(channelId: string, content: string, replyTo?: string): Promise<void>;
+  /**
+   * The message shows up at once as pending, while its files are uploaded. When this rejects it
+   * stays as failed. Only a missing file or an unknown `replyTo` rejects before.
+   */
+  send(
+    channelId: string,
+    content: string,
+    replyTo?: string,
+    files?: readonly OutgoingFile[],
+  ): Promise<void>;
   /** Send a failed message again. */
   retry(nonce: string): Promise<void>;
-  /** Drop a failed message. */
+  /** Drop a failed message. One whose files are on their way stops and counts as failed. */
   discard(nonce: string): void;
   edit(channelId: string, messageId: string, content: string): Promise<void>;
   delete(channelId: string, messageId: string): Promise<void>;
@@ -135,5 +145,7 @@ export interface EnginePort {
    * `desktop` when there is no desktop to show it.
    */
   notify(key: string, title: string, body: string): Promise<void>;
+  /** What the desktop's clipboard holds. A picture is written to the new file `picture`. */
+  clipboard(picture: string): Promise<Clipboard>;
   prepareImage(request: ImageRequest): Promise<PreparedImage>;
 }

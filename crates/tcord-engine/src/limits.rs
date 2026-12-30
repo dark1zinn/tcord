@@ -22,7 +22,7 @@ pub(crate) fn heartbeat_interval(millis: u64) -> Duration {
     Duration::from_millis(millis).clamp(Duration::from_millis(100), MAX_WAIT)
 }
 
-fn is_loopback(url: &Url) -> bool {
+pub(crate) fn is_loopback(url: &Url) -> bool {
     match url.host() {
         Some(url::Host::Domain(host)) => host == "localhost",
         Some(url::Host::Ipv4(address)) => address.is_loopback(),

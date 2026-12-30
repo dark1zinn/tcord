@@ -38,6 +38,18 @@ msgstr ""
 msgid "@unknown-user"
 msgstr ""
 
+msgid "A file"
+msgstr ""
+
+msgid "A file can't be read. It may have been moved or deleted."
+msgstr ""
+
+msgid "A long text"
+msgstr ""
+
+msgid "A message can have at most {limit} files."
+msgstr ""
+
 msgid "ASCII-only symbols"
 msgstr ""
 
@@ -69,6 +81,15 @@ msgid "Applies after a restart."
 msgstr ""
 
 msgid "Asking Discord…"
+msgstr ""
+
+msgid "Attach a file"
+msgstr ""
+
+msgid "Attach another file"
+msgstr ""
+
+msgid "Attach the file"
 msgstr ""
 
 msgid "Authenticator app"
@@ -248,6 +269,12 @@ msgstr ""
 msgid "Expires in {time}. A new code loads by itself."
 msgstr ""
 
+msgid "Files can't be added while you edit a message."
+msgstr ""
+
+msgid "Files of the message"
+msgstr ""
+
 msgid "Filter the channels"
 msgstr ""
 
@@ -341,6 +368,9 @@ msgstr ""
 msgid "Inbox: mentions, unread channels and threads"
 msgstr ""
 
+msgid "Insert the text"
+msgstr ""
+
 msgid "Invalid code. Try again."
 msgstr ""
 
@@ -432,6 +462,9 @@ msgid "Mark as unread from here"
 msgstr ""
 
 msgid "Mark the server as read"
+msgstr ""
+
+msgid "Mark {name} as a spoiler"
 msgstr ""
 
 msgid "Mark {n} channels as read?"
@@ -580,6 +613,9 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
+msgid "Paste a picture or files from the clipboard"
+msgstr ""
+
 msgid "Plain symbols"
 msgstr ""
 
@@ -625,6 +661,9 @@ msgstr ""
 msgid "Remember me on this device"
 msgstr ""
 
+msgid "Remove {name}"
+msgstr ""
+
 msgid "Reply"
 msgstr ""
 
@@ -647,6 +686,9 @@ msgid "Send"
 msgstr ""
 
 msgid "Send SMS code"
+msgstr ""
+
+msgid "Send as a file"
 msgstr ""
 
 msgid "Send as text?"
@@ -691,6 +733,9 @@ msgstr ""
 msgid "Show timestamps"
 msgstr ""
 
+msgid "Show {name} openly"
+msgstr ""
+
 msgid "Single keys can be changed under [keymap] in the file."
 msgstr ""
 
@@ -701,6 +746,12 @@ msgid "Something went wrong: {message}"
 msgstr ""
 
 msgid "Standard"
+msgstr ""
+
+msgid "Stop sending"
+msgstr ""
+
+msgid "Tcord can't read the clipboard."
 msgstr ""
 
 msgid "Tcord can't run slash commands. Everybody will see this as plain text."
@@ -734,6 +785,9 @@ msgid "The app is working on an answer…"
 msgstr ""
 
 msgid "The channel you were in is no longer available."
+msgstr ""
+
+msgid "The clipboard is empty."
 msgstr ""
 
 msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
@@ -770,6 +824,9 @@ msgid "This cannot be undone."
 msgstr ""
 
 msgid "This ends the session on Discord and deletes your unsent messages."
+msgstr ""
+
+msgid "This folder can't be read."
 msgstr ""
 
 msgid "This is the beginning of {channel}"
@@ -883,6 +940,9 @@ msgstr ""
 msgid "You don't have permission to do that."
 msgstr ""
 
+msgid "You don't have permission to send files here."
+msgstr ""
+
 msgid "You don't have permission to write here."
 msgstr ""
 
@@ -920,6 +980,12 @@ msgid "`tcord doctor` says what your terminal can do."
 msgstr ""
 
 msgid "actions"
+msgstr ""
+
+msgid "and {n} more"
+msgstr ""
+
+msgid "attach"
 msgstr ""
 
 msgid "back"
@@ -992,6 +1058,9 @@ msgid "find"
 msgstr ""
 
 msgid "find a setting"
+msgstr ""
+
+msgid "folder above"
 msgstr ""
 
 msgid "go to"
@@ -1152,6 +1221,9 @@ msgstr ""
 msgid "send the code"
 msgstr ""
 
+msgid "sending files… {percent}%"
+msgstr ""
+
 msgid "sending…"
 msgstr ""
 
@@ -1168,6 +1240,9 @@ msgid "several answers possible"
 msgstr ""
 
 msgid "somebody"
+msgstr ""
+
+msgid "stop"
 msgstr ""
 
 msgid "the votes are not known"
@@ -1329,10 +1404,19 @@ msgstr ""
 msgid "{keys} quits Tcord."
 msgstr ""
 
+msgid "{name} can't be read."
+msgstr ""
+
+msgid "{name} is empty."
+msgstr ""
+
 msgid "{name} is muted."
 msgstr ""
 
 msgid "{name} is no longer muted."
+msgstr ""
+
+msgid "{name} is too large: {size}, and at most {limit} are allowed here."
 msgstr ""
 
 msgid "{n} day ago"

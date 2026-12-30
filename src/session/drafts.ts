@@ -3,6 +3,7 @@
  * saved or given up. Everything survives a restart, unless the user turned that off.
  */
 
+import type { OutgoingFile } from "../engine/generated/OutgoingFile.ts";
 import { type Mark, type Marked, moveMarks } from "./marks.ts";
 
 /** Where drafts are kept between runs. */
@@ -24,8 +25,14 @@ export interface Typed extends Marked {
   cursor: number;
 }
 
+/** A file waiting to be sent. */
+export interface DraftFile extends OutgoingFile {
+  size: number;
+}
+
 export interface Draft extends Typed {
   reply: Reply | null;
+  files: readonly DraftFile[];
 }
 
 export interface Edit extends Typed {
@@ -47,7 +54,7 @@ interface Saved {
 }
 
 const SAVE_AFTER_MS = 500;
-const NOTHING: Draft = { text: "", marks: [], cursor: 0, reply: null };
+const NOTHING: Draft = { text: "", marks: [], cursor: 0, reply: null, files: [] };
 
 export class Drafts {
   readonly #store: TextStore;
@@ -78,7 +85,7 @@ export class Drafts {
       if (saved?.version !== 1 || saved.userId !== userId || this.#userId !== userId) return;
       for (const [channelId, entry] of Object.entries(saved.channels)) {
         if (this.#entries.has(channelId)) continue;
-        // Older versions did not have marks.
+        // Older versions did not have marks and files.
         const { draft, edit } = entry;
         this.#entries.set(channelId, {
           draft: { ...NOTHING, ...draft },
@@ -105,13 +112,16 @@ export class Drafts {
 
   /** Whether something unsent is waiting there. */
   has(channelId: string): boolean {
-    return this.draft(channelId).text.trim() !== "" || this.edit(channelId) !== null;
+    const { text, files } = this.draft(channelId);
+    return text.trim() !== "" || files.length > 0 || this.edit(channelId) !== null;
   }
 
   #change(channelId: string, change: (entry: Entry) => void): void {
     const entry = this.#entries.get(channelId) ?? { draft: NOTHING, edit: null };
     change(entry);
-    if (!entry.edit && !entry.draft.text && !entry.draft.reply) this.#entries.delete(channelId);
+    const { text, reply, files } = entry.draft;
+    const isEmpty = !entry.edit && !text && !reply && files.length === 0;
+    if (isEmpty) this.#entries.delete(channelId);
     else this.#entries.set(channelId, entry);
     this.#saved = false;
     clearTimeout(this.#timer);
@@ -151,6 +161,15 @@ export class Drafts {
     this.#change(channelId, (entry) => (entry.draft = { ...entry.draft, reply }));
   }
 
+  setFiles(channelId: string, files: readonly DraftFile[]): void {
+    this.#change(channelId, (entry) => (entry.draft = { ...entry.draft, files }));
+  }
+
+  /** The files of all drafts. */
+  get files(): DraftFile[] {
+    return [...this.#entries.values()].flatMap(({ draft }) => draft.files);
+  }
+
   /** Put a text into the draft, in front of what was typed in the meantime. */
   restore(channelId: string, lost: Draft): void {
     this.#change(channelId, (entry) => {
@@ -162,6 +181,7 @@ export class Drafts {
         marks: [...lost.marks, ...moved],
         cursor: text.length,
         reply: draft.reply ?? lost.reply,
+        files: [...lost.files, ...draft.files],
       };
     });
   }
@@ -197,6 +217,11 @@ export class Drafts {
       this.#write(this.#entries.size > 0 ? JSON.stringify(saved) : null);
     }
     return this.#writing;
+  }
+
+  /** Whether they are there again after a restart. */
+  get isKept(): boolean {
+    return this.#enabled;
   }
 
   /** Whether drafts are kept on disk. Turning it off removes the file. */

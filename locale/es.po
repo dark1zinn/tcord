@@ -38,6 +38,18 @@ msgstr "@rol-desconocido"
 msgid "@unknown-user"
 msgstr "@usuario-desconocido"
 
+msgid "A file"
+msgstr "Un archivo"
+
+msgid "A file can't be read. It may have been moved or deleted."
+msgstr "No se puede leer un archivo. Quizá se movió o se eliminó."
+
+msgid "A long text"
+msgstr "Un texto largo"
+
+msgid "A message can have at most {limit} files."
+msgstr "Un mensaje puede tener como máximo {limit} archivos."
+
 msgid "ASCII-only symbols"
 msgstr "Símbolos solo ASCII"
 
@@ -70,6 +82,15 @@ msgstr "Se aplica al reiniciar."
 
 msgid "Asking Discord…"
 msgstr "Consultando a Discord…"
+
+msgid "Attach a file"
+msgstr "Adjuntar un archivo"
+
+msgid "Attach another file"
+msgstr "Adjuntar otro archivo"
+
+msgid "Attach the file"
+msgstr "Adjuntar el archivo"
 
 msgid "Authenticator app"
 msgstr "App de autenticación"
@@ -248,6 +269,12 @@ msgstr "En todas partes; teclas con Ctrl, Alt o F también al escribir"
 msgid "Expires in {time}. A new code loads by itself."
 msgstr "Caduca en {time}. Aparecerá otro código por sí solo."
 
+msgid "Files can't be added while you edit a message."
+msgstr "No se pueden añadir archivos mientras editas un mensaje."
+
+msgid "Files of the message"
+msgstr "Archivos del mensaje"
+
 msgid "Filter the channels"
 msgstr "Filtrar los canales"
 
@@ -341,6 +368,9 @@ msgstr "Bandeja de entrada"
 msgid "Inbox: mentions, unread channels and threads"
 msgstr "Bandeja de entrada: menciones, canales no leídos e hilos"
 
+msgid "Insert the text"
+msgstr "Insertar el texto"
+
 msgid "Invalid code. Try again."
 msgstr "Código no válido. Inténtalo de nuevo."
 
@@ -433,6 +463,9 @@ msgstr "Marcar como no leído desde aquí"
 
 msgid "Mark the server as read"
 msgstr "Marcar el servidor como leído"
+
+msgid "Mark {name} as a spoiler"
+msgstr "Marcar {name} como spoiler"
 
 msgid "Mark {n} channels as read?"
 msgstr "¿Marcar {n} canales como leídos?"
@@ -580,6 +613,9 @@ msgstr "Panel de la derecha, o abrir"
 msgid "Password"
 msgstr "Contraseña"
 
+msgid "Paste a picture or files from the clipboard"
+msgstr "Pegar una imagen o archivos del portapapeles"
+
 msgid "Plain symbols"
 msgstr "Símbolos simples"
 
@@ -625,6 +661,9 @@ msgstr "Reducir movimiento"
 msgid "Remember me on this device"
 msgstr "Recordarme en este dispositivo"
 
+msgid "Remove {name}"
+msgstr "Quitar {name}"
+
 msgid "Reply"
 msgstr "Responder"
 
@@ -648,6 +687,9 @@ msgstr "Enviar"
 
 msgid "Send SMS code"
 msgstr "Enviar código por SMS"
+
+msgid "Send as a file"
+msgstr "Enviar como archivo"
 
 msgid "Send as text?"
 msgstr "¿Enviar como texto?"
@@ -691,6 +733,9 @@ msgstr "Mostrar el texto del mensaje"
 msgid "Show timestamps"
 msgstr "Mostrar marcas de tiempo"
 
+msgid "Show {name} openly"
+msgstr "Mostrar {name} sin spoiler"
+
 msgid "Single keys can be changed under [keymap] in the file."
 msgstr "Las teclas sueltas se cambian en [keymap] en el archivo."
 
@@ -702,6 +747,12 @@ msgstr "Algo salió mal: {message}"
 
 msgid "Standard"
 msgstr "Estándar"
+
+msgid "Stop sending"
+msgstr "Detener el envío"
+
+msgid "Tcord can't read the clipboard."
+msgstr "Tcord no puede leer el portapapeles."
 
 msgid "Tcord can't run slash commands. Everybody will see this as plain text."
 msgstr "Tcord no puede ejecutar comandos de barra. Todos verán esto como texto normal."
@@ -735,6 +786,9 @@ msgstr "La app está preparando una respuesta…"
 
 msgid "The channel you were in is no longer available."
 msgstr "El canal en el que estabas ya no está disponible."
+
+msgid "The clipboard is empty."
+msgstr "El portapapeles está vacío."
 
 msgid "The code does not fit into this window. Make it larger, or use email with Alt+Q."
 msgstr "El código no cabe en esta ventana. Agrándala, o usa el correo con Alt+Q."
@@ -771,6 +825,9 @@ msgstr "Esto no se puede deshacer."
 
 msgid "This ends the session on Discord and deletes your unsent messages."
 msgstr "Esto termina la sesión en Discord y borra tus mensajes sin enviar."
+
+msgid "This folder can't be read."
+msgstr "No se puede leer esta carpeta."
 
 msgid "This is the beginning of {channel}"
 msgstr "Este es el inicio de {channel}"
@@ -883,6 +940,9 @@ msgstr "No tienes acceso a este canal."
 msgid "You don't have permission to do that."
 msgstr "No tienes permiso para hacer eso."
 
+msgid "You don't have permission to send files here."
+msgstr "No tienes permiso para enviar archivos aquí."
+
 msgid "You don't have permission to write here."
 msgstr "No tienes permiso para escribir aquí."
 
@@ -921,6 +981,12 @@ msgstr "`tcord doctor` dice lo que puede hacer tu terminal."
 
 msgid "actions"
 msgstr "acciones"
+
+msgid "and {n} more"
+msgstr "y {n} más"
+
+msgid "attach"
+msgstr "adjuntar"
 
 msgid "back"
 msgstr "volver"
@@ -993,6 +1059,9 @@ msgstr "buscar"
 
 msgid "find a setting"
 msgstr "buscar un ajuste"
+
+msgid "folder above"
+msgstr "carpeta superior"
 
 msgid "go to"
 msgstr "ir a"
@@ -1152,6 +1221,9 @@ msgstr "enviar"
 msgid "send the code"
 msgstr "enviar el código"
 
+msgid "sending files… {percent}%"
+msgstr "enviando archivos… {percent}%"
+
 msgid "sending…"
 msgstr "enviando…"
 
@@ -1169,6 +1241,9 @@ msgstr "se permiten varias respuestas"
 
 msgid "somebody"
 msgstr "alguien"
+
+msgid "stop"
+msgstr "detener"
 
 msgid "the votes are not known"
 msgstr "no se conocen los votos"
@@ -1329,11 +1404,20 @@ msgstr "{a} está escribiendo…"
 msgid "{keys} quits Tcord."
 msgstr "{keys} cierra Tcord."
 
+msgid "{name} can't be read."
+msgstr "No se puede leer {name}."
+
+msgid "{name} is empty."
+msgstr "{name} está vacío."
+
 msgid "{name} is muted."
 msgstr "{name} está en silencio."
 
 msgid "{name} is no longer muted."
 msgstr "{name} ya no está en silencio."
+
+msgid "{name} is too large: {size}, and at most {limit} are allowed here."
+msgstr "{name} es demasiado grande: {size}, y aquí el máximo es {limit}."
 
 msgid "{n} day ago"
 msgid_plural "{n} days ago"

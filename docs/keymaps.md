@@ -15,6 +15,15 @@ In the text box, `@` offers people and roles, `#` channels, and `:` with two let
 `Down` choose, `Enter` or `Tab` inserts, and `Esc` closes the list. The box shows names; Discord gets
 what they stand for.
 
+## Files
+
+`Ctrl+O` attaches a file by its path, and so does dropping one on the terminal. `Ctrl+V` attaches a
+picture or files from the clipboard, and `Alt+O` lists the files of the message, to remove them or hide
+them behind a spoiler. A long pasted text can be sent as a file.
+
+Files leave your computer when you send the message, not before. If that fails, the message stays with
+its text and files, and `R` tries again.
+
 ## Mouse
 
 - A message under the mouse shows what you can do with it on its right: react, reply, edit, and more.
@@ -79,6 +88,9 @@ preset = "vim"
 | `focus.channels` | Channels | everywhere | `alt+c`, `f7`, `alt+2` | same | same |
 | `focus.messages` | Messages | everywhere | `alt+3` | same | same |
 | `focus.composer` | Write a message | everywhere | `i`, `alt+4` | `i`, `a`, `alt+4` | `i`, `a`, `alt+4` |
+| `attach.file` | Attach a file | everywhere | `ctrl+o` | same | same |
+| `attach.paste` | Paste a picture or files from the clipboard | everywhere | `ctrl+v` | same | same |
+| `attach.list` | Files of the message | everywhere | `alt+o` | same | same |
 | `layout.zoom` | Messages in full width | everywhere | `alt+z` | same | same |
 | `cursor.down` | Move down | not while writing | `j`, `down` | same | same |
 | `cursor.up` | Move up | not while writing | `k`, `up` | same | same |

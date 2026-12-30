@@ -642,7 +642,7 @@ async fn a_failed_message_can_be_sent_again() {
         .respond_with(ResponseTemplate::new(500))
         .mount_as_scoped(&api)
         .await;
-    assert!(chat.send("101", "hello", None).await.is_err());
+    assert!(chat.send("101", "hello", None, Vec::new()).await.is_err());
     drop(failure);
     let unsent = chat
         .read(|store| store.history("101").messages.pop())
