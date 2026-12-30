@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::permissions::{
-    ADMINISTRATOR, ALL, MANAGE_THREADS, SEND_MESSAGES, VIEW_CHANNEL, in_channel,
+    ADMINISTRATOR, ALL, MANAGE_THREADS, SEND_MESSAGES, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
+    in_channel,
 };
 use super::store::{ChatStore, Limits};
 use super::view::{NameKind, NameRef, SendState};
@@ -634,6 +635,91 @@ fn only_messages_to_the_user_raise_an_alert() {
     };
     apply(&mut chat, ignored);
     assert!(!alerted(&create(&mut chat, to_me("43", "20"))));
+}
+
+#[test]
+fn an_own_reaction_counts_once() {
+    let mut chat = store();
+    chat.set_history("10", page(&["5"]), false, false);
+    let own = |added| GatewayEvent::Reaction {
+        channel_id: "10".into(),
+        message_id: "5".into(),
+        user_id: ME.into(),
+        emoji: serde_json::from_value(json!({"name": "👍"})).unwrap(),
+        added,
+    };
+    let counted = |chat: &ChatStore| {
+        let message = chat.history("10").messages.remove(0).message;
+        let reactions = message.reactions.unwrap_or_default().into_iter();
+        reactions
+            .map(|other| (other.count, other.me))
+            .collect::<Vec<_>>()
+    };
+    // Shown at once, and reported by Discord afterwards.
+    apply(&mut chat, own(true));
+    apply(&mut chat, own(true));
+    assert_eq!(counted(&chat), [(1, true)]);
+    apply(&mut chat, own(false));
+    apply(&mut chat, own(false));
+    assert!(counted(&chat).is_empty());
+}
+
+#[test]
+fn emoji_are_offered_as_far_as_they_can_be_used() {
+    let emojis = |ids: &[&str]| {
+        ids.iter()
+            .map(|id| {
+                serde_json::from_value(json!({
+                    "id": id, "name": format!("e{id}"),
+                    "animated": id.ends_with('9'),
+                    "available": !id.ends_with('8'),
+                    "roles": if id.ends_with('7') { vec![VIP] } else { vec![] },
+                }))
+                .unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let start = |premium: u8| {
+        let mut ready = ready();
+        ready.user.premium_type = premium;
+        ready.guilds[0].emojis = Some(emojis(&["11", "17", "18", "19"]));
+        let mut other = Guild::from_value(&json!({"id": "200", "name": "Other"})).unwrap();
+        other.emojis = Some(emojis(&["21"]));
+        ready.guilds.push(other);
+        let mut chat = ChatStore::default();
+        chat.load_ready(ready);
+        chat
+    };
+    let names = |chat: &ChatStore, channel_id: &str| -> Vec<String> {
+        let groups = chat.emojis(channel_id).into_iter();
+        groups
+            .flat_map(|group| group.emojis)
+            .map(|emoji| emoji.name)
+            .collect()
+    };
+    let mut plain = start(0);
+    assert_eq!(names(&plain, "10"), ["e11"]);
+    assert!(names(&plain, "20").is_empty());
+    let update = GatewayEvent::Emojis {
+        guild_id: GUILD.into(),
+        emojis: emojis(&["12"]),
+    };
+    apply(&mut plain, update);
+    assert_eq!(names(&plain, "10"), ["e12"]);
+
+    // With Nitro also those of other servers, unless the server forbids it.
+    let mut nitro = start(2);
+    assert_eq!(names(&nitro, "20"), ["e11", "e19", "e21"]);
+    assert_eq!(names(&nitro, "10"), ["e11", "e19"]);
+    let everyone = role(GUILD, 0, 0, VIEW_CHANNEL | USE_EXTERNAL_EMOJIS);
+    let allow = GatewayEvent::RoleUpsert {
+        guild_id: GUILD.into(),
+        role: everyone,
+    };
+    apply(&mut nitro, allow);
+    assert_eq!(names(&nitro, "10"), ["e11", "e19", "e21"]);
+    assert!(!nitro.channel("10").unwrap().reactable);
+    assert!(nitro.channel("20").unwrap().reactable);
 }
 
 #[test]

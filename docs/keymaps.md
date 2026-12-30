@@ -79,6 +79,7 @@ preset = "vim"
 | `guild.mark_read` | Mark the server as read | not while writing | `M` | same | same |
 | `channels.filter` | Filter the channels | channel list | `/` | same | same |
 | `message.reply` | Reply | messages | `r` | same | same |
+| `message.react` | Add a reaction | messages | `+` | same | same |
 | `message.thread` | Open the thread | messages | `t` | same | same |
 | `message.edit` | Edit your message | messages | `e` | same | `c` |
 | `message.delete` | Delete your message | messages | `d`, `delete` | `d d`, `delete` | same |

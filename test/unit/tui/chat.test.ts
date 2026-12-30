@@ -410,6 +410,62 @@ describe("messages", () => {
     await tcord.hides("[👍 1]");
   });
 
+  test("reactions are added by name and taken back", async () => {
+    await using tcord = await inGeneral({
+      engine: (engine) => {
+        const emojis = [{ id: "77", name: "party_cat", animated: false }];
+        engine.serverEmoji = [{ guildId: GUILD.id, guildName: GUILD.name, emojis }];
+      },
+    });
+    tcord.press("+");
+    await tcord.shows("Add a reaction", "party_cat", "grinning");
+    tcord.type("thumbsup");
+    expect(tcord.row("👍 thumbsup")).toContain("▌ 👍 thumbsup");
+    tcord.press("enter");
+    await tcord.shows("[👍 1*]");
+    // What is there already comes first, and one's own is taken back.
+    tcord.press("+");
+    await tcord.shows("yours, takes it back");
+    tcord.press("enter");
+    await tcord.hides("[👍");
+    // The last one used is on top now.
+    tcord.press("+");
+    await tcord.shows("party_cat");
+    expect(tcord.row("thumbsup")).toContain("▌ 👍");
+    tcord.type(":party");
+    tcord.press("enter");
+    await tcord.shows("[:party_cat: 1*]");
+
+    tcord.engine.failReactions = true;
+    tcord.press("+");
+    await tcord.shows("grinning");
+    tcord.type("tada");
+    tcord.press("enter");
+    await tcord.shows("You don't have permission to do that.");
+    await tcord.hides("[🎉");
+  });
+
+  test("where new reactions are not allowed, those that are there still can be used", async () => {
+    await using tcord = await TestApp.online({
+      engine: (engine) =>
+        engine.addChannel(channel("600", { name: "rules", guildId: GUILD.id, reactable: false }), [
+          message("1", "600", friend, "one"),
+          message("2", "600", friend, "two"),
+        ]),
+    });
+    tcord.app.session.open("600");
+    await tcord.shows("two");
+    tcord.press("+");
+    expect(tcord.text).toContain("You don't have permission to do that.");
+    tcord.engine.friendReacts("600", "2", "🎉", true);
+    await tcord.shows("[🎉 1]");
+    tcord.press("+");
+    await tcord.shows("1 person");
+    expect(tcord.text).not.toContain("grinning");
+    tcord.press("enter");
+    await tcord.shows("[🎉 2*]");
+  });
+
   test("spoilers in files and forwards are shown on request", async () => {
     const secret = attachment("SPOILER_end.png", { contentType: "image/png" });
     await using tcord = await TestApp.online({
@@ -441,7 +497,7 @@ describe("messages", () => {
     // Keys of the panes below do nothing now.
     tcord.press("J");
     expect(tcord.app.session.view.channel?.id).toBe(GENERAL);
-    tcord.press("down", "down", "enter");
+    tcord.press("down", "down", "down", "enter");
     expect(tcord.copied).toEqual([newest]);
     expect(tcord.text).toContain("Copied.");
     expect(tcord.text).not.toContain("Message from");

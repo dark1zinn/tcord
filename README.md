@@ -40,8 +40,8 @@ tcord completions fish > ~/.config/fish/completions/tcord.fish
 tcord completions zsh > ~/.zfunc/_tcord     # with fpath+=(~/.zfunc) before compinit
 ```
 
-Tcord shows embeds, forwards, polls, reactions, system messages and the layouts of apps. Voting,
-reacting and pressing buttons come later. When Discord sends something Tcord does not know, a label
+Tcord shows embeds, forwards, polls, reactions, system messages and the layouts of apps. Voting and
+pressing buttons come later. When Discord sends something Tcord does not know, a label
 says so: nothing stays blank.
 
 Mentions and direct messages raise a notification on your desktop, with the sender and the text of the

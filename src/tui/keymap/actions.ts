@@ -125,6 +125,7 @@ const definitions = {
   "channels.filter": { scope: "channels", text: msg("Filter the channels"), keys: ["/"] },
 
   "message.reply": { scope: "messages", text: msg("Reply"), keys: ["r"] },
+  "message.react": { scope: "messages", text: msg("Add a reaction"), keys: ["+"] },
   "message.thread": { scope: "messages", text: msg("Open the thread"), keys: ["t"] },
   "message.edit": { scope: "messages", text: msg("Edit your message"), keys: ["e"], helix: ["c"] },
   "message.delete": {

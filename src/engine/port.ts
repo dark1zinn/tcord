@@ -2,6 +2,8 @@
 import type { AuthSnapshot } from "./generated/AuthSnapshot.ts";
 import type { Change } from "./generated/Change.ts";
 import type { ChannelItem } from "./generated/ChannelItem.ts";
+import type { Emoji } from "./generated/Emoji.ts";
+import type { EmojiGroup } from "./generated/EmojiGroup.ts";
 import type { ErrorCode } from "./generated/ErrorCode.ts";
 import type { ErrorReport } from "./generated/ErrorReport.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
@@ -83,6 +85,8 @@ export interface EnginePort {
   channel(channelId: string): ChannelItem | null;
   history(channelId: string): HistoryView;
   typingUsers(channelId: string): TypingUser[];
+  /** The servers' emoji the user may use in a channel, its own server first. */
+  emojis(channelId: string): EmojiGroup[];
   /** What mentioned the user in servers in the last days; empty before `loadMentions`. */
   mentions(): HistoryView;
 
@@ -101,6 +105,11 @@ export interface EnginePort {
   discard(nonce: string): void;
   edit(channelId: string, messageId: string, content: string): Promise<void>;
   delete(channelId: string, messageId: string): Promise<void>;
+  /**
+   * React to a message (`added`), or take that back. It shows at once, and is undone when this
+   * rejects.
+   */
+  react(channelId: string, messageId: string, emoji: Emoji, added: boolean): Promise<void>;
   /** Everything up to `messageId` was seen. */
   markRead(channelId: string, messageId: string): Promise<void>;
   /** Everything in these channels was seen. */

@@ -241,3 +241,28 @@ async fn read_states_go_back_and_many_go_forward_at_once() {
     session.ack_messages(&[]).await.unwrap();
     assert_eq!(bodies(&server, "/read-states/ack-bulk").await.len(), 2);
 }
+
+#[tokio::test]
+async fn reactions_are_written_into_the_address() {
+    let (server, session) = session().await;
+    for verb in ["PUT", "DELETE"] {
+        Mock::given(method(verb))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+    }
+    let emoji = |value: Value| serde_json::from_value(value).unwrap();
+    let thumb = emoji(json!({"name": "👍"}));
+    let own = emoji(json!({"id": "77", "name": "party_cat", "animated": true}));
+    session.react("10", "9", &thumb, true).await.unwrap();
+    session.react("10", "9", &own, false).await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let asked: Vec<_> = requests
+        .iter()
+        .filter(|request| request.url.path().contains("reactions"))
+        .map(|request| format!("{} {}", request.method, request.url.path()))
+        .collect();
+    let base = "/channels/10/messages/9/reactions";
+    assert_eq!(asked[0], format!("PUT {base}/%F0%9F%91%8D/@me"));
+    assert_eq!(asked[1], format!("DELETE {base}/party_cat%3A77/0/@me"));
+}

@@ -19,6 +19,7 @@ import { Composer } from "../panes/composer.ts";
 import { Messages } from "../panes/messages.ts";
 import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
+import { EmojiPicker } from "./emoji.ts";
 import { Welcome } from "./welcome.ts";
 
 const ORDER: readonly Pane[] = ["servers", "channels", "messages", "composer"];
@@ -394,6 +395,15 @@ export class Chat implements Layer {
         run: () => this.#reply(message),
       },
       {
+        text: t("Add a reaction"),
+        action: "message.react",
+        blocked:
+          channel?.reactable || message.reactions.length > 0
+            ? null
+            : t("You don't have permission to do that."),
+        run: () => this.#chooseReaction(message),
+      },
+      {
         text: t("Open the thread"),
         action: "message.thread",
         blocked: thread ? null : t("It has no thread."),
@@ -500,6 +510,21 @@ export class Chat implements Layer {
     const reply = { messageId: message.id, author: message.authorName, preview };
     session.drafts.reply(message.channelId, reply);
     this.#setFocus("composer");
+  }
+
+  /** Choose an emoji; one the user reacted with already is taken back. */
+  #chooseReaction(message: ChatMessage): void {
+    const session = this.#session;
+    const picker = new EmojiPicker(this.#host, {
+      title: t("Add a reaction"),
+      first: message.reactions.map(({ emoji, count, me }) => ({
+        emoji,
+        note: me ? t("yours, takes it back") : tn("{n} person", "{n} people", count),
+      })),
+      groups: session.view.channel?.reactable ? session.emojis() : null,
+      pick: (emoji) => session.react(message, emoji),
+    });
+    this.#host.push(picker);
   }
 
   #edit(message: ChatMessage): void {

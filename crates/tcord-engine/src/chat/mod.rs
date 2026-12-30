@@ -20,7 +20,8 @@ pub use clean::{link, to_json};
 pub use live::{Chat, ThreadsLoaded};
 pub use store::ChatStore;
 pub use view::{
-    ChannelItem, ChatMessage, GuildItem, HistoryView, NameKind, NameRef, SendState, TypingUser,
+    ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, NameKind, NameRef, SendState,
+    TypingUser,
 };
 
 /// Ids are snowflakes: larger means newer. Anything else sorts first.

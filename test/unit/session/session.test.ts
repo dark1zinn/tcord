@@ -204,6 +204,23 @@ describe("channels", () => {
     expect(session.recent).toEqual([]);
   });
 
+  test("the emoji used last are remembered", async () => {
+    await signIn();
+    await open(GENERAL);
+    const emoji = (name: string) => ({ id: null, name, animated: false });
+    const last = () => session.view.history.messages.at(-1)!;
+    for (const name of ["👍", "🎉", "👍"]) {
+      session.react(last(), emoji(name));
+      await until("the reaction", () => last().reactions.length > 0);
+    }
+    expect(engine.calls.filter((call) => call.startsWith("react"))).toHaveLength(3);
+    await session.close();
+    start();
+    await signIn();
+    await until("the last channel", () => session.view.channel?.id === GENERAL);
+    expect(session.recentEmoji.map(({ name }) => name)).toEqual(["🎉", "👍"]);
+  });
+
   test("the last channel opens again after a restart, for the same account only", async () => {
     await open(QUIET);
     await session.close();
