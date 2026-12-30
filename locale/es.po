@@ -47,8 +47,14 @@ msgstr "Al abrir un canal, ir a"
 msgid "All caught up."
 msgstr "Todo al día."
 
+msgid "All channels are read."
+msgstr "Todos los canales están leídos."
+
 msgid "All commands"
 msgstr "Todos los comandos"
+
+msgid "All threads you follow are read."
+msgstr "Todos los hilos que sigues están leídos."
 
 msgid "Animate the highlighted message"
 msgstr "Animar el mensaje resaltado"
@@ -218,6 +224,9 @@ msgstr "Introduce el código."
 msgid "Enter your email or phone number and password."
 msgstr "Introduce tu correo o número de teléfono y tu contraseña."
 
+msgid "Everything here is read."
+msgstr "Aquí todo está leído."
+
 msgid "Everywhere; keys with Ctrl, Alt or F also while writing"
 msgstr "En todas partes; teclas con Ctrl, Alt o F también al escribir"
 
@@ -311,6 +320,12 @@ msgstr "En la lista de canales"
 msgid "In the messages"
 msgstr "En los mensajes"
 
+msgid "Inbox"
+msgstr "Bandeja de entrada"
+
+msgid "Inbox: mentions, unread channels and threads"
+msgstr "Bandeja de entrada: menciones, canales no leídos e hilos"
+
 msgid "Invalid code. Try again."
 msgstr "Código no válido. Inténtalo de nuevo."
 
@@ -395,8 +410,20 @@ msgstr "Cerraste sesión aquí, pero Discord no confirmó que la sesión termin�
 msgid "Login or password is invalid."
 msgstr "El correo o la contraseña no son válidos."
 
-msgid "Mark the channel as read"
-msgstr "Marcar el canal como leído"
+msgid "Mark as read"
+msgstr "Marcar como leído"
+
+msgid "Mark as unread from here"
+msgstr "Marcar como no leído desde aquí"
+
+msgid "Mark the server as read"
+msgstr "Marcar el servidor como leído"
+
+msgid "Mark {n} channels as read?"
+msgstr "¿Marcar {n} canales como leídos?"
+
+msgid "Mentions"
+msgstr "Menciones"
 
 msgid "Message density"
 msgstr "Densidad de mensajes"
@@ -463,6 +490,9 @@ msgstr "No hay canales aquí."
 
 msgid "No messages yet. Write the first one below."
 msgstr "Aún no hay mensajes. Escribe el primero abajo."
+
+msgid "Nobody mentioned you in the last 7 days."
+msgstr "Nadie te mencionó en los últimos 7 días."
 
 msgid "Not connected."
 msgstr "Sin conexión."
@@ -650,8 +680,11 @@ msgstr "Tcord necesita una ventana de {width}x{height}."
 msgid "Text box"
 msgstr "Cuadro de texto"
 
-msgid "That message is further up and not loaded yet."
-msgstr "Ese mensaje está más arriba y aún no se ha cargado."
+msgid "That message is no longer there."
+msgstr "Ese mensaje ya no está."
+
+msgid "That message is too far up to go there."
+msgstr "Ese mensaje está demasiado arriba para ir hasta él."
 
 msgid "That no longer exists."
 msgstr "Eso ya no existe."
@@ -695,6 +728,9 @@ msgstr "Tema"
 msgid "This account is disabled or scheduled for deletion."
 msgstr "Esta cuenta está desactivada o programada para eliminarse."
 
+msgid "This cannot be undone."
+msgstr "Esto no se puede deshacer."
+
 msgid "This ends the session on Discord and deletes your unsent messages."
 msgstr "Esto termina la sesión en Discord y borra tus mensajes sin enviar."
 
@@ -718,6 +754,9 @@ msgstr "Este terminal no permite que Tcord copie."
 
 msgid "Thread"
 msgstr "Hilo"
+
+msgid "Threads"
+msgstr "Hilos"
 
 msgid "Time format"
 msgstr "Formato de hora"
@@ -745,6 +784,9 @@ msgstr "Ajustes desconocidos ignorados: {keys}"
 
 msgid "Unnamed conversation"
 msgstr "Conversación sin nombre"
+
+msgid "Unread"
+msgstr "No leídos"
 
 msgid "Until I turn it back on"
 msgstr "Hasta que lo reactive"
@@ -935,6 +977,12 @@ msgstr[1] "dentro de {n} años"
 msgid "log in"
 msgstr "iniciar sesión"
 
+msgid "mark all as read"
+msgstr "marcar todo como leído"
+
+msgid "mark as read"
+msgstr "marcar como leído"
+
 msgid "messages"
 msgstr "mensajes"
 
@@ -950,6 +998,9 @@ msgstr "en silencio hasta {time}"
 msgid "new line"
 msgstr "línea nueva"
 
+msgid "new messages"
+msgstr "mensajes nuevos"
+
 msgid "newer messages"
 msgstr "mensajes más nuevos"
 
@@ -959,8 +1010,14 @@ msgstr "siguiente"
 msgid "next field"
 msgstr "campo siguiente"
 
+msgid "next tab"
+msgstr "pestaña siguiente"
+
 msgid "next unread"
 msgstr "siguiente no leído"
+
+msgid "no longer available"
+msgstr "ya no está disponible"
 
 msgid "off"
 msgstr "no"
@@ -1011,6 +1068,9 @@ msgstr "desplazar"
 
 msgid "see every key"
 msgstr "ver todas las teclas"
+
+msgid "see everything that waits for you"
+msgstr "ver todo lo que te espera"
 
 msgid "send"
 msgstr "enviar"
@@ -1227,6 +1287,11 @@ msgid "{n} new"
 msgid_plural "{n} new"
 msgstr[0] "{n} nuevo"
 msgstr[1] "{n} nuevos"
+
+msgid "{n} new message"
+msgid_plural "{n} new messages"
+msgstr[0] "{n} mensaje nuevo"
+msgstr[1] "{n} mensajes nuevos"
 
 msgid "{n} new since {time}"
 msgid_plural "{n} new since {time}"

@@ -28,6 +28,7 @@ import { Confirm } from "./menu.ts";
 import type { ScreenApp } from "./screen.ts";
 import { type Theme, type ThemeName, THEMES } from "./theme/themes.ts";
 import { Help } from "./views/help.ts";
+import { Inbox } from "./views/inbox.ts";
 import { Leader } from "./views/leader.ts";
 import { Login } from "./views/login.ts";
 import { Picker } from "./views/picker.ts";
@@ -364,6 +365,8 @@ export class App implements ScreenApp, Host {
         return this.push(new Picker(this, this.#chat));
       case "app.palette":
         return this.push(new Picker(this, this.#chat, ">"));
+      case "app.inbox":
+        return this.push(new Inbox(this, this.#chat));
       case "app.leader":
         return this.push(new Leader(this));
       case "app.logout":

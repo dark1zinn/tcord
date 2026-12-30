@@ -80,6 +80,10 @@ pub enum GatewayEvent {
         message_id: String,
         emoji: Option<Emoji>,
     },
+    /// The user removed a message from the list of their mentions.
+    MentionForgotten {
+        message_id: String,
+    },
     PollVote {
         channel_id: String,
         message_id: String,

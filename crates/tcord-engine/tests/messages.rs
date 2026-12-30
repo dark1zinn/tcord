@@ -209,3 +209,35 @@ async fn mutes_are_written_the_way_discord_expects() {
     assert!((890..=900).contains(&left), "{left}");
     assert_eq!(bodies(&server, thread).await[0]["muted"], true);
 }
+
+#[tokio::test]
+async fn read_states_go_back_and_many_go_forward_at_once() {
+    let (server, session) = session().await;
+    let ack = "/channels/10/messages/4/ack";
+    for route in [ack, "/read-states/ack-bulk"] {
+        Mock::given(method("POST"))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": null})))
+            .mount(&server)
+            .await;
+    }
+    session.ack_back_to("10", "4", 2).await.unwrap();
+    let sent = &bodies(&server, ack).await[0];
+    assert_eq!(
+        sent,
+        &json!({"token": null, "manual": true, "mention_count": 2})
+    );
+
+    let read: Vec<_> = (0..150)
+        .map(|id| (id.to_string(), "9".to_owned()))
+        .collect();
+    session.ack_messages(&read).await.unwrap();
+    let sent = bodies(&server, "/read-states/ack-bulk").await;
+    let sizes: Vec<_> = sent
+        .iter()
+        .map(|body| body["read_states"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(sizes, [100, 50]);
+    session.ack_messages(&[]).await.unwrap();
+    assert_eq!(bodies(&server, "/read-states/ack-bulk").await.len(), 2);
+}

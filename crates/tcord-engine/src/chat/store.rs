@@ -68,6 +68,8 @@ pub struct ChatStore {
     requested_members: HashSet<(String, String)>,
     read_marks: HashMap<String, ReadMark>,
     attention: Attention,
+    /// The messages of all channels that mention the user, as far as they are known.
+    mentions: History,
     histories: HashMap<String, History>,
     /// Channels with a history, least recently used first.
     recent: Vec<String>,
@@ -573,6 +575,20 @@ impl ChatStore {
         }
     }
 
+    /// What mentioned the user in the last days; not loaded before [`Self::set_mentions`].
+    pub fn mentions(&self) -> HistoryView {
+        let entries = self.mentions.entries.iter();
+        HistoryView {
+            messages: entries.map(|entry| self.message_view(entry)).collect(),
+            has_more_before: self.mentions.has_more_before,
+            loaded: self.mentions.loaded,
+        }
+    }
+
+    pub(super) fn oldest_mention(&self) -> Option<&str> {
+        self.mentions.oldest_sent()
+    }
+
     pub(super) fn oldest_sent(&self, channel_id: &str) -> Option<&str> {
         self.histories.get(channel_id)?.oldest_sent()
     }
@@ -867,6 +883,20 @@ impl ChatStore {
         }]
     }
 
+    /// Store a fetched page of mentions, like [`Self::set_history`].
+    pub fn set_mentions(&mut self, mut page: Vec<Message>, older: bool, full: bool) -> Vec<Change> {
+        page.retain(|message| !self.attention.ignores(&message.author.id));
+        for message in &mut page {
+            self.learn(message);
+        }
+        if older {
+            self.mentions.add_older(page, full);
+        } else {
+            self.mentions.set_newest(page, full);
+        }
+        vec![Change::Mentions]
+    }
+
     /// Show a message that is being sent. Its id and nonce must be the same.
     pub fn add_outgoing(&mut self, mut message: Message) -> Vec<Change> {
         self.learn(&mut message);
@@ -933,6 +963,50 @@ impl ChatStore {
         vec![unread(channel_id)]
     }
 
+    /// Everything in these channels was read. Returns the newest message of each that had news.
+    pub fn mark_all_read(
+        &mut self,
+        channel_ids: &[String],
+    ) -> (Vec<Change>, Vec<(String, String)>) {
+        let read: Vec<(String, String)> = channel_ids
+            .iter()
+            .filter_map(|id| {
+                let newest = self.channels.get(id)?.last_message_id.clone()?;
+                (!self.mark_read(id, &newest).is_empty()).then(|| (id.clone(), newest))
+            })
+            .collect();
+        if read.is_empty() {
+            return (Vec::new(), read);
+        }
+        let channel_ids = read.iter().map(|(id, _)| id.clone()).collect();
+        (vec![Change::Unread { channel_ids }], read)
+    }
+
+    /// The user wants to come back to `message_id` and what follows. Returns what is still read,
+    /// and how many mentions come after it.
+    pub fn mark_unread(
+        &mut self,
+        channel_id: &str,
+        message_id: &str,
+    ) -> (Vec<Change>, String, u32) {
+        let first = snowflake(message_id);
+        // No message has this id, but Discord only compares it with others.
+        let read = first.saturating_sub(1).to_string();
+        let mentions = self.histories.get(channel_id).map_or(0, |history| {
+            let messages = history.entries.iter().filter(|entry| {
+                entry.state == SendState::Sent && snowflake(&entry.message.id) >= first
+            });
+            messages.filter(|entry| self.counts(&entry.message)).count()
+        });
+        let mentions = u32::try_from(mentions).unwrap_or(u32::MAX);
+        let mark = ReadMark {
+            last_message_id: Some(read.clone()),
+            mentions,
+        };
+        self.read_marks.insert(channel_id.to_owned(), mark);
+        (vec![unread(channel_id)], read, mentions)
+    }
+
     /// Add threads fetched over REST (forum posts, a channel's threads).
     pub fn set_threads(&mut self, threads: Vec<Channel>) -> Vec<Change> {
         let mut guilds: Vec<Option<String>> = Vec::new();
@@ -956,8 +1030,16 @@ impl ChatStore {
             GatewayEvent::MessageCreate(message) => self.message_created(*message),
             GatewayEvent::MessageUpdate(mut message) => {
                 self.learn(&mut message);
+                let mut changes = Vec::new();
+                if self.mentions.position(&message.id).is_some() {
+                    self.mentions.upsert(Entry {
+                        message: (*message).clone(),
+                        state: SendState::Sent,
+                    });
+                    changes.push(Change::Mentions);
+                }
                 let Some(known) = self.message(&message.channel_id, &message.id) else {
-                    return Vec::new();
+                    return changes;
                 };
                 // An update leaves out what did not change.
                 if message.reactions.is_none() {
@@ -966,13 +1048,19 @@ impl ChatStore {
                 if let (Some(poll), Some(known)) = (&mut message.poll, &known.poll) {
                     poll.keep_votes(known);
                 }
-                self.upsert(Entry {
+                changes.extend(self.upsert(Entry {
                     message: *message,
                     state: SendState::Sent,
-                })
+                }));
+                changes
             }
             GatewayEvent::MessageDelete { id, channel_id, .. } => {
-                self.remove_message(&channel_id, &id)
+                let mut changes = self.remove_message(&channel_id, &id);
+                changes.extend(self.forget_mention(&id));
+                changes
+            }
+            GatewayEvent::MentionForgotten { message_id } => {
+                self.forget_mention(&message_id).into_iter().collect()
             }
             GatewayEvent::Reaction {
                 channel_id,
@@ -1029,9 +1117,16 @@ impl ChatStore {
                 mention_count,
             } => {
                 let change = unread(&channel_id);
+                // The answer to our own request may leave the count out.
+                let known = self
+                    .read_marks
+                    .get(&channel_id)
+                    .filter(|mark| mark.last_message_id.as_deref() == Some(message_id.as_str()));
                 let mark = ReadMark {
+                    mentions: mention_count
+                        .or(known.map(|mark| mark.mentions))
+                        .unwrap_or(0),
                     last_message_id: Some(message_id),
-                    mentions: mention_count.unwrap_or(0),
                 };
                 self.read_marks.insert(channel_id, mark);
                 vec![change]
@@ -1208,6 +1303,18 @@ impl ChatStore {
             let mark = self.read_marks.entry(channel_id.clone()).or_default();
             mark.mentions += 1;
         }
+        // Conversations are listed as a whole, not message by message.
+        if message.guild_id.is_some()
+            && !self.attention.ignores(&message.author.id)
+            && self.mentions_me(&message)
+        {
+            self.mentions.upsert(Entry {
+                message: message.clone(),
+                state: SendState::Sent,
+            });
+            self.mentions.trim(self.limits.messages_per_channel);
+            changes.push(Change::Mentions);
+        }
         let nonce = message.nonce.clone().unwrap_or_default();
         if self.outgoing_position(&nonce).is_some() {
             changes.extend(self.confirm_outgoing(&nonce, message));
@@ -1279,6 +1386,10 @@ impl ChatStore {
             channel_id: channel_id.to_owned(),
             message_id: message_id.to_owned(),
         }]
+    }
+
+    fn forget_mention(&mut self, message_id: &str) -> Option<Change> {
+        self.mentions.remove(message_id).then_some(Change::Mentions)
     }
 
     /// A delete the user asked for, confirmed by Discord.

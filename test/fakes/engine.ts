@@ -16,6 +16,7 @@ import { channel, message, user } from "./build.ts";
 import * as world from "./world.ts";
 
 const PAGE = 50;
+const MENTIONS_PAGE = 25;
 
 const fail = (code: ErrorCode, message: string = code, status: number | null = null): EngineError =>
   new EngineError({ code, message, retryAfter: null, status, discordCode: null });
@@ -57,6 +58,8 @@ export class FakeEngine implements EnginePort, world.World {
   ]);
   #histories = new Map<string, HistoryView>();
   #channels = new Map<string, ChannelItem>();
+  /** How many mentions were asked for. */
+  #mentions = 0;
   #typing = new Set<string>();
   /** When the mutes of channels and servers end, null for never. */
   readonly #mutes = new Map<string, number | null>();
@@ -100,6 +103,7 @@ export class FakeEngine implements EnginePort, world.World {
     if (this.#typing.delete(channelId)) this.#emit({ type: "typing", channelId });
     if (this.#histories.has(channelId)) this.#upsert(received);
     this.#emit({ type: "unread", channelIds: [channelId] });
+    if (mentionsMe) this.#emit({ type: "mentions" });
   }
 
   friendReacts(channelId: string, messageId: string, name: string, added: boolean): void {
@@ -277,6 +281,7 @@ export class FakeEngine implements EnginePort, world.World {
     this.#connected = false;
     this.#channels.clear();
     this.#histories.clear();
+    this.#mentions = 0;
     this.#emit({ type: "sessionEnded" });
     return this.#setAuth(fields);
   }
@@ -316,6 +321,52 @@ export class FakeEngine implements EnginePort, world.World {
     this.#histories.clear();
     this.#emit({ type: "connection", status: "connected", retryIn: null });
     this.#emit({ type: "reset" });
+  }
+
+  mentions(): HistoryView {
+    const messages = [...this.#remote.values()]
+      .flat()
+      .filter(({ mentionsMe, guildId }) => mentionsMe && guildId !== null)
+      .sort(byId);
+    const loaded = this.#mentions > 0;
+    return structuredClone({
+      messages: loaded ? messages.slice(-this.#mentions) : [],
+      hasMoreBefore: !loaded || messages.length > this.#mentions,
+      loaded,
+    });
+  }
+
+  async loadMentions(older = false): Promise<void> {
+    await this.#signedIn();
+    if (this.#failNextLoad) {
+      this.#failNextLoad = false;
+      throw fail("network");
+    }
+    this.#mentions = older ? this.#mentions + MENTIONS_PAGE : MENTIONS_PAGE;
+    this.#emit({ type: "mentions" });
+  }
+
+  async markAllRead(channelIds: string[]): Promise<void> {
+    for (const id of channelIds) {
+      this.calls.push(`markRead ${id}`);
+      const item = this.#channels.get(id);
+      if (item) Object.assign(item, { unread: false, mentions: 0, lastReadId: item.lastMessageId });
+    }
+    this.#emit({ type: "unread", channelIds });
+    await this.#signedIn();
+  }
+
+  async markUnread(channelId: string, messageId: string): Promise<void> {
+    this.calls.push(`markUnread ${channelId} ${messageId}`);
+    const item = this.#channels.get(channelId);
+    if (item) {
+      const after = this.#known(channelId).filter(({ id }) => Number(id) >= Number(messageId));
+      item.mentions = after.filter(({ mentionsMe }) => mentionsMe).length;
+      item.lastReadId = String(Number(messageId) - 1);
+      item.unread = true;
+    }
+    this.#emit({ type: "unread", channelIds: [channelId] });
+    await this.#signedIn();
   }
 
   /** Mute a channel or server, or with null end its mute. */

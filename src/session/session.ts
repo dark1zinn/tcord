@@ -51,6 +51,8 @@ export class Session {
   readonly drafts: Drafts;
   readonly #places = new Places();
   readonly #loads = new Map<string, Load>();
+  /** The request for mentions that is running or failed. */
+  mentionsLoad: Readonly<Load> | null = null;
   readonly #typingSent = new Map<string, number>();
   /** The channel from the last run was looked for. */
   #reopened = false;
@@ -63,6 +65,8 @@ export class Session {
   newSince: string | null = null;
   /** Everything after the line was read, so the next news get a new line. */
   #caughtUp = true;
+  /** The user marked the open channel as unread, so seeing it does not change that. */
+  #keepsUnread = false;
 
   constructor(options: SessionOptions) {
     const { engine, notify, changed } = options;
@@ -107,6 +111,7 @@ export class Session {
         this.view.clear();
         this.#places.clear();
         this.#loads.clear();
+        this.mentionsLoad = null;
         this.#reopened = false;
         break;
       case "unread":
@@ -138,9 +143,9 @@ export class Session {
 
   /** The open channel was deleted or cannot be seen any more. */
   #lost(): void {
-    const next = this.#places.step(-1, (id) => this.#find(id) !== null);
+    const next = this.#places.step(-1, (id) => this.find(id) !== null);
     if (next === null) this.#places.clear();
-    this.#show(next === null ? null : this.#find(next));
+    this.#show(next === null ? null : this.find(next));
     this.#options.notify(t("The channel you were in is no longer available."), "warning");
   }
 
@@ -161,14 +166,14 @@ export class Session {
   // ----- channels ----------------------------------------------------------------------------
 
   /** A channel whose messages can be shown. */
-  #find(channelId: string): ChannelItem | null {
+  find(channelId: string): ChannelItem | null {
     const item = this.#engine.channel(channelId);
     return item?.readable && item.accessible ? item : null;
   }
 
   /** Returns whether there is such a channel. */
   open(channelId: string): boolean {
-    const item = this.#find(channelId);
+    const item = this.find(channelId);
     if (!item) return false;
     if (item.id === this.view.channel?.id) return true;
     this.#places.visit(channelId);
@@ -185,6 +190,7 @@ export class Session {
     this.view.show(item);
     this.newSince = item?.unread ? item.lastReadId : null;
     this.#caughtUp = !item?.unread;
+    this.#keepsUnread = false;
     this.#engine.open(item?.id ?? null);
     if (item && !this.view.history.loaded) void this.load(item.id);
     this.#watchReading();
@@ -198,9 +204,9 @@ export class Session {
 
   /** Go back (-1) or forward (1) to a channel that was open before. */
   step(direction: -1 | 1): boolean {
-    const channelId = this.#places.step(direction, (id) => this.#find(id) !== null);
+    const channelId = this.#places.step(direction, (id) => this.find(id) !== null);
     if (channelId === null) return false;
-    this.#show(this.#find(channelId));
+    this.#show(this.find(channelId));
     return true;
   }
 
@@ -242,6 +248,24 @@ export class Session {
     this.#options.changed();
   }
 
+  /** Fetch the newest mentions, or with `older` the ones before those. */
+  async loadMentions(older = false): Promise<void> {
+    if (this.mentionsLoad && this.mentionsLoad.failed === null) return;
+    const load: Load = { older, since: Date.now(), failed: null };
+    this.mentionsLoad = load;
+    let failed: string | null = null;
+    try {
+      await this.#engine.loadMentions(older);
+    } catch (error) {
+      failed = describeError(error);
+    }
+    if (this.mentionsLoad !== load) return;
+    // The change that says so may come later; without this it would be loaded again.
+    this.view.apply({ type: "mentions" });
+    this.mentionsLoad = failed === null ? null : { ...load, failed };
+    this.#options.changed();
+  }
+
   /** Fetch older messages if there are any and nothing failed or is running. */
   loadOlder(): void {
     const { channel, history } = this.view;
@@ -276,7 +300,7 @@ export class Session {
   #watchReading(): void {
     const { channel, history, stale } = this.view;
     const waiting = channel !== null && (channel.unread || channel.mentions > 0);
-    if (!this.#reading || !waiting || !history.loaded || stale) {
+    if (!this.#reading || !waiting || !history.loaded || stale || this.#keepsUnread) {
       clearTimeout(this.#readTimer);
       this.#readTimer = undefined;
       return;
@@ -300,7 +324,27 @@ export class Session {
     const newest = this.#newest ?? channel?.lastMessageId;
     if (!channel || !newest) return;
     this.#caughtUp = true;
+    this.#keepsUnread = false;
     this.#engine.markRead(channel.id, newest).catch(this.#log("mark read"));
+  }
+
+  /** Everything in these channels was seen. */
+  markAllRead(channelIds: string[]): void {
+    if (this.view.channel && channelIds.includes(this.view.channel.id)) {
+      this.#caughtUp = true;
+      this.#keepsUnread = false;
+    }
+    this.#engine.markAllRead(channelIds).catch((error: unknown) => this.#tell(error));
+  }
+
+  /** The user wants to come back to this message of the open channel and what follows. */
+  markUnread(message: ChatMessage): void {
+    this.newSince = String(BigInt(message.id) - 1n);
+    this.#caughtUp = false;
+    this.#keepsUnread = true;
+    this.#engine
+      .markUnread(message.channelId, message.id)
+      .catch((error: unknown) => this.#tell(error));
   }
 
   /**

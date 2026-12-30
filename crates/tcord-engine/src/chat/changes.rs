@@ -49,6 +49,8 @@ pub enum Change {
     Unread {
         channel_ids: Vec<String>,
     },
+    /// The messages that mention the user.
+    Mentions,
     Typing {
         channel_id: String,
     },

@@ -7,13 +7,13 @@ import type { MarkdownOptions } from "../../render/markdown.ts";
 import { hasControls, hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
 import { isOver } from "../../render/poll.ts";
 import { MAX_MESSAGE } from "../../session/session.ts";
+import { markRead, muteChannel, muteServer } from "../attention.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import type { ActionId } from "../keymap/actions.ts";
 import { isTyped, type Key } from "../keymap/keys.ts";
 import type { Hint, Host, Layer } from "../layer.ts";
 import { type Layout, layoutFor, type Pane } from "../layout.ts";
 import { Confirm, Menu, type MenuItem } from "../menu.ts";
-import { muteMenu } from "../mute.ts";
 import { Channels } from "../panes/channels.ts";
 import { Composer } from "../panes/composer.ts";
 import { Messages } from "../panes/messages.ts";
@@ -131,6 +131,19 @@ export class Chat implements Layer {
     }
   }
 
+  /** Open a channel at a message, and with `reply` start an answer. */
+  goTo(channelId: string, messageId: string, reply: boolean): void {
+    if (!this.#session.open(channelId)) {
+      this.#host.notify(t("You don't have access to this channel."), "warning");
+      return;
+    }
+    this.#setFocus("messages");
+    this.#messages.seek(messageId, (message) => {
+      if (reply) this.#reply(message);
+      this.#host.redraw();
+    });
+  }
+
   #step(direction: -1 | 1): void {
     const { channel } = this.#session.view;
     const items = this.#channels.readable;
@@ -141,20 +154,42 @@ export class Chat implements Layer {
     if (next) this.#session.open(next.id);
   }
 
-  /** Mute what is marked in a list, or the open channel. */
+  /** What is marked in the list of channels, or the open channel. */
+  get #concerned(): ChannelItem | null {
+    return this.focus === "channels" ? this.#channels.marked : this.#session.view.channel;
+  }
+
   #mute(): void {
-    const { view } = this.#session;
-    if (this.focus === "servers") {
-      const guild = view.guilds.find(({ id }) => id === this.#servers.cursor);
-      if (!guild) return this.#host.notify(t("Conversations are muted one by one."), "info");
-      const { id, name, muted, mutedUntil: until } = guild;
-      return this.#host.push(muteMenu(this.#host, { kind: "server", id, name, muted, until }));
+    const item = this.#concerned;
+    if (this.focus !== "servers") {
+      if (item) muteChannel(this.#host, item);
+      return;
     }
-    const item = this.focus === "channels" ? this.#channels.marked : view.channel;
+    const guild = this.#session.view.guilds.find(({ id }) => id === this.#servers.cursor);
+    if (guild) muteServer(this.#host, guild);
+    else this.#host.notify(t("Conversations are muted one by one."), "info");
+  }
+
+  #markRead(): void {
+    if (this.focus === "servers") return this.#markServerRead();
+    const item = this.#concerned;
     if (!item) return;
-    const { id, mutedHere: muted, mutedUntil: until } = item;
-    const name = item.kind === "category" ? item.title : channelLabel(item);
-    this.#host.push(muteMenu(this.#host, { kind: "channel", id, name, muted, until }));
+    const { view } = this.#session;
+    const isCategory = item.kind === "category";
+    const inside = ({ parentId }: ChannelItem): boolean => parentId === item.id;
+    markRead(this.#host, isCategory ? view.channels(item.guildId).filter(inside) : [item]);
+  }
+
+  /** The marked server, or the one of the open channel. */
+  #markServerRead(): void {
+    const { view } = this.#session;
+    const places = {
+      servers: this.#servers.cursor,
+      channels: this.#channels.place,
+      messages: view.channel ? view.channel.guildId : this.#channels.place,
+      composer: this.#channels.place,
+    };
+    markRead(this.#host, view.channels(places[this.focus]));
   }
 
   // ----- keys --------------------------------------------------------------------------------
@@ -256,7 +291,9 @@ export class Chat implements Layer {
       case "composer.edit_last":
         return this.#editLast();
       case "channel.mark_read":
-        return session.markRead();
+        return this.#markRead();
+      case "guild.mark_read":
+        return this.#markServerRead();
       case "channel.mute":
         return this.#mute();
       case "message.retry":
@@ -386,10 +423,13 @@ export class Chat implements Layer {
         action: "message.goto_reply",
         blocked: referenced ? null : t("It is not a reply."),
         run: () => {
-          if (referenced && !this.#messages.goTo(referenced.id)) {
-            this.#host.notify(t("That message is further up and not loaded yet."), "info");
-          }
+          if (referenced) this.#messages.seek(referenced.id);
         },
+      },
+      {
+        text: t("Mark as unread from here"),
+        action: "message.mark_unread",
+        run: () => session.markUnread(message),
       },
       {
         text: t("Edit your message"),

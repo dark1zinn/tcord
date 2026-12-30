@@ -27,8 +27,10 @@ export interface NativeEngine {
   channel(channelId: string): Json;
   history(channelId: string): Json;
   typingUsers(channelId: string): Json;
+  mentions(): Json;
   open(channelId: string | null): void;
   loadHistory(channelId: string, older: boolean): Promise<void>;
+  loadMentions(older: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<Json>;
   send(channelId: string, content: string, replyTo: string | null): Promise<void>;
   retry(nonce: string): Promise<void>;
@@ -36,6 +38,8 @@ export interface NativeEngine {
   edit(channelId: string, messageId: string, content: string): Promise<void>;
   delete(channelId: string, messageId: string): Promise<void>;
   markRead(channelId: string, messageId: string): Promise<void>;
+  markAllRead(channelIds: string[]): Promise<void>;
+  markUnread(channelId: string, messageId: string): Promise<void>;
   muteGuild(guildId: string, seconds: number | null): Promise<void>;
   muteChannel(channelId: string, seconds: number | null): Promise<void>;
   typing(channelId: string): Promise<void>;

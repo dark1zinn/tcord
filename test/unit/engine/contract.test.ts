@@ -200,6 +200,30 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(await failure(engine.muteChannel("404", 60))).toBe("notFound");
   });
 
+  test("mentions are listed across channels, and read states move both ways", async () => {
+    await signIn();
+    for (let id = 2000; id < 2030; id++) discord.receive(QUIET, String(id), `you ${id}`, true);
+    discord.receive(GENERAL, "2030", "and here", true);
+    discord.receive(GENERAL, "2031", "not you");
+    await until("the messages", () => engine.channel(GENERAL)?.lastMessageId === "2031");
+    expect(engine.mentions().loaded).toBe(false);
+    await engine.loadMentions();
+    const [first, last] = [engine.mentions().messages[0], engine.mentions().messages.at(-1)];
+    expect(last).toMatchObject({ id: "2030", channelId: GENERAL, mentionsMe: true });
+    expect(engine.mentions()).toMatchObject({ loaded: true, hasMoreBefore: true });
+    expect(Number(first?.id)).toBeLessThan(2030);
+    await engine.loadMentions(true);
+    expect(engine.mentions().messages).toHaveLength(31);
+    expect(engine.mentions().hasMoreBefore).toBe(false);
+    await until("the change", () => seen("mentions"));
+
+    await engine.markAllRead([QUIET, GENERAL]);
+    expect(engine.unreadChannels()).toEqual([]);
+    await engine.loadHistory(QUIET);
+    await engine.markUnread(QUIET, "2028");
+    expect(engine.channel(QUIET)).toMatchObject({ unread: true, mentions: 2, lastReadId: "2027" });
+  });
+
   test("a history loads page by page", async () => {
     await signIn();
     engine.open(GENERAL);

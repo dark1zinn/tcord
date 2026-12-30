@@ -8,6 +8,7 @@ import { isGrouped, renderMessage } from "../../render/message.ts";
 import type { MessageOptions } from "../../render/page.ts";
 import { isOver } from "../../render/poll.ts";
 import { clockTime, dayLabel, sameDay } from "../../render/time.ts";
+import { isNewer } from "../../session/places.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import type { Host } from "../layer.ts";
 import { channelLabel, paintMarker } from "../parts.ts";
@@ -30,9 +31,10 @@ const INDENT = 3;
 const HEAD_ROWS = 2;
 const SKELETON_AFTER_MS = 300;
 
-/** Ids grow with time, and longer ones are larger. */
-const isNewer = (id: string, other: string): boolean =>
-  id.length === other.length ? id > other : id.length > other.length;
+/** Pages fetched to find one message; older ones are for the search. */
+const MAX_PAGES = 10;
+
+type Found = (message: ChatMessage) => void;
 
 export class Messages {
   readonly #host: Host;
@@ -53,6 +55,8 @@ export class Messages {
   #blocks: Block[] = [];
   #top = 0;
   #height = 1;
+  /** A message to go to as soon as it is loaded. */
+  #sought: { channelId: string; id: string; pages: number; found: Found } | null = null;
   readonly #revealed = new Set<string>();
   readonly #cache = new WeakMap<ChatMessage, { key: string; rows: Row[] }>();
   /** Animations run from the moment their message was marked. */
@@ -81,8 +85,48 @@ export class Messages {
     this.#cursor = at === this.#blocks.length - 1 ? null : (block?.message.id ?? null);
   }
 
+  /** Go to a message of the open channel, loading older ones until it is there. */
+  seek(messageId: string, found: Found = () => {}): void {
+    const channelId = this.#host.session.view.channel?.id;
+    if (channelId) this.#sought = { channelId, id: messageId, pages: 0, found };
+  }
+
+  /** One step towards the message that is sought. What it changes happens after painting. */
+  #search(): void {
+    const { session, notify } = this.#host;
+    const { channel, history, stale } = session.view;
+    const sought = this.#sought;
+    if (!sought || !channel || !history.loaded || stale) return;
+    if (sought.channelId !== channel.id) {
+      this.#sought = null;
+      return;
+    }
+    if (this.#goTo(sought.id)) {
+      this.#sought = null;
+      const message = this.selected;
+      if (message) queueMicrotask(() => sought.found(message));
+      return;
+    }
+    const load = session.loading(channel.id);
+    if (load && load.failed === null) return;
+    const oldest = history.messages.find(({ state }) => state === "sent");
+    const isGone = !history.hasMoreBefore || !oldest || isNewer(sought.id, oldest.id);
+    if (load || isGone || sought.pages >= MAX_PAGES) {
+      this.#sought = null;
+      // The list itself says why loading failed.
+      if (load) return;
+      const text = isGone
+        ? t("That message is no longer there.")
+        : t("That message is too far up to go there.");
+      queueMicrotask(() => notify(text, "info"));
+      return;
+    }
+    sought.pages++;
+    queueMicrotask(() => session.loadOlder());
+  }
+
   /** Mark a message and show it. Returns false when it is not loaded. */
-  goTo(messageId: string): boolean {
+  #goTo(messageId: string): boolean {
     const at = this.#blocks.findIndex(({ message }) => message.id === messageId);
     const block = this.#blocks[at];
     if (!block) return false;
@@ -325,6 +369,7 @@ export class Messages {
     }
     // A message sent before the history came is no reason to stay at the top.
     if (!this.#arrived && history.loaded) this.#arrive();
+    this.#search();
     this.#place();
     if (this.#top < 10 && (!this.#pinned || this.#total < rect.h)) {
       // Not while painting: it changes what is painted.

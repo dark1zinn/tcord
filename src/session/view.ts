@@ -18,6 +18,7 @@ export class View {
   /** By server id; null holds the direct messages. */
   readonly #lists = new Map<string | null, ChannelItem[]>();
   #unread: ChannelItem[] | null = null;
+  #mentions: HistoryView | null = null;
   /** The channel on screen. */
   channel: ChannelItem | null = null;
   history: HistoryView = NO_HISTORY;
@@ -52,6 +53,11 @@ export class View {
     return (this.#unread ??= this.#engine.unreadChannels());
   }
 
+  /** What mentioned the user in servers in the last days, oldest first. */
+  get mentions(): HistoryView {
+    return (this.#mentions ??= this.#engine.mentions());
+  }
+
   /** Put a channel on screen, or nothing. */
   show(channel: ChannelItem | null): void {
     this.channel = channel;
@@ -63,6 +69,7 @@ export class View {
   clear(): void {
     this.#guilds = null;
     this.#unread = null;
+    this.#mentions = null;
     this.#lists.clear();
     this.show(null);
   }
@@ -73,6 +80,7 @@ export class View {
       case "reset":
         this.#guilds = null;
         this.#unread = null;
+        this.#mentions = null;
         this.#lists.clear();
         this.#refreshChannel();
         this.stale = this.history.messages.length > 0;
@@ -103,8 +111,12 @@ export class View {
       case "history":
         if (change.channelId === open?.id) this.readHistory();
         break;
+      case "mentions":
+        this.#mentions = null;
+        break;
       case "members":
         // Names and colours are part of the messages.
+        this.#mentions = null;
         if (change.guildId === open?.guildId && !this.stale) this.readHistory();
         break;
       case "typing":
