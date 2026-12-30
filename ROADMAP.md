@@ -45,7 +45,7 @@ Everything the Python version did, in one file, on the Rust engine.
 ## M4. Find things and people
 
 - [x] Pinned messages, and going to a message wherever it is
-- [ ] Search through Discord
+- [x] Search through Discord
 - [ ] An optional copy of loaded messages, for instant and offline results
 - [ ] Profiles, with status and activity
 - [ ] Member list and threads beside the messages

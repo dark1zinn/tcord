@@ -15,6 +15,23 @@ In the text box, `@` offers people and roles, `#` channels, and `:` with two let
 `Down` choose, `Enter` or `Tab` inserts, and `Esc` closes the list. The box shows names; Discord gets
 what they stand for.
 
+## Search
+
+`/` in the messages, or `Ctrl+F` anywhere, searches the server or conversation you are in. Words can be
+combined with filters, and `Tab` completes what follows them:
+
+| Filter | Finds messages |
+|---|---|
+| `from:ana`, `from:me` | of somebody |
+| `mentions:ana` | that mention somebody |
+| `in:general` | in a channel |
+| `has:link` | with a link, or `file`, `image`, `video`, `sound`, `sticker`, `embed`, `poll`, `forward` |
+| `before:2026-12-24`, `after:`, `on:` | of a time; `today` and `yesterday` work too |
+| `pinned:true` | that are pinned |
+
+Names with spaces need quotes, as in `from:"Ana Maria"`. In the results, `Enter` opens a message in its
+channel and `O` changes the order. The results are still there when you come back.
+
 ## Files
 
 `Ctrl+O` attaches a file by its path, and so does dropping one on the terminal. `Ctrl+V` attaches a
@@ -88,6 +105,8 @@ preset = "vim"
 | `focus.channels` | Channels | everywhere | `alt+c`, `f7`, `alt+2` | same | same |
 | `focus.messages` | Messages | everywhere | `alt+3` | same | same |
 | `focus.composer` | Write a message | everywhere | `i`, `alt+4` | `i`, `a`, `alt+4` | `i`, `a`, `alt+4` |
+| `app.search` | Search messages | everywhere | `ctrl+f` | same | same |
+| `message.search` | Search messages | messages | `/` | same | same |
 | `channel.pins` | Pinned messages | not while writing | `p` | same | same |
 | `attach.file` | Attach a file | everywhere | `ctrl+o` | same | same |
 | `attach.paste` | Paste a picture or files from the clipboard | everywhere | `ctrl+v` | same | same |

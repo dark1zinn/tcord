@@ -9,12 +9,14 @@ import type { EmojiGroup } from "../../src/engine/generated/EmojiGroup.ts";
 import type { Clipboard } from "../../src/engine/generated/Clipboard.ts";
 import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
 import type { OutgoingFile } from "../../src/engine/generated/OutgoingFile.ts";
+import type { FoundView } from "../../src/engine/generated/FoundView.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
 import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
 import type { Mentionable } from "../../src/engine/generated/Mentionable.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { PinsView } from "../../src/engine/generated/PinsView.ts";
+import type { SearchRequest } from "../../src/engine/generated/SearchRequest.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
 import type { Unsent } from "../../src/engine/generated/Unsent.ts";
@@ -30,6 +32,7 @@ import * as world from "./world.ts";
 
 const PAGE = 50;
 const MENTIONS_PAGE = 25;
+const RESULTS_PAGE = 25;
 
 const fail = (code: ErrorCode, message: string = code, status: number | null = null): EngineError =>
   new EngineError({ code, message, retryAfter: null, status, discordCode: null });
@@ -102,6 +105,10 @@ export class FakeEngine implements EnginePort, world.World {
   #upload: PromiseWithResolvers<void> | null = null;
   /** By the nonce of their message. */
   readonly #files = new Map<string, OutgoingFile[]>();
+  readonly searches: SearchRequest[] = [];
+  /** Searches that Discord is not ready for. */
+  notIndexed = 0;
+  #results: FoundView = { messages: [], total: 0, hasMore: false };
   /** The channel whose pins were fetched. */
   #pinsLoaded: string | null = null;
   /** What the desktop would show. */
@@ -618,6 +625,38 @@ export class FakeEngine implements EnginePort, world.World {
     if (page !== "older") history.hasMoreAfter = end < remote.length;
     history.loaded = true;
     this.#emit({ type: "history", channelId });
+  }
+
+  async search(request: SearchRequest, more = false): Promise<void> {
+    this.searches.push(request);
+    await this.#signedIn();
+    if (this.notIndexed > 0) {
+      this.notIndexed -= 1;
+      throw fail("notIndexed");
+    }
+    const { guildId, channelId, content, authorIds, channelIds, minId, maxId, order } = request;
+    const all = [...this.#remote.values()]
+      .flat()
+      .filter((message) =>
+        guildId ? message.guildId === guildId : message.channelId === channelId,
+      )
+      .filter((message) => message.content.toLowerCase().includes(content.toLowerCase()))
+      .filter(({ author }) => authorIds.length === 0 || authorIds.includes(author.id))
+      .filter((message) => channelIds.length === 0 || channelIds.includes(message.channelId))
+      .filter(({ id }) => BigInt(id) > BigInt(minId ?? 0) && (!maxId || BigInt(id) < BigInt(maxId)))
+      .sort(byId);
+    if (order !== "oldest") all.reverse();
+    const start = more ? this.#results.messages.length : 0;
+    this.#results = {
+      messages: structuredClone(all.slice(0, start + RESULTS_PAGE)),
+      total: all.length,
+      hasMore: start + RESULTS_PAGE < all.length,
+    };
+    this.#emit({ type: "found" });
+  }
+
+  found(): FoundView {
+    return structuredClone(this.#results);
   }
 
   pins(channelId: string): PinsView {

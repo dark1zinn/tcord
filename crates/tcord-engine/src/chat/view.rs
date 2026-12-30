@@ -72,6 +72,17 @@ pub struct HistoryView {
     pub loaded: bool,
 }
 
+/// What the last search found, in its order.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct FoundView {
+    pub messages: Vec<ChatMessage>,
+    /// How many there are, as Discord estimates it.
+    pub total: u32,
+    pub has_more: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]

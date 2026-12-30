@@ -354,6 +354,34 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(engine.history(GENERAL).hasMoreAfter).toBe(false);
   });
 
+  test("a search pages through its results", async () => {
+    await signIn();
+    const request = {
+      guildId: GUILD.id,
+      channelId: null,
+      content: "message 10",
+      authorIds: [FRIEND.id],
+      channelIds: [],
+      mentionIds: [],
+      has: [],
+      minId: null,
+      maxId: null,
+      pinned: null,
+      order: "newest" as const,
+    };
+    await engine.search(request);
+    const ids = () => engine.found().messages.map(({ id }) => id);
+    expect(ids()).toEqual(MESSAGE_IDS.toReversed().slice(0, 25));
+    expect(engine.found()).toMatchObject({ total: HISTORY, hasMore: true });
+    await engine.search(request, true);
+    await engine.search(request, true);
+    expect(ids()).toEqual(MESSAGE_IDS.toReversed());
+    expect(engine.found().hasMore).toBe(false);
+    await engine.search({ ...request, content: "nothing like it" });
+    expect(engine.found()).toEqual({ messages: [], total: 0, hasMore: false });
+    await until("the change", () => seen("found"));
+  });
+
   test("pins are listed, added and taken off", async () => {
     await signIn();
     await engine.loadHistory(GENERAL);

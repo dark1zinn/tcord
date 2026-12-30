@@ -230,6 +230,12 @@ msgstr ""
 msgid "Discord asked for a CAPTCHA. CAPTCHA solving isn't supported yet — try QR login or retry later."
 msgstr ""
 
+msgid "Discord has not prepared the search here yet. Tcord asks again until it has."
+msgstr ""
+
+msgid "Discord is still preparing. Try later."
+msgstr ""
+
 msgid "Discord requires phone verification. Finish it in the official app first."
 msgstr ""
 
@@ -279,6 +285,9 @@ msgid "Files of the message"
 msgstr ""
 
 msgid "Filter the channels"
+msgstr ""
+
+msgid "Filters"
 msgstr ""
 
 msgid "For 1 hour"
@@ -559,6 +568,9 @@ msgstr ""
 msgid "No messages yet. Write the first one below."
 msgstr ""
 
+msgid "Nobody called {name} was found."
+msgstr ""
+
 msgid "Nobody mentioned you in the last 7 days."
 msgstr ""
 
@@ -575,6 +587,9 @@ msgid "Nothing is pinned here."
 msgstr ""
 
 msgid "Nothing matches."
+msgstr ""
+
+msgid "Nothing was found."
 msgstr ""
 
 msgid "Notifications"
@@ -704,6 +719,15 @@ msgid "Rule: {rule}"
 msgstr ""
 
 msgid "SMS"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Search messages"
+msgstr ""
+
+msgid "Searching…"
 msgstr ""
 
 msgid "Security keys aren't supported. Use another two-factor method."
@@ -848,6 +872,9 @@ msgid "The system keyring is unavailable."
 msgstr ""
 
 msgid "Theme"
+msgstr ""
+
+msgid "There is no channel {name} here."
 msgstr ""
 
 msgid "This account is disabled or scheduled for deletion."
@@ -1051,6 +1078,9 @@ msgstr ""
 msgid "back to the list"
 msgstr ""
 
+msgid "best match first"
+msgstr ""
+
 msgid "browse channels"
 msgstr ""
 
@@ -1069,6 +1099,9 @@ msgstr ""
 msgid "change"
 msgstr ""
 
+msgid "change the search"
+msgstr ""
+
 msgid "channels"
 msgstr ""
 
@@ -1082,6 +1115,9 @@ msgid "close"
 msgstr ""
 
 msgid "commands"
+msgstr ""
+
+msgid "complete"
 msgstr ""
 
 msgid "deleted emoji"
@@ -1132,6 +1168,9 @@ msgstr ""
 msgid "h j k l and the arrow keys move everywhere."
 msgstr ""
 
+msgid "has: takes one of {list}."
+msgstr ""
+
 msgid "help"
 msgstr ""
 
@@ -1164,6 +1203,9 @@ msgid "in {n} year"
 msgid_plural "in {n} years"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "in {place}"
+msgstr ""
 
 msgid "insert"
 msgstr ""
@@ -1201,6 +1243,9 @@ msgstr ""
 msgid "newer messages"
 msgstr ""
 
+msgid "newest first"
+msgstr ""
+
 msgid "next"
 msgstr ""
 
@@ -1222,6 +1267,9 @@ msgstr ""
 msgid "offline"
 msgstr ""
 
+msgid "oldest first"
+msgstr ""
+
 msgid "on"
 msgstr ""
 
@@ -1229,6 +1277,9 @@ msgid "online"
 msgstr ""
 
 msgid "open"
+msgstr ""
+
+msgid "order"
 msgstr ""
 
 msgid "people"
@@ -1267,6 +1318,9 @@ msgid "saved as you change them"
 msgstr ""
 
 msgid "scroll"
+msgstr ""
+
+msgid "search"
 msgstr ""
 
 msgid "see every key"
@@ -1342,6 +1396,9 @@ msgid "use email"
 msgstr ""
 
 msgid "verify"
+msgstr ""
+
+msgid "words, or filters such as from:"
 msgstr ""
 
 msgid "write"
@@ -1533,6 +1590,11 @@ msgid_plural "{n} people"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "{n} result"
+msgid_plural "{n} results"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "{n} second ago"
 msgid_plural "{n} seconds ago"
 msgstr[0] ""
@@ -1549,4 +1611,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "{retry} tries again, {discard} discards it."
+msgstr ""
+
+msgid "{value} is not a day such as 2026-12-24."
 msgstr ""

@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use tcord_engine::chat::{ChatStore, HistoryPage, to_json};
 use tcord_engine::model::Emoji;
 use tcord_engine::{
-    Chat, EngineError, ImageRequest, MfaMethod, Notifier, OutgoingFile, Session, SessionConfig,
-    read_clipboard,
+    Chat, EngineError, ImageRequest, MfaMethod, Notifier, OutgoingFile, SearchRequest, Session,
+    SessionConfig, read_clipboard,
 };
 use tokio_util::sync::CancellationToken;
 use tracing::level_filters::LevelFilter;
@@ -336,6 +336,24 @@ impl Engine {
             self.chat.load_history(&channel_id, &page).await
         })
         .await
+    }
+
+    /// Search through Discord, or with `more` fetch the next page of the last search. `request` is
+    /// a `SearchRequest` as JSON.
+    #[napi]
+    pub async fn search(&self, request: String, more: bool) -> napi::Result<()> {
+        self.run(async {
+            let request: SearchRequest = serde_json::from_str(&request)
+                .map_err(|error| EngineError::InvalidInput(format!("search: {error}")))?;
+            self.chat.search(&request, more).await
+        })
+        .await
+    }
+
+    /// What the last search found.
+    #[napi]
+    pub fn found(&self) -> napi::Result<Buffer> {
+        self.read(ChatStore::found)
     }
 
     /// Fetch the pinned messages of a channel, or with `older` the ones after those known.

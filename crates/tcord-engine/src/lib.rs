@@ -29,7 +29,7 @@ pub use model::{
 };
 pub use notify::Notifier;
 pub use rest::{
-    DiscordHttp, MAX_FILES, MAX_MESSAGE_CHARS, OutgoingFile, ThreadPage, UploadedFile,
-    generate_nonce,
+    DiscordHttp, MAX_FILES, MAX_MESSAGE_CHARS, OutgoingFile, SearchOrder, SearchPage,
+    SearchRequest, ThreadPage, UploadedFile, generate_nonce,
 };
 pub use session::{Session, SessionConfig};

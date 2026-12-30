@@ -43,6 +43,7 @@ const definitions = {
   },
   "app.help": { scope: "everywhere", text: msg("Keyboard shortcuts"), keys: ["f1", "?"] },
   "app.settings": { scope: "everywhere", text: msg("Settings"), keys: ["f2"] },
+  "app.search": { scope: "everywhere", text: msg("Search messages"), keys: ["ctrl+f"] },
   "app.quit": { scope: "everywhere", text: msg("Quit"), keys: ["ctrl+q"] },
   "app.logout": { scope: "everywhere", text: msg("Log out"), keys: [] },
   "app.leader": { scope: "panes", text: msg("Show the next keys"), keys: ["space"] },
@@ -132,6 +133,7 @@ const definitions = {
   "channel.pins": { scope: "panes", text: msg("Pinned messages"), keys: ["p"] },
   "channels.filter": { scope: "channels", text: msg("Filter the channels"), keys: ["/"] },
 
+  "message.search": { scope: "messages", text: msg("Search messages"), keys: ["/"] },
   "message.reply": { scope: "messages", text: msg("Reply"), keys: ["r"] },
   "message.react": { scope: "messages", text: msg("Add a reaction"), keys: ["+"] },
   "message.thread": { scope: "messages", text: msg("Open the thread"), keys: ["t"] },

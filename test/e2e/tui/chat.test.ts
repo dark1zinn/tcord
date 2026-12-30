@@ -84,6 +84,24 @@ test("a message far up is pinned, and found again from the newest one", async ()
   await tcord.shows("newer messages");
 }, 20_000);
 
+test("a search finds messages once Discord is ready", async () => {
+  await using tcord = await start({ cols: 130, rows: 30 });
+  await tcord.shows("Workshop");
+  await tcord.press("Alt+S", "Down", "Enter", "Enter");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  discord.notIndexed = 1;
+  tcord.write("/");
+  await tcord.shows("━ Search");
+  tcord.write("message 1003 from:fri");
+  await tcord.shows("message 1003 from:fri");
+  await tcord.press("Tab", "Enter");
+  await tcord.shows("Discord has not prepared the search here yet.");
+  await tcord.shows("1 result");
+  await tcord.press("Enter");
+  await tcord.shows("━ #general");
+  await tcord.shows("▌  message 1003");
+}, 20_000);
+
 test("people are found by name while writing", async () => {
   await using tcord = await start({ cols: 130, rows: 30 });
   await tcord.shows("Workshop");

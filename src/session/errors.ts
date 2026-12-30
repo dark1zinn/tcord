@@ -39,6 +39,8 @@ export function describeError(error: unknown): string | null {
       return t("That no longer exists.");
     case "credentialStore":
       return t("The system keyring is unavailable.");
+    case "notIndexed":
+      return t("Discord is still preparing. Try later.");
     case "file":
       return t("A file can't be read. It may have been moved or deleted.");
     default:

@@ -142,6 +142,7 @@ export class View {
         if (change.channelId === open?.id) this.typing = this.#engine.typingUsers(open.id);
         break;
       case "alert":
+      case "found":
       case "connection":
       case "auth":
       case "sessionEnded":

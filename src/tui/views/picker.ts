@@ -38,7 +38,8 @@ export interface Destination {
 
 const isKind = (text: string): text is Kind => ["@", "#", "*", ">"].includes(text);
 /** They need the pane or list that the picker covers. */
-const NOT_COMMANDS = /^(cursor|half|page|item|composer)\.|^app\.(switcher|palette|leader)$/;
+const NOT_COMMANDS =
+  /^(cursor|half|page|item|composer)\.|^app\.(switcher|palette|leader)$|^message\.search$/;
 const COLUMNS = 72;
 const ROWS = 14;
 

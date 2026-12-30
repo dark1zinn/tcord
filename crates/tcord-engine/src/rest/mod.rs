@@ -4,6 +4,7 @@ pub(crate) mod client;
 mod messages;
 mod notifications;
 mod ratelimit;
+mod search;
 mod threads;
 mod uploads;
 
@@ -12,6 +13,8 @@ use serde_json::Value;
 pub use client::DiscordHttp;
 pub(crate) use messages::validate_message;
 pub use messages::{MAX_MESSAGE_CHARS, generate_nonce};
+pub(crate) use search::{MAX_OFFSET, RESULTS_PAGE};
+pub use search::{SearchOrder, SearchPage, SearchRequest};
 pub use threads::ThreadPage;
 pub use uploads::{MAX_FILES, OutgoingFile, UploadedFile};
 pub(crate) use uploads::{client as upload_client, size_of};

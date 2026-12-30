@@ -24,8 +24,9 @@ pub use history::HistoryPage;
 pub use live::{Chat, ThreadsLoaded};
 pub use store::ChatStore;
 pub use view::{
-    ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
-    NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser, Unsent,
+    ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
+    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
+    Unsent,
 };
 
 /// Ids are snowflakes: larger means newer. Anything else sorts first.

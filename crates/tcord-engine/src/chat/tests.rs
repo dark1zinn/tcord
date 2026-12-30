@@ -15,6 +15,7 @@ use crate::gateway::{GatewayEvent, Preferences, ReadState, Ready};
 use crate::model::{
     Channel, Guild, Member, Message, PlaceSettings, Role, ThreadMember, Timestamp, User,
 };
+use crate::rest::SearchPage;
 
 const ME: &str = "1";
 const GUILD: &str = "100";
@@ -1580,4 +1581,41 @@ fn pins_follow_what_happens_to_their_messages() {
     };
     assert_eq!(apply(&mut chat, event), [changed]);
     assert!(!chat.pins("10").loaded);
+}
+
+#[test]
+fn results_come_page_by_page_and_belong_to_the_last_search() {
+    let mut chat = store();
+    let page_of = |ids: &[&str], total| SearchPage {
+        messages: page(ids),
+        threads: Vec::new(),
+        total,
+    };
+    let shown = |chat: &ChatStore| -> Vec<String> {
+        let found = chat.found().messages;
+        found.into_iter().map(|one| one.message.id).collect()
+    };
+    let first = chat.begin_search();
+    chat.set_found(first, page_of(&["9", "8"], 40));
+    assert!(chat.found().has_more);
+    // One message was written since, so the next page starts one earlier.
+    chat.set_found(first, page_of(&["8", "7"], 41));
+    assert_eq!(shown(&chat), ["9", "8", "7"]);
+    assert!(!chat.found().has_more);
+
+    let delete = GatewayEvent::MessageDelete {
+        id: "8".into(),
+        channel_id: "10".into(),
+        guild_id: None,
+    };
+    assert!(apply(&mut chat, delete).contains(&Change::Found));
+    assert_eq!(
+        (shown(&chat), chat.found().total),
+        (vec!["9".into(), "7".into()], 40)
+    );
+
+    let second = chat.begin_search();
+    assert!(chat.set_found(first, page_of(&["1"], 1)).is_empty());
+    chat.set_found(second, page_of(&["2"], 1));
+    assert_eq!(shown(&chat), ["2"]);
 }
