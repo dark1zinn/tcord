@@ -39,6 +39,8 @@ export class TestApp implements AsyncDisposable {
   quit = false;
   /** Of the terminal window. */
   title = "";
+  /** How often the bell rang. */
+  bells = 0;
   readonly copied: string[] = [];
   /** Links opened in the browser. */
   readonly opened: string[] = [];
@@ -70,7 +72,10 @@ export class TestApp implements AsyncDisposable {
         changed: () => {},
       }),
       protocolFor: (wanted) => (wanted === "auto" ? (options.pictures ?? "off") : wanted),
-      write: () => true,
+      write: (bytes) => {
+        if (bytes.length === 1 && bytes[0] === 7) this.bells += 1;
+        return true;
+      },
       redraw: () => {},
       copy: (text) => {
         this.copied.push(text);

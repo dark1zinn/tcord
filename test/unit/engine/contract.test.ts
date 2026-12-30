@@ -200,6 +200,26 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(await failure(engine.muteChannel("404", 60))).toBe("notFound");
   });
 
+  test("only messages to the user raise an alert", async () => {
+    await signIn();
+    const alerts = (): string[] =>
+      changes.flatMap((change) => (change.type === "alert" ? [change.message.id] : []));
+    discord.receive(GENERAL, "2000", "chatter");
+    discord.receive(GENERAL, "2001", "you!", true);
+    discord.receive(DIRECT, "2002", "hi");
+    await until("both alerts", () => alerts().length === 2);
+    await engine.muteChannel(DIRECT, Infinity);
+    discord.receive(DIRECT, "2003", "still there?");
+    discord.receive(QUIET, "2004", "you, again", true);
+    await until("the last one", () => alerts().includes("2004"));
+    expect(alerts()).toEqual(["2001", "2002", "2004"]);
+    const last = changes.findLast((change) => change.type === "alert");
+    expect(last).toMatchObject({
+      channel: { id: QUIET, title: "quiet", mentions: 1 },
+      message: { authorName: FRIEND.global_name, content: "you, again" },
+    });
+  });
+
   test("mentions are listed across channels, and read states move both ways", async () => {
     await signIn();
     for (let id = 2000; id < 2030; id++) discord.receive(QUIET, String(id), `you ${id}`, true);

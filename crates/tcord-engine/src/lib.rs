@@ -9,6 +9,7 @@ pub mod identity;
 mod limits;
 pub mod media;
 pub mod model;
+mod notify;
 mod rest;
 mod session;
 
@@ -23,5 +24,6 @@ pub use model::{
     Attachment, Channel, ChannelKind, Embed, EmbedMedia, Guild, Member, Message, MessageReference,
     PermissionOverwrite, Role, Sticker, ThreadMetadata, Timestamp, User,
 };
+pub use notify::Notifier;
 pub use rest::{DiscordHttp, MAX_MESSAGE_CHARS, ThreadPage, generate_nonce};
 pub use session::{Session, SessionConfig};

@@ -17,6 +17,8 @@ pub(super) struct Attention {
     flags: u64,
     /// People the user blocked or ignores.
     ignored: HashSet<String>,
+    /// The user's status asks for silence.
+    pub do_not_disturb: bool,
 }
 
 const DIRECT: &str = "@me";
@@ -38,6 +40,7 @@ impl Attention {
         let mut attention = Self {
             flags: preferences.flags,
             ignored: preferences.ignored.into_iter().collect(),
+            do_not_disturb: preferences.do_not_disturb,
             ..Self::default()
         };
         for place in preferences.places {

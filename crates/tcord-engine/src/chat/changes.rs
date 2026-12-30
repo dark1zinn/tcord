@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::view::ChatMessage;
+use super::view::{ChannelItem, ChatMessage};
 use crate::auth::AuthSnapshot;
 use crate::gateway::ConnectionStatus;
 
@@ -51,6 +51,11 @@ pub enum Change {
     },
     /// The messages that mention the user.
     Mentions,
+    /// A message arrived that the user should hear about, whatever is on screen.
+    Alert {
+        message: Box<ChatMessage>,
+        channel: Box<ChannelItem>,
+    },
     Typing {
         channel_id: String,
     },

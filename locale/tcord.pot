@@ -98,6 +98,9 @@ msgstr ""
 msgid "Before you log in"
 msgstr ""
 
+msgid "Bell"
+msgstr ""
+
 msgid "Can't reach Discord"
 msgstr ""
 
@@ -174,6 +177,12 @@ msgid "Delete this message?"
 msgstr ""
 
 msgid "Delete your message"
+msgstr ""
+
+msgid "Desktop"
+msgstr ""
+
+msgid "Desktop notifications do not work here, so Tcord rings the bell instead."
 msgstr ""
 
 msgid "Direct Messages"
@@ -425,6 +434,9 @@ msgstr ""
 msgid "Mentions"
 msgstr ""
 
+msgid "Mentions and direct messages"
+msgstr ""
+
 msgid "Message density"
 msgstr ""
 
@@ -467,6 +479,14 @@ msgstr ""
 msgid "New line"
 msgstr ""
 
+msgid "New message"
+msgstr ""
+
+msgid "New messages for you in {n} channel"
+msgid_plural "New messages for you in {n} channels"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Next channel"
 msgstr ""
 
@@ -497,10 +517,16 @@ msgstr ""
 msgid "Not connected."
 msgstr ""
 
+msgid "Not from muted places, nor for the channel you are looking at."
+msgstr ""
+
 msgid "Not sent."
 msgstr ""
 
 msgid "Nothing matches."
+msgstr ""
+
+msgid "Notifications"
 msgstr ""
 
 msgid "Notify everyone?"
@@ -648,6 +674,9 @@ msgid "Show the next keys"
 msgstr ""
 
 msgid "Show the server list"
+msgstr ""
+
+msgid "Show the text of the message"
 msgstr ""
 
 msgid "Show timestamps"
@@ -815,6 +844,9 @@ msgstr ""
 msgid "Width of the channel list"
 msgstr ""
 
+msgid "Without it, others who see your screen learn only who wrote."
+msgstr ""
+
 msgid "Write a message"
 msgstr ""
 
@@ -840,6 +872,9 @@ msgid "You don't have permission to write here."
 msgstr ""
 
 msgid "You missed a call from {author} that lasted {length}."
+msgstr ""
+
+msgid "You were mentioned"
 msgstr ""
 
 msgid "Your draft is safe."

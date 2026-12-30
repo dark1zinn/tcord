@@ -79,6 +79,8 @@ export class TerminalSession {
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
         TMPDIR: join(home, "tmp"),
+        // Left out, the user's own desktop would be found and show notifications.
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent",
         ...options.env,
       },
       terminal: {

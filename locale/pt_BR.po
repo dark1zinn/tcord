@@ -98,6 +98,9 @@ msgstr "Código de backup"
 msgid "Before you log in"
 msgstr "Antes de entrar"
 
+msgid "Bell"
+msgstr "Campainha"
+
 msgid "Can't reach Discord"
 msgstr "Não foi possível acessar o Discord"
 
@@ -175,6 +178,12 @@ msgstr "Excluir esta mensagem?"
 
 msgid "Delete your message"
 msgstr "Excluir sua mensagem"
+
+msgid "Desktop"
+msgstr "Área de trabalho"
+
+msgid "Desktop notifications do not work here, so Tcord rings the bell instead."
+msgstr "As notificações da área de trabalho não funcionam aqui, então o Tcord toca a campainha."
 
 msgid "Direct Messages"
 msgstr "Mensagens Diretas"
@@ -425,6 +434,9 @@ msgstr "Marcar {n} canais como lidos?"
 msgid "Mentions"
 msgstr "Menções"
 
+msgid "Mentions and direct messages"
+msgstr "Menções e mensagens diretas"
+
 msgid "Message density"
 msgstr "Densidade das mensagens"
 
@@ -467,6 +479,14 @@ msgstr "Nerd Font"
 msgid "New line"
 msgstr "Nova linha"
 
+msgid "New message"
+msgstr "Nova mensagem"
+
+msgid "New messages for you in {n} channel"
+msgid_plural "New messages for you in {n} channels"
+msgstr[0] "Novas mensagens para você em {n} canal"
+msgstr[1] "Novas mensagens para você em {n} canais"
+
 msgid "Next channel"
 msgstr "Próximo canal"
 
@@ -497,11 +517,17 @@ msgstr "Ninguém mencionou você nos últimos 7 dias."
 msgid "Not connected."
 msgstr "Sem conexão."
 
+msgid "Not from muted places, nor for the channel you are looking at."
+msgstr "Não vale para o que está silenciado nem para o canal que você está vendo."
+
 msgid "Not sent."
 msgstr "Não enviada."
 
 msgid "Nothing matches."
 msgstr "Nada encontrado."
+
+msgid "Notifications"
+msgstr "Notificações"
 
 msgid "Notify everyone?"
 msgstr "Notificar todo mundo?"
@@ -649,6 +675,9 @@ msgstr "Mostrar as próximas teclas"
 
 msgid "Show the server list"
 msgstr "Mostrar a lista de servidores"
+
+msgid "Show the text of the message"
+msgstr "Mostrar o texto da mensagem"
 
 msgid "Show timestamps"
 msgstr "Mostrar horários"
@@ -815,6 +844,9 @@ msgstr "Ao escrever"
 msgid "Width of the channel list"
 msgstr "Largura da lista de canais"
 
+msgid "Without it, others who see your screen learn only who wrote."
+msgstr "Sem isso, quem vê sua tela só sabe quem escreveu."
+
 msgid "Write a message"
 msgstr "Escrever uma mensagem"
 
@@ -841,6 +873,9 @@ msgstr "Você não tem permissão para escrever aqui."
 
 msgid "You missed a call from {author} that lasted {length}."
 msgstr "Você perdeu uma chamada de {author} que durou {length}."
+
+msgid "You were mentioned"
+msgstr "Você foi mencionado"
 
 msgid "Your draft is safe."
 msgstr "Seu rascunho está a salvo."

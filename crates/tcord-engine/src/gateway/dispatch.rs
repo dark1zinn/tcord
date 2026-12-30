@@ -284,6 +284,10 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
         "NOTIFICATION_SETTINGS_UPDATE" => {
             GatewayEvent::NotificationFlags(read::<NotificationSettings>(data)?.flags)
         }
+        "USER_SETTINGS_UPDATE" => {
+            let status = read::<UserSettings>(data)?.status?;
+            GatewayEvent::DoNotDisturb(status == DO_NOT_DISTURB)
+        }
         "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => {
             let relationship: Relationship = read(data)?;
             GatewayEvent::Ignored {
@@ -428,6 +432,14 @@ struct NotificationSettings {
     flags: u64,
 }
 
+const DO_NOT_DISTURB: &str = "dnd";
+
+#[derive(Default, Deserialize)]
+struct UserSettings {
+    #[serde(default, deserialize_with = "de::text")]
+    status: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct Relationship {
     #[serde(deserialize_with = "de::id")]
@@ -521,6 +533,8 @@ struct RawReady {
     notification_settings: NotificationSettings,
     #[serde(default, deserialize_with = "de::list")]
     relationships: Vec<Relationship>,
+    #[serde(default, deserialize_with = "de::or_default")]
+    user_settings: UserSettings,
 }
 
 /// A list, or an object that has it as `entries` beside a version.
@@ -576,6 +590,7 @@ impl RawReady {
                 places: self.user_guild_settings,
                 flags: self.notification_settings.flags,
                 ignored,
+                do_not_disturb: self.user_settings.status.as_deref() == Some(DO_NOT_DISTURB),
             },
             guilds,
             private_channels: self
@@ -665,10 +680,12 @@ mod tests {
                 {"channel_id": "8", "muted": true, "message_notifications": 3}, "odd"]}]);
         let mut payload = json!({"user": {"id": "1", "username": "me"},
             "user_guild_settings": settings, "notification_settings": {"flags": 16},
+            "user_settings": {"status": "dnd"},
             "relationships": [{"id": "3", "type": 2}, {"id": "4", "type": 1, "user_ignored": true},
                 {"id": "5", "type": 1, "user_ignored": false}]});
         let plain = parse_ready(&payload).unwrap().preferences;
         assert_eq!((plain.flags, plain.ignored.len()), (16, 2));
+        assert!(plain.do_not_disturb);
         let guild = &plain.places[1];
         assert_eq!(
             (guild.guild_id.as_deref(), guild.level),

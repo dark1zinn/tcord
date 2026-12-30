@@ -7,9 +7,10 @@ import { t } from "../core/i18n.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { Embed } from "../engine/generated/Embed.ts";
 import { duration } from "./files.ts";
-import type { Row, Span } from "./line.ts";
+import { plainText, type Row, type Span } from "./line.ts";
+import type { MarkdownOptions } from "./markdown.ts";
 import { indented, type Page } from "./page.ts";
-import { clockTime, dayLabel } from "./time.ts";
+import { dayAndTime } from "./time.ts";
 
 /** Kinds whose text somebody wrote. */
 const WRITTEN = new Set([0, 19, 20, 23, 26, 35, 40, 42, 47, 48, 49]);
@@ -195,12 +196,13 @@ export function startOfThread(message: ChatMessage): ChatMessage {
   };
 }
 
+type Clockwork = Pick<MarkdownOptions, "now" | "clock">;
+
 /** Until when security actions last. Discord writes a time into the text. */
-function untilTime(content: string, page: Page): string {
+function untilTime(content: string, { now, clock }: Clockwork): string {
   const time = Date.parse(content);
   if (Number.isNaN(time)) return content;
-  const { now, clock } = page.options;
-  return `${dayLabel(time, now)} ${clockTime(time, clock)}`;
+  return dayAndTime(time, now, clock);
 }
 
 /** More about a notice, under its sentence. */
@@ -232,26 +234,39 @@ function details(message: ChatMessage, page: Page): Row[] {
 const isPacked = ({ kind }: Embed): boolean =>
   kind === "poll_result" || kind === "auto_moderation_message";
 
-/** The rows of a notice, or null when the message is not one. `time` stands at its end. */
-export function noticeRows(message: ChatMessage, page: Page, time: string): Row[] | null {
-  const text = textFor(message, page.options.me);
-  if (text === null) return null;
-  const { authorName, authorColor, content, mentions, subscription, productName, applicationName } =
-    message;
-  const { glyphs, background } = page.options;
-  const spans = sentence(text, {
-    author: {
-      ...strong(authorName),
-      ...(authorColor && { fg: readable(fromNumber(authorColor), background) }),
-    },
+/** What the names in the sentences stand for. */
+function valuesOf(message: ChatMessage, clockwork: Clockwork): Values {
+  const { authorName, content, mentions, subscription, productName, applicationName } = message;
+  return {
+    author: strong(authorName),
     user: strong(nameOf(message, mentions[0]?.id)),
     content: strong(content),
     tier: strong(subscription?.tierName ?? "?"),
     product: strong(productName ?? "?"),
     application: strong(applicationName ?? "?"),
-    time: strong(untilTime(content, page)),
+    time: strong(untilTime(content, clockwork)),
     question: strong(fieldsOf(message.embeds[0]).get("poll_question_text") ?? "?"),
-  });
+  };
+}
+
+/** The sentence of a notice, or null when the message is not one. */
+export function noticeText(message: ChatMessage, clockwork: Clockwork): string | null {
+  const text = textFor(message, null);
+  if (text === null) return null;
+  return plainText(sentence(text, valuesOf(message, clockwork)));
+}
+
+/** The rows of a notice, or null when the message is not one. `time` stands at its end. */
+export function noticeRows(message: ChatMessage, page: Page, time: string): Row[] | null {
+  const text = textFor(message, page.options.me);
+  if (text === null) return null;
+  const { authorName, authorColor } = message;
+  const { glyphs, background } = page.options;
+  const values = valuesOf(message, page.options);
+  if (authorColor) {
+    values.author = { ...strong(authorName), fg: readable(fromNumber(authorColor), background) };
+  }
+  const spans = sentence(text, values);
   if (time) spans.push({ text: `  ${time}`, fg: "muted" });
   const first: Span[] = [{ text: `${glyphs.event} `, fg: "muted" }];
   const rows = page.layout([{ spans, first, rest: [{ text: "  " }] }]);

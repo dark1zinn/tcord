@@ -22,6 +22,8 @@ use crate::model::{
 
 /// Discord's number for the message "… left the group".
 const LEFT_GROUP: u8 = 2;
+/// Flag of messages sent with `@silent`.
+const SILENT: u32 = 1 << 12;
 /// Its number for the result of a poll, sent in the name of whoever asked.
 const POLL_RESULT: u8 = 46;
 
@@ -722,6 +724,33 @@ impl ChatStore {
         }
     }
 
+    /// The alert for a new message, if the user should hear about it right away: it is to them, and
+    /// neither they nor the sender asked for silence.
+    fn alert(&self, message: &Message) -> Option<Change> {
+        let channel = self.channels.get(&message.channel_id)?;
+        let private = channel.kind.is_private() && message.kind != LEFT_GROUP;
+        let wanted = (private || self.mentions_me(message))
+            && !self.is_me(&message.author.id)
+            && !self.attention.do_not_disturb
+            && !self.attention.ignores(&message.author.id)
+            && message.flags & SILENT == 0;
+        if !wanted || !self.can_view(&channel.id) {
+            return None;
+        }
+        let rules = self.rules(channel);
+        if rules.muted || rules.level == Level::Nothing {
+            return None;
+        }
+        let entry = Entry {
+            message: message.clone(),
+            state: SendState::Sent,
+        };
+        Some(Change::Alert {
+            message: Box::new(self.message_view(&entry)),
+            channel: Box::new(self.channel_item(channel)),
+        })
+    }
+
     /// End the mutes whose time is over.
     pub fn expire_mutes(&mut self, now: Timestamp) -> Vec<Change> {
         let mut places = self.attention.expire(now);
@@ -1233,6 +1262,10 @@ impl ChatStore {
                     .map(|guild_id| Change::Channels { guild_id })
                     .collect()
             }
+            GatewayEvent::DoNotDisturb(silent) => {
+                self.attention.do_not_disturb = silent;
+                Vec::new()
+            }
             GatewayEvent::Ignored { user_id, ignored } => {
                 self.attention.set_ignored(user_id, ignored);
                 Vec::new()
@@ -1315,6 +1348,7 @@ impl ChatStore {
             self.mentions.trim(self.limits.messages_per_channel);
             changes.push(Change::Mentions);
         }
+        let alert = self.alert(&message);
         let nonce = message.nonce.clone().unwrap_or_default();
         if self.outgoing_position(&nonce).is_some() {
             changes.extend(self.confirm_outgoing(&nonce, message));
@@ -1325,6 +1359,7 @@ impl ChatStore {
             }));
         }
         changes.push(unread(&channel_id));
+        changes.extend(alert);
         changes
     }
 
