@@ -104,6 +104,9 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                     .collect(),
             );
         }
+        "RECENT_MENTION_DELETE" => GatewayEvent::MentionForgotten {
+            message_id: read::<ForgottenMention>(data)?.message_id,
+        },
         "MESSAGE_REACTION_ADD" | "MESSAGE_REACTION_REMOVE" => {
             let changed: ReactionChanged = read(data)?;
             GatewayEvent::Reaction {
@@ -326,6 +329,12 @@ struct BulkDeleted {
     channel_id: String,
     #[serde(default, deserialize_with = "de::text")]
     guild_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ForgottenMention {
+    #[serde(deserialize_with = "de::id")]
+    message_id: String,
 }
 
 #[derive(Deserialize)]

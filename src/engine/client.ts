@@ -186,12 +186,20 @@ class Client implements EnginePort {
     return this.#read(() => this.#native.typingUsers(channelId));
   }
 
+  mentions(): HistoryView {
+    return this.#read(() => this.#native.mentions());
+  }
+
   open(channelId: string | null): void {
     now(() => this.#native.open(channelId));
   }
 
   loadHistory(channelId: string, older = false): Promise<void> {
     return later(() => this.#native.loadHistory(channelId, older));
+  }
+
+  loadMentions(older = false): Promise<void> {
+    return later(() => this.#native.loadMentions(older));
   }
 
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<ThreadsLoaded> {
@@ -220,6 +228,14 @@ class Client implements EnginePort {
 
   markRead(channelId: string, messageId: string): Promise<void> {
     return later(() => this.#native.markRead(channelId, messageId));
+  }
+
+  markAllRead(channelIds: string[]): Promise<void> {
+    return later(() => this.#native.markAllRead(channelIds));
+  }
+
+  markUnread(channelId: string, messageId: string): Promise<void> {
+    return later(() => this.#native.markUnread(channelId, messageId));
   }
 
   muteGuild(guildId: string, seconds: number | null): Promise<void> {

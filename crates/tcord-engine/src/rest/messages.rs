@@ -122,6 +122,52 @@ impl Session {
 
     /// Mark `message_id` as the last read message of the channel.
     pub async fn ack_message(&self, channel_id: &str, message_id: &str) -> Result<()> {
+        self.ack(channel_id, message_id, json!({})).await
+    }
+
+    /// Like [`Self::ack_message`], going back to an older message. Discord does not count the
+    /// `mentions` after it.
+    pub async fn ack_back_to(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        mentions: u32,
+    ) -> Result<()> {
+        let manual = json!({"manual": true, "mention_count": mentions});
+        self.ack(channel_id, message_id, manual).await
+    }
+
+    /// Mark the last read message of many channels at once.
+    pub async fn ack_messages(&self, read: &[(String, String)]) -> Result<()> {
+        for part in read.chunks(MAX_ACKS) {
+            let states: Vec<Value> = part
+                .iter()
+                .map(|(channel_id, message_id)| {
+                    json!({"read_state_type": 0, "channel_id": channel_id, "message_id": message_id})
+                })
+                .collect();
+            let body = json!({"read_states": states});
+            self.call(Method::POST, "/read-states/ack-bulk", &[], Some(&body))
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Messages that mentioned the user in the last seven days, oldest first.
+    pub async fn fetch_mentions(&self, before: Option<&str>, limit: u32) -> Result<Vec<Message>> {
+        let mut query = vec![("limit", limit.to_string())];
+        query.extend(before.map(|before| ("before", before.to_owned())));
+        let value = self
+            .call(Method::GET, "/users/@me/mentions", &query, None)
+            .await?;
+        let mut messages: Vec<Message> = array(&value)
+            .filter_map(|message| Message::from_value(message).ok())
+            .collect();
+        messages.reverse();
+        Ok(messages)
+    }
+
+    async fn ack(&self, channel_id: &str, message_id: &str, mut body: Value) -> Result<()> {
         let user = self.auth().snapshot().user.map(|user| user.id);
         let previous = {
             let ack = self.ack_token.lock().expect("ack token poisoned");
@@ -130,12 +176,13 @@ impl Session {
                 _ => None,
             }
         };
+        body["token"] = json!(previous);
         let value = self
             .call(
                 Method::POST,
                 &format!("/channels/{channel_id}/messages/{message_id}/ack"),
                 &[],
-                Some(&json!({"token": previous})),
+                Some(&body),
             )
             .await?;
         if let Some(user) = user {
@@ -149,6 +196,8 @@ impl Session {
     }
 }
 
+/// Read states in one request. Not documented; a cautious guess.
+const MAX_ACKS: usize = 100;
 /// Discord's message length limit.
 pub const MAX_MESSAGE_CHARS: usize = 2000;
 

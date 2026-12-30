@@ -25,6 +25,7 @@ const CHANGE_BUFFER: usize = 4096;
 /// Most changes handed over at once.
 const CHANGE_BATCH: usize = 256;
 const HISTORY_PAGE: u32 = 50;
+const MENTIONS_PAGE: u32 = 25;
 /// How often to look for mutes that ended. No timer for each: they stand still while the computer
 /// sleeps.
 const MUTES_EVERY: Duration = Duration::from_secs(30);
@@ -403,6 +404,45 @@ impl Chat {
         if news {
             self.session().ack_message(channel_id, message_id).await?;
         }
+        Ok(())
+    }
+
+    /// Everything in these channels was seen.
+    pub async fn mark_all_read(&self, channel_ids: &[String]) -> Result<()> {
+        let mut read = Vec::new();
+        self.shared.update(|store| {
+            let (changes, newest) = store.mark_all_read(channel_ids);
+            read = newest;
+            changes
+        });
+        self.session().ack_messages(&read).await
+    }
+
+    /// Count `message_id` and everything after it as unread again.
+    pub async fn mark_unread(&self, channel_id: &str, message_id: &str) -> Result<()> {
+        let mut state = None;
+        self.shared.update(|store| {
+            let (changes, read, mentions) = store.mark_unread(channel_id, message_id);
+            state = Some((read, mentions));
+            changes
+        });
+        let (read, mentions) = state.unwrap_or_default();
+        self.session()
+            .ack_back_to(channel_id, &read, mentions)
+            .await
+    }
+
+    /// Fetch the newest messages that mention the user, or with `older` the ones before those.
+    pub async fn load_mentions(&self, older: bool) -> Result<()> {
+        let oldest = || self.read(|store| store.oldest_mention().map(str::to_owned));
+        let before = if older { oldest() } else { None };
+        let page = self
+            .session()
+            .fetch_mentions(before.as_deref(), MENTIONS_PAGE)
+            .await?;
+        let full = page.len() == MENTIONS_PAGE as usize;
+        self.shared
+            .update(|store| store.set_mentions(page, before.is_some(), full));
         Ok(())
     }
 

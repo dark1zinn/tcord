@@ -500,6 +500,83 @@ fn every_message_counts_if_the_account_wants_that() {
 }
 
 #[test]
+fn mentions_are_listed_across_channels() {
+    let mut chat = store();
+    let ids = |chat: &ChatStore| -> Vec<String> {
+        let mentions = chat.mentions().messages.into_iter();
+        mentions.map(|mention| mention.message.id).collect()
+    };
+    // One arrives before the page does.
+    assert!(create(&mut chat, to_me("9", "11")).contains(&Change::Mentions));
+    assert!(!chat.mentions().loaded);
+    chat.set_mentions(vec![to_me("4", "10"), to_me("6", "11")], false, true);
+    assert_eq!(ids(&chat), ["4", "6", "9"]);
+    chat.set_mentions(vec![to_me("2", "10")], true, false);
+    let mentions = chat.mentions();
+    assert!(mentions.loaded && !mentions.has_more_before);
+    assert!(mentions.messages.iter().all(|mention| mention.mentions_me));
+    assert_eq!(
+        mentions.messages[0].message.guild_id.as_deref(),
+        Some(GUILD)
+    );
+    // A conversation is listed as a whole.
+    create(&mut chat, to_me("10", "20"));
+    assert_eq!(ids(&chat), ["2", "4", "6", "9"]);
+
+    let mut edited = to_me("4", "10");
+    edited.content = "changed".into();
+    let update = GatewayEvent::MessageUpdate(Box::new(edited));
+    assert_eq!(apply(&mut chat, update), [Change::Mentions]);
+    assert_eq!(chat.mentions().messages[1].message.content, "changed");
+    let delete = GatewayEvent::MessageDelete {
+        id: "4".into(),
+        channel_id: "10".into(),
+        guild_id: None,
+    };
+    assert_eq!(apply(&mut chat, delete), [Change::Mentions]);
+    let forget = GatewayEvent::MentionForgotten {
+        message_id: "6".into(),
+    };
+    apply(&mut chat, forget);
+    assert_eq!(ids(&chat), ["2", "9"]);
+}
+
+#[test]
+fn a_message_and_what_follows_can_be_unread_again() {
+    let mut chat = store();
+    chat.set_history("10", page(&["3", "4", "5"]), false, false);
+    create(&mut chat, to_me("6", "10"));
+    create(&mut chat, own("7", "n"));
+    assert!(!chat.is_unread("10"));
+    let (changes, read, mentions) = chat.mark_unread("10", "5");
+    assert_eq!((read.as_str(), mentions), ("4", 1));
+    assert_eq!(changes.len(), 1);
+    assert!(chat.is_unread("10"));
+    // Discord repeats it without the count.
+    let ack = GatewayEvent::MessageAck {
+        channel_id: "10".into(),
+        message_id: "4".into(),
+        mention_count: None,
+    };
+    apply(&mut chat, ack);
+    assert_eq!(chat.mention_count("10"), 1);
+}
+
+#[test]
+fn many_channels_can_be_read_at_once() {
+    let mut chat = store();
+    create(&mut chat, to_me("8", "20"));
+    let all = ["10", "11", "20", "404"].map(str::to_owned);
+    let (changes, read) = chat.mark_all_read(&all);
+    let newest = [("11", "3"), ("20", "8")].map(|(id, last)| (id.to_owned(), last.to_owned()));
+    assert_eq!(read, newest);
+    let channel_ids = vec!["11".to_owned(), "20".to_owned()];
+    assert_eq!(changes, [Change::Unread { channel_ids }]);
+    assert!(news(&chat).is_empty());
+    assert!(chat.mark_all_read(&all).0.is_empty());
+}
+
+#[test]
 fn an_own_message_clears_unread() {
     let mut chat = store();
     create(

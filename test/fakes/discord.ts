@@ -162,6 +162,11 @@ export class FakeDiscord implements World {
     }
     if (pathname === "/auth/logout") return new Response(null, { status: 204 });
     if (pathname === "/users/@me") return Response.json(ME);
+    if (pathname === "/users/@me/mentions") {
+      const mentions = [...this.#messages.values()].flat().filter((known) => known.mentions);
+      return Response.json(this.#page(mentions, url.searchParams));
+    }
+    if (pathname === "/read-states/ack-bulk") return new Response(null, { status: 204 });
     if (/^\/users\/@me\/guilds\/[^/]+\/settings$/.test(pathname)) {
       return Response.json(this.#changeSettings(pathname.split("/")[4] ?? "", body));
     }

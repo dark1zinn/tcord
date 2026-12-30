@@ -83,11 +83,15 @@ export interface EnginePort {
   channel(channelId: string): ChannelItem | null;
   history(channelId: string): HistoryView;
   typingUsers(channelId: string): TypingUser[];
+  /** What mentioned the user in servers in the last days; empty before `loadMentions`. */
+  mentions(): HistoryView;
 
   /** Say which channel is on screen. */
   open(channelId: string | null): void;
   /** Fetch the newest messages, or with `older` the ones before those already here. */
   loadHistory(channelId: string, older?: boolean): Promise<void>;
+  /** Fetch the newest mentions, or with `older` the ones before those already here. */
+  loadMentions(older?: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<ThreadsLoaded>;
   /** The message shows up at once as pending. When this rejects it stays as failed. */
   send(channelId: string, content: string, replyTo?: string): Promise<void>;
@@ -99,6 +103,10 @@ export interface EnginePort {
   delete(channelId: string, messageId: string): Promise<void>;
   /** Everything up to `messageId` was seen. */
   markRead(channelId: string, messageId: string): Promise<void>;
+  /** Everything in these channels was seen. */
+  markAllRead(channelIds: string[]): Promise<void>;
+  /** Count `messageId` and everything after it as unread again. */
+  markUnread(channelId: string, messageId: string): Promise<void>;
   /**
    * Mute a server for some seconds, or with `Infinity` until the user ends it. Null ends it. It
    * applies in every Discord app.

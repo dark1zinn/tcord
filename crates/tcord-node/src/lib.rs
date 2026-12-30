@@ -258,6 +258,12 @@ impl Engine {
         self.read(|store| store.history(&channel_id))
     }
 
+    /// The messages of the last days that mention the user.
+    #[napi]
+    pub fn mentions(&self) -> napi::Result<Buffer> {
+        self.read(ChatStore::mentions)
+    }
+
     #[napi]
     pub fn typing_users(&self, channel_id: String) -> napi::Result<Buffer> {
         self.read(|store| store.typing_users(&channel_id, std::time::Instant::now()))
@@ -278,6 +284,11 @@ impl Engine {
     #[napi]
     pub async fn load_history(&self, channel_id: String, older: bool) -> napi::Result<()> {
         self.run(self.chat.load_history(&channel_id, older)).await
+    }
+
+    #[napi]
+    pub async fn load_mentions(&self, older: bool) -> napi::Result<()> {
+        self.run(self.chat.load_mentions(older)).await
     }
 
     #[napi]
@@ -342,6 +353,17 @@ impl Engine {
     #[napi]
     pub async fn mark_read(&self, channel_id: String, message_id: String) -> napi::Result<()> {
         self.run(self.chat.mark_read(&channel_id, &message_id))
+            .await
+    }
+
+    #[napi]
+    pub async fn mark_all_read(&self, channel_ids: Vec<String>) -> napi::Result<()> {
+        self.run(self.chat.mark_all_read(&channel_ids)).await
+    }
+
+    #[napi]
+    pub async fn mark_unread(&self, channel_id: String, message_id: String) -> napi::Result<()> {
+        self.run(self.chat.mark_unread(&channel_id, &message_id))
             .await
     }
 

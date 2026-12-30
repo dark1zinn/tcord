@@ -36,6 +36,11 @@ const definitions = {
     vim: ["ctrl+p", ":"],
     helix: ["ctrl+p", ":"],
   },
+  "app.inbox": {
+    scope: "everywhere",
+    text: msg("Inbox: mentions, unread channels and threads"),
+    keys: ["alt+i", "f4"],
+  },
   "app.help": { scope: "everywhere", text: msg("Keyboard shortcuts"), keys: ["f1", "?"] },
   "app.settings": { scope: "everywhere", text: msg("Settings"), keys: ["f2"] },
   "app.quit": { scope: "everywhere", text: msg("Quit"), keys: ["ctrl+q"] },
@@ -115,6 +120,8 @@ const definitions = {
     text: msg("Mute the marked channel or server"),
     keys: ["z"],
   },
+  "channel.mark_read": { scope: "panes", text: msg("Mark as read"), keys: ["m"] },
+  "guild.mark_read": { scope: "panes", text: msg("Mark the server as read"), keys: ["M"] },
   "channels.filter": { scope: "channels", text: msg("Filter the channels"), keys: ["/"] },
 
   "message.reply": { scope: "messages", text: msg("Reply"), keys: ["r"] },
@@ -135,7 +142,11 @@ const definitions = {
   "message.open": { scope: "messages", text: msg("Open a link or file"), keys: ["o"] },
   "message.goto_reply": { scope: "messages", text: msg("Go to the replied message"), keys: ["s"] },
   "message.retry": { scope: "messages", text: msg("Try again"), keys: ["R"] },
-  "channel.mark_read": { scope: "messages", text: msg("Mark the channel as read"), keys: ["m"] },
+  "message.mark_unread": {
+    scope: "messages",
+    text: msg("Mark as unread from here"),
+    keys: ["u"],
+  },
 
   "composer.send": { scope: "composer", text: msg("Send"), keys: ["enter"] },
   "composer.newline": {

@@ -68,6 +68,10 @@ function relative(seconds: number): string {
     : tn("in {n} second", "in {n} seconds", whole);
 }
 
+/** When something with this id was made; ids carry their time, counted from 2015. */
+export const timeOf = (id: string | null): number =>
+  Number(BigInt(id ?? 0) >> 22n) + 1_420_070_400_000;
+
 /** Such as `Today 16:30`. */
 export const dayAndTime = (milliseconds: number, now: number, clock: Clock): string =>
   `${dayLabel(milliseconds, now)} ${clockTime(milliseconds, clock)}`;

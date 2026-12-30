@@ -40,6 +40,7 @@ preset = "vim"
 |---|---|---|---|---|---|
 | `app.switcher` | Go to a channel, person or server | everywhere | `ctrl+k` | same | same |
 | `app.palette` | All commands | everywhere | `ctrl+p` | `ctrl+p`, `:` | `ctrl+p`, `:` |
+| `app.inbox` | Inbox: mentions, unread channels and threads | everywhere | `alt+i`, `f4` | same | same |
 | `app.help` | Keyboard shortcuts | everywhere | `f1`, `?` | same | same |
 | `app.settings` | Settings | everywhere | `f2` | same | same |
 | `app.quit` | Quit | everywhere | `ctrl+q` | same | same |
@@ -74,6 +75,8 @@ preset = "vim"
 | `item.open` | Open | not while writing | `enter` | same | same |
 | `item.back` | Back one step | not while writing | `escape` | same | same |
 | `channel.mute` | Mute the marked channel or server | not while writing | `z` | same | same |
+| `channel.mark_read` | Mark as read | not while writing | `m` | same | same |
+| `guild.mark_read` | Mark the server as read | not while writing | `M` | same | same |
 | `channels.filter` | Filter the channels | channel list | `/` | same | same |
 | `message.reply` | Reply | messages | `r` | same | same |
 | `message.thread` | Open the thread | messages | `t` | same | same |
@@ -84,7 +87,7 @@ preset = "vim"
 | `message.open` | Open a link or file | messages | `o` | same | same |
 | `message.goto_reply` | Go to the replied message | messages | `s` | same | same |
 | `message.retry` | Try again | messages | `R` | same | same |
-| `channel.mark_read` | Mark the channel as read | messages | `m` | same | same |
+| `message.mark_unread` | Mark as unread from here | messages | `u` | same | same |
 | `composer.send` | Send | text box | `enter` | same | same |
 | `composer.newline` | New line | text box | `ctrl+j`, `shift+enter`, `alt+enter` | same | same |
 | `composer.cancel` | Cancel, or leave the text box | text box | `escape` | same | same |

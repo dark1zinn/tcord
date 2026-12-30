@@ -46,7 +46,10 @@ export class Places {
 export const hasNews = ({ unread, quiet, mentions }: ChannelItem): boolean =>
   mentions > 0 || (unread && !quiet);
 
-/** Message ids grow with time. */
+/** Ids grow with time, and longer ones are larger. */
+export const isNewer = (id: string, other: string): boolean =>
+  id.length === other.length ? id > other : id.length > other.length;
+
 const age = (item: ChannelItem): bigint => BigInt(item.lastMessageId ?? 0);
 
 /**

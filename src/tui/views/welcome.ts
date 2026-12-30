@@ -22,7 +22,10 @@ export class Welcome {
     ];
     if (unread.length > 0) {
       const text = tn("read {n} unread channel", "read {n} unread channels", unread.length);
-      items.unshift({ action: "channel.next_unread", text });
+      items.unshift(
+        { action: "channel.next_unread", text },
+        { action: "app.inbox", text: t("see everything that waits for you") },
+      );
     }
     return [
       { action: "app.switcher", text: t("go to a channel, person or server") },

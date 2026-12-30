@@ -47,7 +47,13 @@ msgstr ""
 msgid "All caught up."
 msgstr ""
 
+msgid "All channels are read."
+msgstr ""
+
 msgid "All commands"
+msgstr ""
+
+msgid "All threads you follow are read."
 msgstr ""
 
 msgid "Animate the highlighted message"
@@ -218,6 +224,9 @@ msgstr ""
 msgid "Enter your email or phone number and password."
 msgstr ""
 
+msgid "Everything here is read."
+msgstr ""
+
 msgid "Everywhere; keys with Ctrl, Alt or F also while writing"
 msgstr ""
 
@@ -311,6 +320,12 @@ msgstr ""
 msgid "In the messages"
 msgstr ""
 
+msgid "Inbox"
+msgstr ""
+
+msgid "Inbox: mentions, unread channels and threads"
+msgstr ""
+
 msgid "Invalid code. Try again."
 msgstr ""
 
@@ -395,7 +410,19 @@ msgstr ""
 msgid "Login or password is invalid."
 msgstr ""
 
-msgid "Mark the channel as read"
+msgid "Mark as read"
+msgstr ""
+
+msgid "Mark as unread from here"
+msgstr ""
+
+msgid "Mark the server as read"
+msgstr ""
+
+msgid "Mark {n} channels as read?"
+msgstr ""
+
+msgid "Mentions"
 msgstr ""
 
 msgid "Message density"
@@ -462,6 +489,9 @@ msgid "No channels here."
 msgstr ""
 
 msgid "No messages yet. Write the first one below."
+msgstr ""
+
+msgid "Nobody mentioned you in the last 7 days."
 msgstr ""
 
 msgid "Not connected."
@@ -650,7 +680,10 @@ msgstr ""
 msgid "Text box"
 msgstr ""
 
-msgid "That message is further up and not loaded yet."
+msgid "That message is no longer there."
+msgstr ""
+
+msgid "That message is too far up to go there."
 msgstr ""
 
 msgid "That no longer exists."
@@ -695,6 +728,9 @@ msgstr ""
 msgid "This account is disabled or scheduled for deletion."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "This ends the session on Discord and deletes your unsent messages."
 msgstr ""
 
@@ -717,6 +753,9 @@ msgid "This terminal does not let Tcord copy."
 msgstr ""
 
 msgid "Thread"
+msgstr ""
+
+msgid "Threads"
 msgstr ""
 
 msgid "Time format"
@@ -744,6 +783,9 @@ msgid "Unknown settings ignored: {keys}"
 msgstr ""
 
 msgid "Unnamed conversation"
+msgstr ""
+
+msgid "Unread"
 msgstr ""
 
 msgid "Until I turn it back on"
@@ -935,6 +977,12 @@ msgstr[1] ""
 msgid "log in"
 msgstr ""
 
+msgid "mark all as read"
+msgstr ""
+
+msgid "mark as read"
+msgstr ""
+
 msgid "messages"
 msgstr ""
 
@@ -950,6 +998,9 @@ msgstr ""
 msgid "new line"
 msgstr ""
 
+msgid "new messages"
+msgstr ""
+
 msgid "newer messages"
 msgstr ""
 
@@ -959,7 +1010,13 @@ msgstr ""
 msgid "next field"
 msgstr ""
 
+msgid "next tab"
+msgstr ""
+
 msgid "next unread"
+msgstr ""
+
+msgid "no longer available"
 msgstr ""
 
 msgid "off"
@@ -1010,6 +1067,9 @@ msgid "scroll"
 msgstr ""
 
 msgid "see every key"
+msgstr ""
+
+msgid "see everything that waits for you"
 msgstr ""
 
 msgid "send"
@@ -1225,6 +1285,11 @@ msgstr[1] ""
 
 msgid "{n} new"
 msgid_plural "{n} new"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} new message"
+msgid_plural "{n} new messages"
 msgstr[0] ""
 msgstr[1] ""
 

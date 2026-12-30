@@ -29,7 +29,7 @@ Everything the Python version did, in one file, on the Rust engine.
 
 - [x] Unread divider, next unread across servers, drafts and the last channel after a restart
 - [x] Mute settings: respected everywhere, and changed from Tcord
-- [ ] Inbox with mentions, unread channels and threads; mark as unread
+- [x] Inbox with mentions, unread channels and threads; mark as unread
 - [ ] Desktop notifications
 - [ ] Better quick switcher, and a checklist against the official app
 

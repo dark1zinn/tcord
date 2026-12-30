@@ -6,7 +6,7 @@ import type { ConnectionStatus } from "./ConnectionStatus";
 /**
  * What the interface has to read or draw again.
  */
-export type Change = { "type": "reset" } | { "type": "guilds" } | { "type": "channels", guildId: string | null, } | { "type": "messageUpserted", channelId: string, message: ChatMessage, afterId: string | null, } | { "type": "messageRemoved", channelId: string, messageId: string, } | { "type": "history", channelId: string, } | { "type": "unread", channelIds: Array<string>, } | { "type": "typing", channelId: string, } | { "type": "members", guildId: string, } | { "type": "connection", status: ConnectionStatus, 
+export type Change = { "type": "reset" } | { "type": "guilds" } | { "type": "channels", guildId: string | null, } | { "type": "messageUpserted", channelId: string, message: ChatMessage, afterId: string | null, } | { "type": "messageRemoved", channelId: string, messageId: string, } | { "type": "history", channelId: string, } | { "type": "unread", channelIds: Array<string>, } | { "type": "mentions" } | { "type": "typing", channelId: string, } | { "type": "members", guildId: string, } | { "type": "connection", status: ConnectionStatus, 
 /**
  * Seconds until the next attempt.
  */
