@@ -108,7 +108,8 @@ export class FakeEngine implements EnginePort, world.World {
   readonly searches: SearchRequest[] = [];
   /** Searches that Discord is not ready for. */
   notIndexed = 0;
-  #results: FoundView = { messages: [], total: 0, hasMore: false };
+  #results: FoundView = { messages: [], total: 0, fromCopy: false, hasMore: false };
+  keepsMessages = false;
   /** The channel whose pins were fetched. */
   #pinsLoaded: string | null = null;
   /** What the desktop would show. */
@@ -629,6 +630,16 @@ export class FakeEngine implements EnginePort, world.World {
 
   async search(request: SearchRequest, more = false): Promise<void> {
     this.searches.push(request);
+    if (!more) {
+      this.#results = { messages: [], total: 0, fromCopy: false, hasMore: false };
+      this.#emit({ type: "found" });
+    }
+    if (this.keepsMessages && !more) {
+      const messages = [...this.#histories.values()].flatMap((history) => history.messages);
+      const known = messages.filter(({ content }) => content.includes(request.content));
+      this.#results = { messages: known, total: known.length, fromCopy: true, hasMore: false };
+      this.#emit({ type: "found" });
+    }
     await this.#signedIn();
     if (this.notIndexed > 0) {
       this.notIndexed -= 1;
@@ -650,9 +661,14 @@ export class FakeEngine implements EnginePort, world.World {
     this.#results = {
       messages: structuredClone(all.slice(0, start + RESULTS_PAGE)),
       total: all.length,
+      fromCopy: false,
       hasMore: start + RESULTS_PAGE < all.length,
     };
     this.#emit({ type: "found" });
+  }
+
+  keepMessages(keep: boolean): void {
+    this.keepsMessages = keep;
   }
 
   found(): FoundView {

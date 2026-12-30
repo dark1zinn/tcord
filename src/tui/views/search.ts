@@ -275,7 +275,20 @@ export class SearchView implements Layer {
 
   #paintState(canvas: Canvas, line: Rect): void {
     const { found, order, state } = this.#search;
-    if (state.kind !== "done" || found.messages.length === 0) return;
+    if (found.messages.length === 0) return;
+    if (found.fromCopy) {
+      const count = tn("{n} message", "{n} messages", found.messages.length);
+      const discord =
+        state.kind === "failed"
+          ? state.reason
+          : state.kind === "indexing"
+            ? t("Discord prepares its search…")
+            : t("asking Discord…");
+      const text = `${t("From the copy on this computer")}: ${count} ${canvas.glyphs.separator} ${discord}`;
+      canvas.text(line.x, line.y, truncate(text, line.w), "mention");
+      return;
+    }
+    if (state.kind !== "done") return;
     const names: Record<SearchOrder, string> = {
       newest: t("newest first"),
       oldest: t("oldest first"),

@@ -13,7 +13,7 @@ pub(super) enum Fit {
 }
 
 /// Lower case without accents and decoration, so that `sao` finds `São`.
-pub(super) fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     if text.is_ascii() {
         return text.to_ascii_lowercase();
     }

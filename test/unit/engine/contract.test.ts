@@ -378,7 +378,7 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(ids()).toEqual(MESSAGE_IDS.toReversed());
     expect(engine.found().hasMore).toBe(false);
     await engine.search({ ...request, content: "nothing like it" });
-    expect(engine.found()).toEqual({ messages: [], total: 0, hasMore: false });
+    expect(engine.found()).toEqual({ messages: [], total: 0, fromCopy: false, hasMore: false });
     await until("the change", () => seen("found"));
   });
 
@@ -595,6 +595,58 @@ describe.each(engines)("%s engine", (_, start) => {
     await until("the second listener", () => second > 0);
     expect(first).toBe(0);
   });
+});
+
+test("Rust answers from the copy of messages when Discord does not", async () => {
+  const discord = new FakeDiscord();
+  const folder = await mkdtemp(join(tmpdir(), "tcord-copy-"));
+  const messagesFile = join(folder, "messages.db");
+  const { apiBase, gatewayUrl } = discord;
+  const engine = openEngine({ apiBase, gatewayUrl, messagesFile, memoryStore: true });
+  const request = {
+    guildId: GUILD.id,
+    channelId: null,
+    content: "MESSAGE 105",
+    authorIds: [],
+    channelIds: [],
+    mentionIds: [],
+    has: [],
+    minId: null,
+    maxId: null,
+    pinned: null,
+    order: "newest" as const,
+  };
+  const found = () => engine.found().messages.map(({ content }) => content);
+  try {
+    await engine.loginPassword(LOGIN.login, LOGIN.password);
+    await engine.connect();
+    await engine.loadHistory(GENERAL);
+    discord.notIndexed = 2;
+    await engine.search(request).catch(() => {});
+    // Without being asked to, nothing is kept.
+    expect(found()).toEqual([]);
+    expect(existsSync(messagesFile)).toBe(false);
+
+    engine.keepMessages(true);
+    await engine.loadHistory(GENERAL);
+    await engine.delete(GENERAL, "1055").catch(() => {});
+    discord.receive(GENERAL, "2000", "message 105 again");
+    while (engine.channel(GENERAL)?.lastMessageId !== "2000") await Bun.sleep(5);
+    await engine.search(request).catch(() => {});
+    expect(engine.found().fromCopy).toBe(true);
+    expect(found()).toHaveLength(10);
+    expect(found()[0]).toBe("message 105 again");
+    expect(found()).not.toContain("message 1055");
+    await engine.search({ ...request, content: "message 105" });
+    expect(engine.found().fromCopy).toBe(false);
+
+    await engine.logout();
+    expect(existsSync(messagesFile)).toBe(false);
+  } finally {
+    engine.close();
+    await discord.stop();
+    await rm(folder, { recursive: true });
+  }
 });
 
 test("Rust sends a file once, although the message needs two tries", async () => {

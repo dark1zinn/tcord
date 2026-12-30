@@ -167,6 +167,9 @@ msgstr ""
 msgid "Copied."
 msgstr ""
 
+msgid "Copy of messages for search"
+msgstr ""
+
 msgid "Copy the link to the channel"
 msgstr ""
 
@@ -234,6 +237,9 @@ msgid "Discord has not prepared the search here yet. Tcord asks again until it h
 msgstr ""
 
 msgid "Discord is still preparing. Try later."
+msgstr ""
+
+msgid "Discord prepares its search…"
 msgstr ""
 
 msgid "Discord requires phone verification. Finish it in the official app first."
@@ -312,6 +318,9 @@ msgid "Forwarded"
 msgstr ""
 
 msgid "Forwarded from {place}"
+msgstr ""
+
+msgid "From the copy on this computer"
 msgstr ""
 
 msgid "General"
@@ -656,6 +665,9 @@ msgid "Pinned messages"
 msgstr ""
 
 msgid "Plain symbols"
+msgstr ""
+
+msgid "Plain text in a file only you can read. Turning it off or logging out deletes it."
 msgstr ""
 
 msgid "Point the camera here"
@@ -1067,6 +1079,9 @@ msgid "actions"
 msgstr ""
 
 msgid "and {n} more"
+msgstr ""
+
+msgid "asking Discord…"
 msgstr ""
 
 msgid "attach"

@@ -1,6 +1,6 @@
 //! Connects the model to Discord: feeds it gateway events and performs the user's actions.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -51,6 +51,8 @@ struct Shared {
     store: Mutex<ChatStore>,
     changes: Outbox<Change>,
     files: WaitingFiles,
+    /// The user wants a copy of the messages.
+    keeps: AtomicBool,
     /// Version of the last login state handed over.
     auth_seen: AtomicU64,
 }
@@ -77,6 +79,11 @@ impl Shared {
             } else {
                 self.changes.push(change);
             }
+        }
+        // Under the lock too, so that a deletion never overtakes its message.
+        let notes = store.drain_notes();
+        if !notes.is_empty() {
+            self.session.copy().note(notes);
         }
     }
 
@@ -196,6 +203,7 @@ impl Chat {
                 store: Mutex::new(ChatStore::default()),
                 changes: Outbox::new(CHANGE_BUFFER),
                 files: WaitingFiles::default(),
+                keeps: AtomicBool::new(false),
             }),
             pump: Mutex::new(None),
         }
@@ -245,9 +253,34 @@ impl Chat {
             }
         };
         self.shared.update(|store| store.load_ready(ready));
+        self.open_copy();
         let shared = Arc::clone(&self.shared);
         self.set_pump(Some(tokio::spawn(async move { shared.pump().await })));
         Ok(())
+    }
+
+    /// Keep a copy of the messages that are loaded, or delete the one there is.
+    pub fn keep_messages(&self, keep: bool) {
+        self.shared.keeps.store(keep, Ordering::Relaxed);
+        if keep {
+            self.open_copy();
+        } else {
+            self.shared.store().take_notes(false);
+            if let Err(error) = self.session().copy().clear() {
+                tracing::warn!(%error, "the message copy could not be deleted");
+            }
+        }
+    }
+
+    fn open_copy(&self) {
+        let mut store = self.shared.store();
+        let user_id = store.me().map(|me| me.id.clone());
+        if self.shared.keeps.load(Ordering::Relaxed)
+            && let Some(user_id) = user_id
+        {
+            self.session().copy().open(&user_id);
+            store.take_notes(true);
+        }
     }
 
     fn set_status(&self, status: ConnectionStatus) {
@@ -556,11 +589,18 @@ impl Chat {
     /// Search through Discord, or with `more` fetch the next page of the last search. Fails with
     /// [`EngineError::NotIndexed`] while Discord prepares the search.
     pub async fn search(&self, request: &SearchRequest, more: bool) -> Result<()> {
-        let (number, offset) = if more {
-            self.read(ChatStore::next_found)
-        } else {
-            (self.shared.store().begin_search(), 0)
-        };
+        let (mut number, offset) = self.read(ChatStore::next_found);
+        let offset = if more { offset } else { 0 };
+        if !more {
+            self.shared.update(|store| {
+                number = store.begin_search();
+                vec![Change::Found]
+            });
+        }
+        // The copy answers at once, also without a connection.
+        if !more && let Some(copied) = self.session().copy().find(request).await {
+            self.shared.update(|store| store.set_copied(number, copied));
+        }
         let page = self.session().search(request, offset).await?;
         let people = people_in(page.messages.iter());
         self.update_with_people(request.guild_id.clone(), people, |store| {

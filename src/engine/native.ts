@@ -35,6 +35,7 @@ export interface NativeEngine {
   loadHistory(channelId: string, page: string, around: string | null): Promise<void>;
   search(request: string, more: boolean): Promise<void>;
   found(): Json;
+  keepMessages(keep: boolean): void;
   pins(channelId: string): Json;
   loadPins(channelId: string, older: boolean): Promise<void>;
   pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;

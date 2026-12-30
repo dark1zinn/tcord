@@ -80,6 +80,8 @@ pub struct FoundView {
     pub messages: Vec<ChatMessage>,
     /// How many there are, as Discord estimates it.
     pub total: u32,
+    /// They come from the copy on this computer, because Discord did not answer yet.
+    pub from_copy: bool,
     pub has_more: bool,
 }
 

@@ -32,6 +32,12 @@ combined with filters, and `Tab` completes what follows them:
 Names with spaces need quotes, as in `from:"Ana Maria"`. In the results, `Enter` opens a message in its
 channel and `O` changes the order. The results are still there when you come back.
 
+With "Copy of messages for search" in the settings, Tcord also searches the messages it has loaded
+before: at once, and without a connection. The copy is off unless you turn it on, because it holds
+private messages as plain text. It is `~/.cache/tcord/messages.db`, only you can read it, and it takes
+at most 64 MB. What is deleted on Discord leaves the copy once Tcord hears of it. Turning the setting off or
+logging out deletes the file.
+
 ## Files
 
 `Ctrl+O` attaches a file by its path, and so does dropping one on the terminal. `Ctrl+V` attaches a

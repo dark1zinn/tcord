@@ -13,6 +13,8 @@ export interface Paths {
   /** Exists once the user has read about the risk for the account. */
   riskSeen: string;
   log: string;
+  /** The optional copy of messages. */
+  messages: string;
   /** Downloaded pictures. */
   media: string;
 }
@@ -41,6 +43,7 @@ export function resolvePaths(
     state: join(state, "state.json"),
     riskSeen: join(state, "risk-notice-read"),
     log: join(state, "log", "tcord.log"),
+    messages: join(cache, "messages.db"),
     media: join(cache, "media"),
   };
 }

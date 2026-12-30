@@ -31,6 +31,7 @@ test("paths follow the system", () => {
     state: "/home/me/.local/state/tcord/state.json",
     riskSeen: "/home/me/.local/state/tcord/risk-notice-read",
     log: "/home/me/.local/state/tcord/log/tcord.log",
+    messages: "/home/me/.cache/tcord/messages.db",
     media: "/home/me/.cache/tcord/media",
   });
   const env = { HOME: "/home/me", XDG_CACHE_HOME: "/cache", XDG_STATE_HOME: "relative" };

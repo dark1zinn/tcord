@@ -24,6 +24,8 @@ image = { version = "0.25.10", default-features = false, features = ["gif", "jpe
 keyring = "4.2"
 reqwest = { version = "0.13.6", default-features = false, features = ["gzip", "json", "query", "rustls-no-provider", "stream"] }
 rsa = "0.10"
+# The optional copy of messages. SQLite is built in, so the system needs none.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 # With the certificates in the program; see src/tls.rs.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 secrecy = "0.10"

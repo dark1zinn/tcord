@@ -18,6 +18,7 @@ const NAMES: Record<SettingKey, string> = {
   "general.language": msg("Language"),
   "general.remember_session": msg("Remember me on this device"),
   "general.save_drafts": msg("Keep unsent messages on disk"),
+  "general.keep_messages": msg("Copy of messages for search"),
   "general.resend": msg("Messages written while offline"),
   "general.resend_minutes": msg("Send them only within (minutes)"),
   "appearance.theme": msg("Theme"),
@@ -80,6 +81,9 @@ const VALUES: Record<string, string> = {
 
 /** What needs an explanation. */
 const NOTES: Partial<Record<SettingKey, string>> = {
+  "general.keep_messages": msg(
+    "Plain text in a file only you can read. Turning it off or logging out deletes it.",
+  ),
   "general.resend": msg("Those that were not sent stay in the channel, and you can send them."),
   "general.resend_minutes": msg("Older ones wait for you, so that nothing outdated is sent."),
   "general.save_drafts": msg("In a file that only you can read. Logging out deletes it."),

@@ -41,6 +41,7 @@ export const SETTINGS = {
     language: choice("auto", ["auto", "en", "pt_BR", "es"]),
     remember_session: flag(true),
     save_drafts: flag(true),
+    keep_messages: flag(false),
     resend: choice("automatic", ["automatic", "manual"]),
     resend_minutes: { kind: "range", initial: 10, min: 1, max: 1440 } as Range,
   },

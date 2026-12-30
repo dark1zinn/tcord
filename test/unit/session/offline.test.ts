@@ -30,6 +30,7 @@ async function start(): Promise<void> {
     files: join(tmpdir(), "tcord-offline-files"),
     state: new MemoryStore(),
     saveDrafts: true,
+    keepMessages: false,
     resend: () => policy,
     remember: true,
     notify: (text) => notices.push(text),

@@ -8,4 +8,8 @@ export type FoundView = { messages: Array<ChatMessage>,
 /**
  * How many there are, as Discord estimates it.
  */
-total: number, hasMore: boolean, };
+total: number, 
+/**
+ * They come from the copy on this computer, because Discord did not answer yet.
+ */
+fromCopy: boolean, hasMore: boolean, };

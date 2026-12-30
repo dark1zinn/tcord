@@ -28,6 +28,8 @@ export interface SessionOptions {
   /** The channel to open again next time. */
   state: TextStore;
   saveDrafts: boolean;
+  /** Keep a copy of messages for searching. */
+  keepMessages: boolean;
   /** What happens with messages written while offline. */
   resend(): ResendPolicy;
   remember: boolean;
@@ -166,7 +168,13 @@ export class Session {
   }
 
   start(): Promise<void> {
+    this.#engine.keepMessages(this.#options.keepMessages);
     return this.connection.start();
+  }
+
+  /** The user changed whether there is a copy of messages for searching. */
+  keepMessages(keep: boolean): void {
+    this.#engine.keepMessages(keep);
   }
 
   /** Save what is unsaved and end the connection. */
@@ -240,6 +248,8 @@ export class Session {
         this.#reopened = false;
         break;
       case "found":
+        this.search.changed();
+        break;
       case "members":
         this.search.refresh();
         break;

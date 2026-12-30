@@ -129,6 +129,7 @@ export class App implements ScreenApp, Host {
       files: paths.files,
       state: textFile(paths.state),
       saveDrafts: settings.general.save_drafts,
+      keepMessages: settings.general.keep_messages,
       resend: () => settings.general,
       remember: settings.general.remember_session,
       notify: (text, level) => this.notify(text, level),
@@ -219,6 +220,9 @@ export class App implements ScreenApp, Host {
         break;
       case "general.language":
         useLanguage(this.settings.general.language, this.#options.env);
+        break;
+      case "general.keep_messages":
+        this.session.keepMessages(value === true);
         break;
       case "general.resend":
       case "general.resend_minutes":
