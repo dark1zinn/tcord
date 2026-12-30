@@ -11,6 +11,7 @@ use tokio::sync::Semaphore;
 use super::cache::{DiskCache, read_cached};
 use crate::error::{EngineError, Result};
 use crate::identity;
+use crate::tls;
 
 /// Largest single download accepted.
 pub const MAX_MEDIA_BYTES: usize = 16 * 1024 * 1024;
@@ -78,6 +79,7 @@ impl MediaCache {
             .connect_timeout(Duration::from_secs(10))
             .user_agent(identity::user_agent())
             .redirect(redirects)
+            .tls_backend_preconfigured(tls::config()?)
             .build()
             .map_err(|error| EngineError::Network(error.to_string()))?;
         Ok(Self {

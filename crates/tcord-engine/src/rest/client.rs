@@ -13,6 +13,7 @@ use super::ratelimit::{Limits, retry_after, route_key};
 use crate::error::{EngineError, Result};
 use crate::identity;
 use crate::limits::checked_url;
+use crate::tls;
 
 pub const DEFAULT_API_BASE: &str = "https://discord.com/api/v9";
 
@@ -69,6 +70,7 @@ impl DiscordHttp {
             // an address the response chose.
             .redirect(redirect::Policy::none())
             .https_only(https_only)
+            .tls_backend_preconfigured(tls::config()?)
             .build()
             .map_err(|error| EngineError::Network(error.to_string()))?;
         Ok(Self {
