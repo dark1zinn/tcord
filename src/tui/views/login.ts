@@ -378,8 +378,10 @@ export class Login implements Layer {
     canvas.text(inner.x, y, label, focused ? "accent" : "text", { bold: focused });
     const rect = { x: inner.x, y: y + 1, w: inner.w, h: 3 };
     canvas.box(rect, focused, focused ? "accent" : "border");
-    input.paint(canvas, { x: rect.x + 2, y: rect.y + 1, w: rect.w - 4, h: 1 }, focused);
-    canvas.hit({ rect: { ...rect, y, h: 4 }, click: () => (this.#focus = field) });
+    const focus = (): void => void (this.#focus = field);
+    canvas.hit({ rect: { ...rect, y, h: 4 }, click: focus });
+    const line = { x: rect.x + 2, y: rect.y + 1, w: rect.w - 4, h: 1 };
+    input.paint(canvas, line, focused, "", focus);
   }
 
   get #problem(): string | null {

@@ -27,7 +27,7 @@ export function embedPicture(embed: Embed, page: Page): Picture | null {
   if (!page.canDraw(remote.url)) return null;
   const box = isMedia(embed) || embed.image ? PICTURE_BOX : SMALL_BOX;
   const cells = page.fit(media.width ?? 400, media.height ?? 300, box);
-  return { ...remote, ...cells, fit: "contain" };
+  return { ...remote, ...cells, fit: "contain", link: embed.url ?? media.url };
 }
 
 /** The last part of an address, for pictures that are not drawn. */

@@ -38,6 +38,7 @@ const NAMES: Record<SettingKey, string> = {
   "layout.show_inaccessible_channels": msg("Show channels you can't access"),
   "navigation.preset": msg("Key preset"),
   "navigation.open_focus": msg("After opening a channel, go to"),
+  "navigation.mouse": msg("Use the mouse"),
 };
 
 const SECTIONS: Record<string, string> = {
@@ -82,6 +83,7 @@ const NOTES: Partial<Record<SettingKey, string>> = {
   "appearance.tmux_passthrough": msg("Applies after a restart."),
   "notifications.alerts": msg("Not from muted places, nor for the channel you are looking at."),
   "notifications.show_text": msg("Without it, others who see your screen learn only who wrote."),
+  "navigation.mouse": msg("While it is on, hold Shift to select text in your terminal."),
   "navigation.preset": msg("Single keys can be changed under [keymap] in the file."),
 };
 
@@ -248,6 +250,7 @@ export class SettingsView implements Layer {
     const isMarked = key === this.#cursor;
     const row = { x: area.x + 1, y, w: Math.min(area.w - 2, 76), h: 1 };
     if (isMarked) paintMarker(canvas, row, true);
+    else canvas.hover(row);
     canvas.text(row.x + 3, y, t(NAMES[key]), "text", { bold: isMarked });
     const value = `< ${show(getSetting(this.#host.settings, key))} >`;
     const x = row.x + row.w - 1 - width(value);

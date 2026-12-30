@@ -255,7 +255,7 @@ describe("settings", () => {
 
   test("another preset changes the keys at once", async () => {
     await using tcord = await start();
-    tcord.press("f2", "G", "k");
+    tcord.press("f2", "G", "k", "k");
     expect(tcord.row("Key preset")).toContain("▌");
     tcord.press("l", "l", "escape");
     expect(tcord.app.settings.navigation.preset).toBe("helix");

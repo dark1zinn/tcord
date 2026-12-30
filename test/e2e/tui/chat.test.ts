@@ -66,16 +66,36 @@ test("reading, answering, and coming back to the same place", async () => {
 test("the mouse, and windows of another size", async () => {
   await using tcord = await start({ cols: 130, rows: 30 });
   await tcord.shows("Workshop");
-  const click = (text: string): void => {
+  /** What terminals send: a button and a place, `M` while it is down. */
+  const mouse = (text: string, button: number, end = "M", by = 0): void => {
     const rows = tcord.text.split("\n");
     const y = rows.findIndex((row) => row.includes(text));
-    const x = rows[y]!.indexOf(text);
-    tcord.write(`\x1b[<0;${x + 1};${y + 1}M\x1b[<0;${x + 1};${y + 1}m`);
+    const x = rows[y]!.indexOf(text) + by;
+    tcord.write(`\x1b[<${button};${x + 1};${y + 1}${end}`);
+  };
+  const click = (text: string, button = 0): void => {
+    mouse(text, button);
+    mouse(text, button, "m");
   };
   click("Workshop");
   await tcord.shows("# general");
   click("# general");
   await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  // 35 is a move without a button, 2 the right one, 32 a move with the left one.
+  mouse(`message ${MESSAGE_IDS.at(-2)}`, 35);
+  await tcord.shows("reply  more");
+  click("# general", 2);
+  await tcord.shows("Copy the link to the channel");
+  await tcord.press("Esc");
+  await tcord.hides("Copy the link to the channel");
+  const wall = (): number => tcord.text.split("\n")[2]!.lastIndexOf("│");
+  const before = wall();
+  const drag = (x: number, button: number, end = "M"): void =>
+    tcord.write(`\x1b[<${button};${x + 1};3${end}`);
+  drag(before, 0);
+  drag(before + 6, 32);
+  drag(before + 6, 0, "m");
+  await tcord.until("a wider list", () => wall() === before + 6);
   tcord.write("\x1b[<64;100;10M".repeat(10));
   await tcord.shows("newer messages");
   await tcord.hides(`message ${MESSAGE_IDS.at(-1)}`);

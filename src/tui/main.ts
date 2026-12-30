@@ -55,6 +55,7 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
   const renderer = await createCliRenderer({
     screenMode: "alternate-screen",
     exitOnCtrlC: false,
+    useMouse: settings.navigation.mouse,
     onDestroy: done.resolve,
   });
   const redraw = (): void => {
@@ -89,6 +90,7 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
     copy: (text) => renderer.copyToClipboardOSC52(text),
     openUrl,
     setTitle: (title) => renderer.setTerminalTitle(title),
+    useMouse: (enabled) => (renderer.useMouse = enabled),
     quit: () => renderer.destroy(),
     log,
   });

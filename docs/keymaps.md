@@ -9,6 +9,18 @@ last line of the screen shows the ones that matter right now.
 - Keys with `Ctrl`, `Alt` or `F` also work while you write.
 - `Space` shows a small menu of next keys. `Enter` on a message shows everything you can do with it.
 
+## Mouse
+
+- A message under the mouse shows what you can do with it on its right: react, reply, edit, and more.
+- The right button opens the menu of a message, a channel or a server.
+- A click opens links, pictures, threads, spoilers and answered messages, adds or takes back a
+  reaction, and puts the cursor into the text you write. The keys in the last line can be clicked too.
+- A link shows its address in the last line before you click it.
+- Drag the line beside the channel list to change its width. The wheel scrolls.
+
+While Tcord uses the mouse, hold `Shift` to select text in your terminal. To leave the mouse to the
+terminal, turn off "Use the mouse" in the settings, or run `tcord config set navigation.mouse false`.
+
 ## Presets
 
 Choose one in the settings (`F2`) or in `settings.toml`. The presets `vim` and `helix` change a few

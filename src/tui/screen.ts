@@ -8,7 +8,7 @@ import {
   Renderable,
   type RenderContext,
 } from "@opentui/core";
-import { Canvas, type Hit, hitAt } from "./canvas.ts";
+import { Canvas } from "./canvas.ts";
 import { type Key, keysFromEvent } from "./keymap/keys.ts";
 import type { Glyphs } from "../core/glyphs.ts";
 import type { Theme } from "./theme/themes.ts";
@@ -19,14 +19,23 @@ export interface ScreenApp {
   paint(canvas: Canvas): void;
   key(key: Key): void;
   paste(text: string): void;
+  mouse(input: MouseInput): void;
   /** The terminal window got or lost the keyboard. */
   attention(present: boolean): void;
+}
+
+export interface MouseInput {
+  kind: "move" | "down" | "drag" | "up" | "wheel";
+  x: number;
+  y: number;
+  right?: boolean;
+  /** Of the wheel; -1 is up. */
+  direction?: -1 | 1;
 }
 
 export class Screen extends Renderable {
   readonly #renderer: CliRenderer;
   readonly #app: ScreenApp;
-  #hits: Hit[] = [];
 
   constructor(renderer: CliRenderer, app: ScreenApp) {
     // OpenTUI's own types do not agree under `exactOptionalPropertyTypes`.
@@ -49,20 +58,38 @@ export class Screen extends Renderable {
     const canvas = new Canvas(buffer, theme, glyphs, this.width, this.height);
     canvas.fill(canvas.area, "background");
     this.#app.paint(canvas);
-    this.#hits = canvas.hits;
     const { cursor } = canvas;
     // Terminals count from 1.
     this.#renderer.setCursorPosition((cursor?.x ?? 0) + 1, (cursor?.y ?? 0) + 1, cursor !== null);
   }
 
   protected override onMouseEvent(event: MouseEvent): void {
-    if (event.type === "down" && event.button === 0) {
-      hitAt(this.#hits, event.x, event.y)?.click?.(event.x, event.y);
-    } else if (event.type === "scroll") {
-      const direction = event.scroll?.direction;
-      if (direction !== "up" && direction !== "down") return;
-      hitAt(this.#hits, event.x, event.y, true)?.wheel?.(direction === "up" ? -1 : 1);
-    } else return;
-    this.requestRender();
+    const { type, button, x, y } = event;
+    switch (type) {
+      case "down":
+        // The middle button pastes in many terminals; the wheel's have events of their own.
+        if (button === 0 || button === 2)
+          this.#app.mouse({ kind: "down", x, y, right: button === 2 });
+        return;
+      case "scroll": {
+        const direction = event.scroll?.direction;
+        if (direction !== "up" && direction !== "down") return;
+        this.#app.mouse({ kind: "wheel", x, y, direction: direction === "up" ? -1 : 1 });
+        return;
+      }
+      case "drag":
+        this.#app.mouse({ kind: "drag", x, y });
+        return;
+      case "up":
+      case "drag-end":
+        this.#app.mouse({ kind: "up", x, y });
+        return;
+      case "move":
+      case "over":
+        this.#app.mouse({ kind: "move", x, y });
+        return;
+      default:
+        return;
+    }
   }
 }

@@ -8,7 +8,7 @@ import type { Glyphs } from "../core/glyphs.ts";
 import { t } from "../core/i18n.ts";
 import { width } from "../core/text.ts";
 import type { NameRef } from "../engine/generated/NameRef.ts";
-import { type Line, plainText, type Span } from "./line.ts";
+import { type Line, plainText, REVEAL, type Span } from "./line.ts";
 import { type Clock, timestamp } from "./time.ts";
 
 export interface MarkdownOptions {
@@ -201,7 +201,10 @@ class Inline {
       const inner = text.slice(start, end);
       if (style) this.read(inner, { ...base, ...style }, depth + 1);
       else if (this.#options.reveal) this.read(inner, { ...base, bg: "surface" }, depth + 1);
-      else this.#emit(this.#options.glyphs.hidden.repeat(width(inner)), { fg: "muted" });
+      else {
+        const blocks = this.#options.glyphs.hidden.repeat(width(inner));
+        this.#emit(blocks, { fg: "muted", target: REVEAL });
+      }
       return end + marker.length;
     }
     return -1;

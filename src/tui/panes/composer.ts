@@ -116,7 +116,10 @@ export class Composer {
       return;
     }
     const hint = truncate(t("Message {target}", { target: channelLabel(channel) }), inner.w);
-    this.#input.paint(canvas, inner, focused, hint);
+    this.#input.paint(canvas, inner, focused, hint, () => {
+      this.#save();
+      this.#focus();
+    });
     const length = messageLength(this.#input.text);
     if (length >= COUNT_FROM) {
       const text = ` ${length}/${MAX_MESSAGE} `;

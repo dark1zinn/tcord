@@ -3,7 +3,7 @@
  * registered on the way, so they always match the screen. Copied from `wv` and reduced.
  */
 import { type OptimizedBuffer, RGBA, TextAttributes } from "@opentui/core";
-import type { Hex } from "../core/color.ts";
+import { type Hex, mix } from "../core/color.ts";
 import { cells, skipCells, takeCells, truncate, width } from "../core/text.ts";
 import type { Glyphs } from "../core/glyphs.ts";
 import type { Color, Line, TextStyle, Token } from "../render/line.ts";
@@ -16,9 +16,19 @@ export interface Rect {
   h: number;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface Hit {
   rect: Rect;
   click?(x: number, y: number): void;
+  /** The right button: what can be done with it. */
+  menu?(at: Point): void;
+  /** Held and moved, then let go. */
+  drag?(x: number, y: number): void;
+  drop?(): void;
   /** -1 is up. */
   wheel?(direction: -1 | 1): void;
 }
@@ -55,7 +65,11 @@ export function intersect(one: Rect, other: Rect): Rect {
 export class Canvas {
   readonly hits: Hit[] = [];
   /** Where the terminal's cursor goes: into the text box that has the keyboard. */
-  cursor: { x: number; y: number } | null = null;
+  cursor: Point | null = null;
+  /** Where the mouse is, for what can be clicked now. */
+  pointer: Point | null = null;
+  /** About what lies under the mouse, for the last line of the screen. */
+  tip: string | null = null;
   /** Nothing is drawn outside of it. */
   #area: Rect;
 
@@ -80,6 +94,18 @@ export class Canvas {
   fill(rect: Rect, color: Color): void {
     const { x, y, w, h } = intersect(rect, this.#area);
     if (w > 0 && h > 0) this.surface.fillRect(x, y, w, h, this.ink(color));
+  }
+
+  /** Whether the mouse is over a part of the area. */
+  isOver(rect: Rect): boolean {
+    return (
+      this.pointer !== null && inside(intersect(rect, this.#area), this.pointer.x, this.pointer.y)
+    );
+  }
+
+  /** The background of a row under the mouse, quieter than that of the marked one. */
+  hover(rect: Rect, base: "background" | "surface" = "surface"): void {
+    if (this.isOver(rect)) this.fill(rect, mix(this.theme[base], this.theme.selection, 0.5));
   }
 
   /**
@@ -179,6 +205,10 @@ export class Canvas {
   }
 }
 
-/** The topmost target at a cell; for the wheel, the topmost that scrolls. */
-export const hitAt = (hits: readonly Hit[], x: number, y: number, wheel = false): Hit | undefined =>
-  hits.findLast((hit) => inside(hit.rect, x, y) && (!wheel || hit.wheel));
+/** The topmost target at a cell; with `can`, the topmost that knows this. */
+export const hitAt = (
+  hits: readonly Hit[],
+  x: number,
+  y: number,
+  can?: "wheel" | "menu",
+): Hit | undefined => hits.findLast((hit) => inside(hit.rect, x, y) && (!can || hit[can]));

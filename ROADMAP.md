@@ -37,7 +37,7 @@ Everything the Python version did, in one file, on the Rust engine.
 ## M3. Answer properly
 
 - [x] Reactions, with an emoji picker
-- [ ] Full mouse support, which can be turned off
+- [x] Full mouse support, which can be turned off
 - [ ] Completion of people, roles, channels and emoji
 - [ ] Uploads, also of pictures from the clipboard
 - [ ] Slow mode and permissions in the text box, and sending after being offline

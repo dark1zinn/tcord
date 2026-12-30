@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { defaultSettings, type Settings } from "../../src/core/config/settings.ts";
 import { type Paths, resolvePaths } from "../../src/core/paths.ts";
 import { App } from "../../src/tui/app.ts";
-import { Canvas, hitAt } from "../../src/tui/canvas.ts";
+import { Canvas } from "../../src/tui/canvas.ts";
 import type { Protocol } from "../../src/tui/images/detect.ts";
 import { Pictures } from "../../src/tui/images/pictures.ts";
 import type { Key } from "../../src/tui/keymap/keys.ts";
@@ -39,6 +39,7 @@ export class TestApp implements AsyncDisposable {
   quit = false;
   /** Of the terminal window. */
   title = "";
+  usesMouse = true;
   /** How often the bell rang. */
   bells = 0;
   readonly copied: string[] = [];
@@ -83,6 +84,7 @@ export class TestApp implements AsyncDisposable {
       },
       openUrl: async (url) => void this.opened.push(url),
       setTitle: (title) => (this.title = title),
+      useMouse: (enabled) => (this.usesMouse = enabled),
       quit: () => (this.quit = true),
       log: (event, error) => this.logged.push(`${event}: ${String(error)}`),
     });
@@ -129,18 +131,34 @@ export class TestApp implements AsyncDisposable {
     canvas.fill(canvas.area, "background");
     this.app.paint(canvas);
     this.cursor = canvas.cursor;
-    this.#click = (x, y) => hitAt(canvas.hits, x, y)?.click?.(x, y);
     return this.surface.text();
   }
 
-  #click: (x: number, y: number) => void = () => {};
-
-  /** Click on the first place that shows `text`. */
-  click(text: string): void {
+  /** The first place that shows `text`. */
+  find(text: string): { x: number; y: number } {
     const rows = this.text.split("\n");
     const y = rows.findIndex((row) => row.includes(text));
     if (y < 0) throw new Error(`no "${text}" on the screen:\n${rows.join("\n")}`);
-    this.#click(Bun.stringWidth(rows[y]!.slice(0, rows[y]!.indexOf(text))), y);
+    return { x: Bun.stringWidth(rows[y]!.slice(0, rows[y]!.indexOf(text))), y };
+  }
+
+  /** Move the mouse there. */
+  hover(text: string): void {
+    this.app.mouse({ kind: "move", ...this.find(text) });
+  }
+
+  /** Press the left button on `text` and let it go `by` columns further. */
+  drag(text: string, by: number): void {
+    const { x, y } = this.find(text);
+    this.app.mouse({ kind: "down", x, y });
+    this.app.mouse({ kind: "drag", x: x + by, y });
+    this.app.mouse({ kind: "up", x: x + by, y });
+  }
+
+  click(text: string, right = false): void {
+    const at = this.find(text);
+    this.app.mouse({ kind: "down", ...at, right });
+    this.app.mouse({ kind: "up", ...at });
   }
 
   /** The row that shows `text`. */

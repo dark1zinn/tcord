@@ -4,7 +4,7 @@ import { t } from "../core/i18n.ts";
 import type { Component } from "../engine/generated/Component.ts";
 import type { Emoji } from "../engine/generated/Emoji.ts";
 import { fileRows, isSpoiler, PICTURE_BOX } from "./files.ts";
-import type { Row, Span } from "./line.ts";
+import { REVEAL, type Row, type Span } from "./line.ts";
 import { indented, type Page, textRow } from "./page.ts";
 
 /** Pictures share the space with others, or stand beside a text. */
@@ -73,7 +73,13 @@ function rowsOf(component: Component, page: Page): Row[] {
       };
       const rows =
         spoiler && !reveal
-          ? [textRow({ text: `${glyphs.hidden} ${t("[spoiler]")}`, fg: "muted" })]
+          ? [
+              textRow({
+                text: `${glyphs.hidden} ${t("[spoiler]")}`,
+                fg: "muted",
+                target: REVEAL,
+              }),
+            ]
           : componentRows(components, page.narrower(2));
       return indented(rows, bar);
     }

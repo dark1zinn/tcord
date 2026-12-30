@@ -1,25 +1,44 @@
 /** Popups: a list of things to do, and a question. */
 import { t } from "../core/i18n.ts";
 import { truncate, width, wrapWords } from "../core/text.ts";
-import type { Canvas, Rect } from "./canvas.ts";
+import type { Canvas, Point, Rect } from "./canvas.ts";
 import type { ActionId } from "./keymap/actions.ts";
 import type { Key } from "./keymap/keys.ts";
 import type { Hint, Host, Layer } from "./layer.ts";
 import { paintMarker, scrollTo } from "./parts.ts";
 
-/** A centred box over the screen with a title. Returns the area inside. */
-export function paintPopup(canvas: Canvas, title: string, columns: number, rows: number): Rect {
+export interface PopupOptions {
+  /** For a click beside it. */
+  close(): void;
+  /** Beside this place instead of in the middle. */
+  at?: Point | undefined;
+}
+
+/** A box over the screen with a title. Returns the area inside. */
+export function paintPopup(
+  canvas: Canvas,
+  title: string,
+  columns: number,
+  rows: number,
+  { close, at }: PopupOptions,
+): Rect {
   const { x, y, w: width, h: height } = canvas.area;
   const w = Math.min(columns + 4, width);
   const h = Math.min(rows + 2, height);
   const rect = {
-    x: x + Math.floor((width - w) / 2),
-    y: y + Math.floor((height - h) / 2),
+    x: at ? Math.min(at.x, x + width - w) : x + Math.floor((width - w) / 2),
+    // Below the pointer, or above it where there is no room.
+    y: at
+      ? at.y + 1 + h <= y + height
+        ? at.y + 1
+        : Math.max(y, at.y - h)
+      : y + Math.floor((height - h) / 2),
     w,
     h,
   };
   // Clicks beside it do nothing to what lies below.
-  canvas.hit({ rect: canvas.area, click: () => {}, wheel: () => {} });
+  canvas.hit({ rect: canvas.area, click: close, menu: close, wheel: () => {} });
+  canvas.hit({ rect, click: () => {}, menu: () => {} });
   canvas.fill(rect, "surface");
   canvas.box(rect, true, "accent");
   canvas.text(rect.x + 2, rect.y, ` ${truncate(title, w - 6)} `, "accent", { bold: true });
@@ -41,10 +60,13 @@ export class Menu implements Layer {
   readonly #host: Host;
   readonly #title: string;
   readonly #items: readonly MenuItem[];
+  readonly #place: Point | undefined;
   #cursor: number;
   #top = 0;
 
-  constructor(host: Host, title: string, items: readonly MenuItem[]) {
+  /** It opens beside `place`, where the mouse asked for it. */
+  constructor(host: Host, title: string, items: readonly MenuItem[], place?: Point) {
+    this.#place = place;
     this.#host = host;
     this.#title = title;
     this.#items = items;
@@ -117,6 +139,7 @@ export class Menu implements Layer {
       this.#title,
       Math.min(columns, canvas.area.w - 6),
       this.#items.length,
+      { close: () => this.#host.remove(this), at: this.#place },
     );
     this.#top = scrollTo(this.#top, this.#cursor, this.#items.length, inner.h);
     canvas.clip(inner, () => {
@@ -124,6 +147,7 @@ export class Menu implements Layer {
         const at = this.#top + index;
         const row = { x: inner.x, y: inner.y + index, w: inner.w, h: 1 };
         if (at === this.#cursor) paintMarker(canvas, row, true);
+        else canvas.hover(row);
         const isBlocked = Boolean(item.blocked);
         canvas.text(row.x + 2, row.y, this.#keyFor(item), isBlocked ? "muted" : "accent", {
           bold: !isBlocked,
@@ -174,7 +198,9 @@ export class Confirm implements Layer {
     const { title, text, yes } = this.#question;
     const columns = Math.min(54, canvas.area.w - 6);
     const lines = text.split("\n").flatMap((line) => wrapWords(line, columns));
-    const inner = paintPopup(canvas, title, columns, lines.length + 3);
+    const inner = paintPopup(canvas, title, columns, lines.length + 3, {
+      close: () => this.#host.remove(this),
+    });
     canvas.clip(inner, () => {
       lines.forEach((line, index) => canvas.text(inner.x, inner.y + index, line, "text"));
       const y = inner.y + inner.h - 1;

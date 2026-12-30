@@ -38,6 +38,6 @@ test("the topmost target gets the click, and clipped ones only what is visible",
   });
   hitAt(c.hits, 2, 1)?.click?.(2, 1);
   expect(hitAt(c.hits, 2, 0)?.click).toBeUndefined();
-  hitAt(c.hits, 2, 1, true)?.wheel?.(1);
+  hitAt(c.hits, 2, 1, "wheel")?.wheel?.(1);
   expect(seen).toEqual(["row", "list"]);
 });

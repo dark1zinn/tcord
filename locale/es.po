@@ -143,6 +143,9 @@ msgstr "Las conversaciones se silencian una a una."
 msgid "Copied."
 msgstr "Copiado."
 
+msgid "Copy the link to the channel"
+msgstr "Copiar el enlace del canal"
+
 msgid "Copy the link to the message"
 msgstr "Copiar el enlace del mensaje"
 
@@ -469,6 +472,9 @@ msgstr "Silenciar el canal o servidor marcado"
 
 msgid "Mute {name}"
 msgstr "Silenciar {name}"
+
+msgid "Mute…"
+msgstr "Silenciar…"
 
 msgid "Navigation"
 msgstr "Navegación"
@@ -826,6 +832,9 @@ msgstr "Hasta que lo reactive"
 msgid "Use its buttons and menus"
 msgstr "Usar sus botones y menús"
 
+msgid "Use the mouse"
+msgstr "Usar el ratón"
+
 msgid "Verify"
 msgstr "Verificar"
 
@@ -840,6 +849,9 @@ msgstr "Votar"
 
 msgid "Welcome"
 msgstr "Te damos la bienvenida"
+
+msgid "While it is on, hold Shift to select text in your terminal."
+msgstr "Con él activado, mantén Shift para seleccionar texto en la terminal."
 
 msgid "While writing"
 msgstr "Al escribir"
@@ -955,6 +967,9 @@ msgstr "emoji eliminado"
 msgid "direct message"
 msgstr "mensaje directo"
 
+msgid "edit"
+msgstr "editar"
+
 msgid "ended"
 msgstr "terminada"
 
@@ -1027,6 +1042,9 @@ msgstr "marcar como leído"
 msgid "messages"
 msgstr "mensajes"
 
+msgid "more"
+msgstr "más"
+
 msgid "move"
 msgstr "mover"
 
@@ -1086,6 +1104,9 @@ msgstr "conjunto: {preset}"
 
 msgid "quit"
 msgstr "salir"
+
+msgid "react"
+msgstr "reaccionar"
 
 msgid "read {n} unread channel"
 msgid_plural "read {n} unread channels"

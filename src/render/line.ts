@@ -1,6 +1,7 @@
 /** Styled text before it is drawn, and how it breaks into lines. */
 import type { Hex } from "../core/color.ts";
 import { graphemes, width } from "../core/text.ts";
+import type { Emoji } from "../engine/generated/Emoji.ts";
 
 /** Colours by meaning; a theme gives each its value. */
 export type Token =
@@ -26,6 +27,17 @@ export type Token =
 /** By meaning, or fixed, such as the colour of a role. */
 export type Color = Token | Hex;
 
+/** What a click on a part of a message does, unless the part is a link. */
+export type Target =
+  | { kind: "react"; emoji: Emoji }
+  /** Show or hide the spoilers. */
+  | { kind: "reveal" }
+  /** Go to the message that was answered. */
+  | { kind: "answered" }
+  | { kind: "thread" };
+
+export const REVEAL: Target = { kind: "reveal" };
+
 export interface TextStyle {
   bg?: Color;
   bold?: boolean;
@@ -46,12 +58,15 @@ export interface Picture {
   fit: "contain" | "cover";
   /** Drawn over a round avatar. */
   decoration?: string;
+  /** Opened by a click. */
+  link?: string;
 }
 
 export interface Span extends TextStyle {
   text: string;
   fg?: Color;
   link?: string;
+  target?: Target;
   /** Drawn instead of `text`, which holds as many spaces as it is wide. */
   picture?: Picture;
 }
@@ -171,6 +186,7 @@ const sameStyle = (one: Span, other: Span): boolean =>
   one.fg === other.fg &&
   one.bg === other.bg &&
   one.link === other.link &&
+  one.target === other.target &&
   one.bold === other.bold &&
   one.dim === other.dim &&
   one.italic === other.italic &&
