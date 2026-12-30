@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::model::{Channel, Message};
+use crate::model::{Channel, Message, Timestamp, de};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +78,11 @@ pub struct GuildItem {
     pub unavailable: bool,
     pub unread: bool,
     pub mentions: u32,
+    pub muted: bool,
+    /// When the mute ends by itself.
+    #[serde(serialize_with = "de::write_optional_time")]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub muted_until: Option<Timestamp>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -89,8 +94,19 @@ pub struct ChannelItem {
     pub channel: Channel,
     /// The name, or the people of a direct message.
     pub title: String,
+    /// It has messages the user has not seen, whether they care or not: see `quiet`.
     pub unread: bool,
     pub mentions: u32,
+    /// Only mentions count as news here.
+    pub quiet: bool,
+    /// The channel, or something it is in, is muted.
+    pub muted: bool,
+    /// The channel itself is muted.
+    pub muted_here: bool,
+    /// When its own mute ends by itself.
+    #[serde(serialize_with = "de::write_optional_time")]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub muted_until: Option<Timestamp>,
     /// The newest message the user has seen, if any.
     pub last_read_id: Option<String>,
     /// Whether it holds messages, unlike a category, forum or voice channel.

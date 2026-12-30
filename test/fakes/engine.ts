@@ -58,6 +58,8 @@ export class FakeEngine implements EnginePort, world.World {
   #histories = new Map<string, HistoryView>();
   #channels = new Map<string, ChannelItem>();
   #typing = new Set<string>();
+  /** When the mutes of channels and servers end, null for never. */
+  readonly #mutes = new Map<string, number | null>();
   #nextId = 5000;
   #failNextSend = false;
   #failNextLoad = false;
@@ -93,7 +95,8 @@ export class FakeEngine implements EnginePort, world.World {
     if (!known) return;
     known.lastMessageId = id;
     known.unread = true;
-    if (mentionsMe || known.guildId === null) known.mentions += 1;
+    const counts = known.guildId === null && !this.#seen(known).muted;
+    if (mentionsMe || counts) known.mentions += 1;
     if (this.#typing.delete(channelId)) this.#emit({ type: "typing", channelId });
     if (this.#histories.has(channelId)) this.#upsert(received);
     this.#emit({ type: "unread", channelIds: [channelId] });
@@ -315,6 +318,37 @@ export class FakeEngine implements EnginePort, world.World {
     this.#emit({ type: "reset" });
   }
 
+  /** Mute a channel or server, or with null end its mute. */
+  async #mute(id: string, guildId: string | null, seconds: number | null): Promise<void> {
+    await this.#signedIn();
+    if (seconds === null) this.#mutes.delete(id);
+    else this.#mutes.set(id, seconds === Infinity ? null : Date.now() + seconds * 1000);
+    this.#emit({ type: "channels", guildId });
+  }
+
+  async muteGuild(guildId: string, seconds: number | null): Promise<void> {
+    await this.#mute(guildId, guildId, seconds);
+  }
+
+  async muteChannel(channelId: string, seconds: number | null): Promise<void> {
+    const item = this.#channels.get(channelId);
+    if (!item) throw fail("notFound");
+    await this.#mute(channelId, item.guildId, seconds);
+  }
+
+  /** A channel with what the mutes mean for it. */
+  #seen(item: ChannelItem): ChannelItem {
+    const { id, parentId, guildId } = item;
+    const muted = [id, parentId, guildId].some((place) => place && this.#mutes.has(place));
+    return {
+      ...structuredClone(item),
+      muted,
+      quiet: muted || item.quiet,
+      mutedHere: this.#mutes.has(id),
+      mutedUntil: this.#mutes.get(id) ?? null,
+    };
+  }
+
   me(): User | null {
     return this.#connected ? ME : null;
   }
@@ -327,29 +361,34 @@ export class FakeEngine implements EnginePort, world.World {
         ...server,
         icon: null,
         unavailable: false,
-        unread: channels.some((item) => item.unread),
+        muted: this.#mutes.has(server.id),
+        mutedUntil: this.#mutes.get(server.id) ?? null,
+        unread: channels.some((item) => item.unread && !item.quiet),
         mentions: channels.reduce((sum, item) => sum + item.mentions, 0),
       };
     });
   }
 
   guildChannels(guildId: string): ChannelItem[] {
-    return structuredClone([...this.#channels.values()].filter((item) => item.guildId === guildId));
+    const own = [...this.#channels.values()].filter((item) => item.guildId === guildId);
+    return own.map((item) => this.#seen(item));
   }
 
   privateChannels(): ChannelItem[] {
-    return structuredClone([...this.#channels.values()].filter((item) => item.guildId === null));
+    const direct = [...this.#channels.values()].filter((item) => item.guildId === null);
+    return direct.map((item) => this.#seen(item));
   }
 
   unreadChannels(): ChannelItem[] {
-    const news = [...this.#channels.values()].filter((item) => item.unread || item.mentions > 0);
-    return structuredClone(
-      news.sort((one, other) => Number(!!one.guildId) - Number(!!other.guildId)),
-    );
+    return [...this.#channels.values()]
+      .map((item) => this.#seen(item))
+      .filter((item) => (item.unread && !item.quiet) || item.mentions > 0)
+      .sort((one, other) => Number(!!one.guildId) - Number(!!other.guildId));
   }
 
   channel(channelId: string): ChannelItem | null {
-    return structuredClone(this.#channels.get(channelId) ?? null);
+    const item = this.#channels.get(channelId);
+    return item ? this.#seen(item) : null;
   }
 
   history(channelId: string): HistoryView {

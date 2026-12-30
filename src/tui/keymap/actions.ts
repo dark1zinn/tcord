@@ -110,6 +110,11 @@ const definitions = {
   "item.open": { scope: "panes", text: msg("Open"), keys: ["enter"] },
   "item.back": { scope: "panes", text: msg("Back one step"), keys: ["escape"] },
 
+  "channel.mute": {
+    scope: "panes",
+    text: msg("Mute the marked channel or server"),
+    keys: ["z"],
+  },
   "channels.filter": { scope: "channels", text: msg("Filter the channels"), keys: ["/"] },
 
   "message.reply": { scope: "messages", text: msg("Reply"), keys: ["r"] },

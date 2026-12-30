@@ -2,7 +2,9 @@
 
 use serde::Serialize;
 
-use crate::model::{Channel, Emoji, Guild, Member, Message, Role, User};
+use crate::model::{
+    Channel, Emoji, Guild, Member, Message, PlaceSettings, Role, ThreadMember, User,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadState {
@@ -18,6 +20,17 @@ pub struct Ready {
     pub private_channels: Vec<Channel>,
     pub read_states: Vec<ReadState>,
     pub users: Vec<User>,
+    pub preferences: Preferences,
+}
+
+/// What the user wants to hear about.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Preferences {
+    pub places: Vec<PlaceSettings>,
+    /// [Discord's notification settings flags](https://docs.discord.food/resources/user-settings#notification-settings-flags).
+    pub flags: u64,
+    /// People the user blocked or ignores.
+    pub ignored: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -106,11 +119,22 @@ pub enum GatewayEvent {
         guild_id: Option<String>,
         parent_id: Option<String>,
     },
-    /// The signed-in user joined (`true`) or left (`false`) a thread.
+    /// The signed-in user joined (`true`) or left (`false`) a thread, or changed its settings.
     ThreadMembership {
         thread_id: String,
         guild_id: Option<String>,
         joined: bool,
+        /// `None` when they did not change.
+        member: Option<ThreadMember>,
+    },
+    /// Mutes and levels of a server, or of the direct messages.
+    PlaceSettings(Box<PlaceSettings>),
+    /// See [`Preferences::flags`].
+    NotificationFlags(u64),
+    /// The user blocked or ignored somebody, or stopped to.
+    Ignored {
+        user_id: String,
+        ignored: bool,
     },
     /// Replaces the known active threads of the listed parents (or the whole guild).
     ThreadListSync {

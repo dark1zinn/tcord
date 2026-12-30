@@ -2,6 +2,7 @@
 
 pub(crate) mod client;
 mod messages;
+mod notifications;
 mod ratelimit;
 mod threads;
 

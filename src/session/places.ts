@@ -42,6 +42,10 @@ export class Places {
   }
 }
 
+/** Whether something there is meant for the user. */
+export const hasNews = ({ unread, quiet, mentions }: ChannelItem): boolean =>
+  mentions > 0 || (unread && !quiet);
+
 /** Message ids grow with time. */
 const age = (item: ChannelItem): bigint => BigInt(item.lastMessageId ?? 0);
 

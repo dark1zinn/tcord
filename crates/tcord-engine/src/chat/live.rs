@@ -2,10 +2,11 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
 
 use super::changes::Change;
 use super::store::ChatStore;
@@ -24,6 +25,9 @@ const CHANGE_BUFFER: usize = 4096;
 /// Most changes handed over at once.
 const CHANGE_BATCH: usize = 256;
 const HISTORY_PAGE: u32 = 50;
+/// How often to look for mutes that ended. No timer for each: they stand still while the computer
+/// sleeps.
+const MUTES_EVERY: Duration = Duration::from_secs(30);
 
 /// What [`Chat::load_threads`] fetched. The threads themselves are in the model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -69,6 +73,8 @@ impl Shared {
     }
 
     async fn pump(&self) {
+        let mut mutes = tokio::time::interval(MUTES_EVERY);
+        mutes.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             let typing_ends = self.store().typing_ends();
             let typing_ended = async {
@@ -83,6 +89,7 @@ impl Shared {
                     None => break,
                 },
                 _ = typing_ended => self.update(|store| store.expire_typing(Instant::now())),
+                _ = mutes.tick() => self.update(|store| store.expire_mutes(Timestamp::now())),
             }
         }
         // The connection is over for good. Without a session its data has to go as well.
@@ -189,12 +196,10 @@ impl Chat {
     }
 
     fn set_status(&self, status: ConnectionStatus) {
-        let event = GatewayEvent::Status {
+        self.apply(GatewayEvent::Status {
             status,
             retry_in: None,
-        };
-        self.shared
-            .update(|store| store.apply(event, Instant::now()));
+        });
     }
 
     fn set_pump(&self, pump: Option<JoinHandle<()>>) {
@@ -374,9 +379,7 @@ impl Chat {
             .session()
             .edit_message(channel_id, message_id, content)
             .await?;
-        let event = GatewayEvent::MessageUpdate(Box::new(edited));
-        self.shared
-            .update(|store| store.apply(event, Instant::now()));
+        self.apply(GatewayEvent::MessageUpdate(Box::new(edited)));
         Ok(())
     }
 
@@ -400,6 +403,42 @@ impl Chat {
         if news {
             self.session().ack_message(channel_id, message_id).await?;
         }
+        Ok(())
+    }
+
+    fn apply(&self, event: GatewayEvent) {
+        self.shared
+            .update(|store| store.apply(event, Instant::now()));
+    }
+
+    /// Mute a server for `seconds` (-1 for good), or with `None`
+    /// hear from it again. It applies in every Discord app.
+    pub async fn mute_guild(&self, guild_id: &str, seconds: Option<i64>) -> Result<()> {
+        let place = self.session().mute_guild(guild_id, seconds).await?;
+        self.apply(GatewayEvent::PlaceSettings(Box::new(place)));
+        Ok(())
+    }
+
+    /// Like [`Self::mute_guild`] for a channel, category, conversation or joined thread.
+    pub async fn mute_channel(&self, channel_id: &str, seconds: Option<i64>) -> Result<()> {
+        let item = self.read(|store| store.channel(channel_id));
+        let channel = item.ok_or(EngineError::NotFound)?.channel;
+        let guild_id = channel.guild_id;
+        if channel.kind.is_thread() {
+            let member = self.session().mute_thread(channel_id, seconds).await?;
+            self.apply(GatewayEvent::ThreadMembership {
+                thread_id: channel.id,
+                guild_id,
+                joined: true,
+                member,
+            });
+            return Ok(());
+        }
+        let place = self
+            .session()
+            .mute_channel(guild_id.as_deref(), channel_id, seconds)
+            .await?;
+        self.apply(GatewayEvent::PlaceSettings(Box::new(place)));
         Ok(())
     }
 

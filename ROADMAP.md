@@ -25,11 +25,18 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Newer message layouts (Components V2), with buttons and menus as text
 - [x] Polls and reaction counts, also while they change
 
+## M2. Know what needs me
+
+- [x] Unread divider, next unread across servers, drafts and the last channel after a restart
+- [x] Mute settings: respected everywhere, and changed from Tcord
+- [ ] Inbox with mentions, unread channels and threads; mark as unread
+- [ ] Desktop notifications
+- [ ] Better quick switcher, and a checklist against the official app
+
 ## Next
 
 | Milestone | Scope |
 |---|---|
-| **M2. Know what needs me** | Mute settings, notifications, inbox, unread divider, next activity across servers |
 | **M3. Answer properly** | Uploads, reactions, completion, slow mode and permissions in the composer, sending after being offline |
 | **M4. Find things and people** | Search, pins, profiles, member and thread panels |
 | **M5. 1.0** | A line-by-line mode for screen readers, Sixel and iTerm2 checks, macOS and Linux packages |

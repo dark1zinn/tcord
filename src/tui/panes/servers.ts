@@ -15,6 +15,7 @@ interface Entry {
   icon: string | null;
   unread: boolean;
   mentions: number;
+  muted: boolean;
   unavailable: boolean;
 }
 
@@ -42,6 +43,7 @@ export class Servers {
         icon: null,
         unread: direct.length > 0,
         mentions: direct.reduce((sum, { mentions }) => sum + mentions, 0),
+        muted: false,
         unavailable: false,
       },
       ...view.guilds,
@@ -68,7 +70,7 @@ export class Servers {
 
   /** `listed` is the server whose channels are on screen. */
   paint(canvas: Canvas, rect: Rect, focused: boolean, listed: Place): void {
-    const { pictures, settings } = this.#host;
+    const { pictures, settings, glyphs } = this.#host;
     canvas.fill(rect, "surface");
     paintTitle(canvas, rect, t("Servers"), focused);
     const entries = this.#entries;
@@ -94,7 +96,9 @@ export class Servers {
         }
         const name = entry.unavailable ? `${entry.name} (${t("unavailable")})` : entry.name;
         const quiet = !entry.unread && entry.mentions === 0 && entry.id !== listed;
-        canvas.text(x, row.y, truncate(name, rect.x + rect.w - x - 1), quiet ? "muted" : "text", {
+        let right = rect.x + rect.w - 1;
+        if (entry.muted) right = canvas.textRight(right, row.y, glyphs.muted, "muted") - 1;
+        canvas.text(x, row.y, truncate(name, right - x), quiet ? "muted" : "text", {
           bold: entry.unread || entry.mentions > 0,
           underline: entry.id === listed,
         });

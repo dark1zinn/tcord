@@ -1,8 +1,6 @@
 //! Lenient reading of Discord's JSON: a field with an unexpected type counts as missing and a
 //! broken list entry is skipped, so one odd value never hides a whole server.
 
-use std::collections::HashMap;
-
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serializer};
 
@@ -122,11 +120,6 @@ pub(crate) fn required_link<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<String, D::Error> {
     link(deserializer)?.ok_or_else(|| serde::de::Error::custom("not a web address"))
-}
-
-/// Whether the field holds an object, whatever is in it.
-pub(crate) fn is_object<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    Ok(optional::<D, HashMap<String, IgnoredAny>>(deserializer)?.is_some())
 }
 
 /// Permission bit sets are decimal strings since API v8 (older payloads use numbers).

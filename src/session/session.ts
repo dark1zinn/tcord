@@ -303,6 +303,21 @@ export class Session {
     this.#engine.markRead(channel.id, newest).catch(this.#log("mark read"));
   }
 
+  /**
+   * Mute a server or channel for some seconds, or with `Infinity` until the user ends it. Null ends
+   * it. Returns whether that worked.
+   */
+  async mute(kind: "server" | "channel", id: string, seconds: number | null): Promise<boolean> {
+    try {
+      if (kind === "server") await this.#engine.muteGuild(id, seconds);
+      else await this.#engine.muteChannel(id, seconds);
+      return true;
+    } catch (error) {
+      this.#tell(error);
+      return false;
+    }
+  }
+
   // ----- writing -----------------------------------------------------------------------------
 
   /** For failures the user need not know about. */

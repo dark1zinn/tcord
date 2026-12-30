@@ -125,6 +125,9 @@ msgstr "Compacto"
 msgid "Connecting to Discord…"
 msgstr "Conectando con Discord…"
 
+msgid "Conversations are muted one by one."
+msgstr "Las conversaciones se silencian una a una."
+
 msgid "Copied."
 msgstr "Copiado."
 
@@ -206,6 +209,9 @@ msgstr "Correo"
 msgid "Email or phone number"
 msgstr "Correo o número de teléfono"
 
+msgid "End the mute"
+msgstr "Quitar el silencio"
+
 msgid "Enter the code."
 msgstr "Introduce el código."
 
@@ -220,6 +226,21 @@ msgstr "Caduca en {time}. Aparecerá otro código por sí solo."
 
 msgid "Filter the channels"
 msgstr "Filtrar los canales"
+
+msgid "For 1 hour"
+msgstr "Durante 1 hora"
+
+msgid "For 15 minutes"
+msgstr "Durante 15 minutos"
+
+msgid "For 24 hours"
+msgstr "Durante 24 horas"
+
+msgid "For 3 hours"
+msgstr "Durante 3 horas"
+
+msgid "For 8 hours"
+msgstr "Durante 8 horas"
 
 msgid "Forward"
 msgstr "Adelante"
@@ -400,6 +421,12 @@ msgstr "Bajar"
 
 msgid "Move up"
 msgstr "Subir"
+
+msgid "Mute the marked channel or server"
+msgstr "Silenciar el canal o servidor marcado"
+
+msgid "Mute {name}"
+msgstr "Silenciar {name}"
 
 msgid "Navigation"
 msgstr "Navegación"
@@ -719,6 +746,9 @@ msgstr "Ajustes desconocidos ignorados: {keys}"
 msgid "Unnamed conversation"
 msgstr "Conversación sin nombre"
 
+msgid "Until I turn it back on"
+msgstr "Hasta que lo reactive"
+
 msgid "Use its buttons and menus"
 msgstr "Usar sus botones y menús"
 
@@ -910,6 +940,12 @@ msgstr "mensajes"
 
 msgid "move"
 msgstr "mover"
+
+msgid "mute"
+msgstr "silenciar"
+
+msgid "muted until {time}"
+msgstr "en silencio hasta {time}"
 
 msgid "new line"
 msgstr "línea nueva"
@@ -1155,6 +1191,12 @@ msgstr "{a} está escribiendo…"
 
 msgid "{keys} quits Tcord."
 msgstr "{keys} cierra Tcord."
+
+msgid "{name} is muted."
+msgstr "{name} está en silencio."
+
+msgid "{name} is no longer muted."
+msgstr "{name} ya no está en silencio."
 
 msgid "{n} day ago"
 msgid_plural "{n} days ago"

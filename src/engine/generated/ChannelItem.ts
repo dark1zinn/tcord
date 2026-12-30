@@ -7,7 +7,27 @@ export type ChannelItem = {
 /**
  * The name, or the people of a direct message.
  */
-title: string, unread: boolean, mentions: number, 
+title: string, 
+/**
+ * It has messages the user has not seen, whether they care or not: see `quiet`.
+ */
+unread: boolean, mentions: number, 
+/**
+ * Only mentions count as news here.
+ */
+quiet: boolean, 
+/**
+ * The channel, or something it is in, is muted.
+ */
+muted: boolean, 
+/**
+ * The channel itself is muted.
+ */
+mutedHere: boolean, 
+/**
+ * When its own mute ends by itself.
+ */
+mutedUntil: number | null, 
 /**
  * The newest message the user has seen, if any.
  */

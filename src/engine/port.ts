@@ -99,6 +99,13 @@ export interface EnginePort {
   delete(channelId: string, messageId: string): Promise<void>;
   /** Everything up to `messageId` was seen. */
   markRead(channelId: string, messageId: string): Promise<void>;
+  /**
+   * Mute a server for some seconds, or with `Infinity` until the user ends it. Null ends it. It
+   * applies in every Discord app.
+   */
+  muteGuild(guildId: string, seconds: number | null): Promise<void>;
+  /** Like `muteGuild` for a channel, category, conversation or joined thread. */
+  muteChannel(channelId: string, seconds: number | null): Promise<void>;
   /** Tell others that the user is typing. */
   typing(channelId: string): Promise<void>;
   prepareImage(request: ImageRequest): Promise<PreparedImage>;

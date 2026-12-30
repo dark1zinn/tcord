@@ -7,7 +7,7 @@ import type { Reaction } from "../engine/generated/Reaction.ts";
 import { emojiText } from "./component.ts";
 import { lineWidth, type Row, type Span } from "./line.ts";
 import { type Page, textRow } from "./page.ts";
-import { clockTime, dayLabel } from "./time.ts";
+import { dayAndTime } from "./time.ts";
 
 const BAR = 10;
 
@@ -76,7 +76,7 @@ export function pollRows(poll: Poll, page: Page): Row[] {
     const shown = numbers + 2 <= page.width ? votes : votes.slice(-1);
     if (shown.length > 0) rows.push(textRow({ text: "  " }, ...shown));
   });
-  const when = ends === null ? "" : `${dayLabel(ends, now)} ${clockTime(ends, clock)}`;
+  const when = ends === null ? "" : dayAndTime(ends, now, clock);
   const facts = [
     counted ? tn("{n} vote", "{n} votes", total) : t("the votes are not known"),
     over ? t("ended") : when && t("ends {time}", { time: when }),

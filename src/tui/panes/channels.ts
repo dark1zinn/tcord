@@ -2,7 +2,7 @@
 import { t } from "../../core/i18n.ts";
 import { fold, fuzzy, truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
-import { inOrder } from "../../session/places.ts";
+import { hasNews, inOrder } from "../../session/places.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import { TextInput } from "../input.ts";
 import type { Key } from "../keymap/keys.ts";
@@ -118,8 +118,7 @@ export class Channels {
       rows.push({ kind: "label", text: t("UNREAD") });
       rows.push(...news.map((item): Row => ({ kind: "news", item })), { kind: "rule" });
     }
-    const matters = (item: ChannelItem): boolean =>
-      item.unread || item.mentions > 0 || item.id === openId;
+    const matters = (item: ChannelItem): boolean => hasNews(item) || item.id === openId;
     /** Whether the category above is folded. */
     let isFolded = false;
     let forum: ChannelItem | null = null;
@@ -159,6 +158,13 @@ export class Channels {
       .filter((index) => keyOf(rows[index]!) !== null)
       .sort((one, other) => Math.abs(one - this.#cursorAt) - Math.abs(other - this.#cursorAt));
     return nearest[0] ?? -1;
+  }
+
+  /** The channel or category that is marked. */
+  get marked(): ChannelItem | null {
+    const rows = this.#rows;
+    const row = rows[this.#at(rows)];
+    return row && "item" in row ? row.item : null;
   }
 
   // ----- keys --------------------------------------------------------------------------------
@@ -341,9 +347,10 @@ export class Channels {
       }
       case "category": {
         const mark = row.isOpen ? glyphs.expanded : glyphs.collapsed;
-        canvas.text(x + 1, y, `${mark} ${truncate(row.item.title, w - 4)}`, "muted", {
+        canvas.text(x + 1, y, `${mark} ${truncate(row.item.title, w - 6)}`, "muted", {
           bold: true,
         });
+        if (row.item.mutedHere) canvas.textRight(right, y, glyphs.muted, "muted");
         return;
       }
       case "news": {
@@ -368,11 +375,12 @@ export class Channels {
     const { x, y, w } = line;
     let right = x + w - 1;
     const isOpen = item.id === session.view.channel?.id;
-    const hasNews = item.unread || item.mentions > 0;
-    if (hasNews) canvas.text(x + 1, y, glyphs.unread, "text", { bold: true });
+    const isNews = hasNews(item);
+    if (isNews) canvas.text(x + 1, y, glyphs.unread, "text", { bold: true });
     if (item.mentions > 0) {
       right = canvas.textRight(right, y, badge(item.mentions), "mention", { bold: true }) - 1;
     }
+    if (item.mutedHere) right = canvas.textRight(right, y, glyphs.muted, "muted") - 1;
     if (session.drafts.has(item.id)) right = canvas.textRight(right, y, glyphs.draft, "accent") - 1;
     let left = x + 3 + 2 * depth;
     if (item.guildId !== null) {
@@ -382,8 +390,8 @@ export class Channels {
       left += width(icon) + 1;
     }
     const title = item.title || t("Unnamed conversation");
-    canvas.text(left, y, truncate(title, right - left), hasNews || isOpen ? "text" : "muted", {
-      bold: hasNews,
+    canvas.text(left, y, truncate(title, right - left), isNews || isOpen ? "text" : "muted", {
+      bold: isNews,
       underline: isOpen,
     });
   }

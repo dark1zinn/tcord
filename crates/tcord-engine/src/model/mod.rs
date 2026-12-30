@@ -7,6 +7,7 @@ pub(crate) mod de;
 mod emoji;
 mod guild;
 mod message;
+mod notify;
 mod poll;
 mod reaction;
 mod user;
@@ -25,6 +26,7 @@ pub use message::{
     Attachment, Call, Embed, EmbedAuthor, EmbedField, EmbedMedia, Message, MessageReference,
     Origin, Snapshot, Sticker, Subscription,
 };
+pub use notify::{ChannelOverride, Level, Mute, PlaceSettings, ThreadMember};
 pub use poll::{Poll, PollAnswer};
 pub use reaction::Reaction;
 pub(crate) use reaction::react;

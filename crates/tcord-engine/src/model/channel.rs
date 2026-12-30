@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Timestamp, User, de};
+use super::{ThreadMember, Timestamp, User, de};
 use crate::error::Result;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -155,12 +155,17 @@ pub struct Channel {
     pub thread_metadata: Option<ThreadMetadata>,
     #[serde(default, deserialize_with = "de::optional")]
     pub message_count: Option<u32>,
-    /// Whether the signed-in user is a member of this thread.
+    /// The signed-in user's settings for this thread, if they are a member.
     #[serde(
         rename(deserialize = "member"),
         default,
-        deserialize_with = "de::is_object"
+        deserialize_with = "ThreadMember::read",
+        skip_serializing
     )]
+    #[cfg_attr(test, ts(skip))]
+    pub membership: Option<ThreadMember>,
+    /// Whether the signed-in user is a member of this thread.
+    #[serde(skip_deserializing)]
     pub joined: bool,
 }
 
@@ -181,6 +186,7 @@ impl Channel {
         if self.guild_id.is_none() {
             self.guild_id = guild_id.map(str::to_owned);
         }
+        self.joined |= self.membership.is_some();
         for id in std::mem::take(&mut self.recipient_ids) {
             if let Some(user) = users.iter().find(|user| user.id == id) {
                 self.recipients.push(user.clone());

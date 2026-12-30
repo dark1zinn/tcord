@@ -68,6 +68,10 @@ function relative(seconds: number): string {
     : tn("in {n} second", "in {n} seconds", whole);
 }
 
+/** Such as `Today 16:30`. */
+export const dayAndTime = (milliseconds: number, now: number, clock: Clock): string =>
+  `${dayLabel(milliseconds, now)} ${clockTime(milliseconds, clock)}`;
+
 /** Discord's `<t:…:style>`; null for a time no calendar has. */
 export function timestamp(
   seconds: number,

@@ -1,16 +1,18 @@
 //! Turns dispatch payloads into [`GatewayEvent`]s.
 
-use serde::Deserialize;
-use serde::de::IgnoredAny;
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
 use super::connection::{Outcome, Socket};
-use super::event::{ConnectionStatus, GatewayEvent, ReadState, Ready};
+use super::event::{ConnectionStatus, GatewayEvent, Preferences, ReadState, Ready};
 use super::supervisor::Runner;
 use crate::error::{EngineError, Result};
 use crate::limits::resume_allowed;
-use crate::model::{Channel, Emoji, Member, Message, RawGuild, Role, User, de};
+use crate::model::{
+    Channel, Emoji, Member, Message, PlaceSettings, RawGuild, Role, ThreadMember, User, de,
+};
 
 impl Runner {
     /// Handle a dispatch. Returns an outcome only when the connection must end.
@@ -209,7 +211,10 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                 .map(|thread| {
                     let mut thread = thread.resolve(Some(&sync.guild_id), &[]);
                     // `members` lists the signed-in user's memberships separately.
-                    thread.joined |= sync.members.iter().any(|member| member.id == thread.id);
+                    if let Some(own) = sync.members.iter().find(|own| own.id == thread.id) {
+                        thread.joined = true;
+                        thread.membership = Some(own.member.clone());
+                    }
                     thread
                 })
                 .collect();
@@ -221,11 +226,12 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
         }
         // Always about the signed-in user (e.g. after joining or unarchiving).
         "THREAD_MEMBER_UPDATE" => {
-            let thread: Deleted = read(data)?;
+            let own: OwnMembership = read(data)?;
             GatewayEvent::ThreadMembership {
-                thread_id: thread.id,
-                guild_id: thread.guild_id,
+                thread_id: own.id,
+                guild_id: own.guild_id,
                 joined: true,
+                member: Some(own.member),
             }
         }
         "THREAD_MEMBERS_UPDATE" => {
@@ -239,6 +245,7 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                 thread_id: update.id,
                 guild_id: update.guild_id,
                 joined,
+                member: None,
             }
         }
         "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" => {
@@ -270,6 +277,21 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                 role_id: deleted.role_id,
             }
         }
+        "USER_GUILD_SETTINGS_UPDATE" => GatewayEvent::PlaceSettings(Box::new(read(data)?)),
+        "NOTIFICATION_SETTINGS_UPDATE" => {
+            GatewayEvent::NotificationFlags(read::<NotificationSettings>(data)?.flags)
+        }
+        "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => {
+            let relationship: Relationship = read(data)?;
+            GatewayEvent::Ignored {
+                ignored: relationship.is_ignored()?,
+                user_id: relationship.id,
+            }
+        }
+        "RELATIONSHIP_REMOVE" => GatewayEvent::Ignored {
+            user_id: read::<Relationship>(data)?.id,
+            ignored: false,
+        },
         _ => return None,
     };
     Some(vec![event])
@@ -377,14 +399,45 @@ struct ThreadSync {
     #[serde(default, deserialize_with = "de::list")]
     threads: Vec<Channel>,
     #[serde(default, deserialize_with = "de::list")]
-    members: Vec<ThreadMember>,
+    members: Vec<OwnMembership>,
 }
 
 #[derive(Deserialize)]
-struct ThreadMember {
+struct OwnMembership {
     /// The thread, not the user.
     #[serde(deserialize_with = "de::id")]
     id: String,
+    #[serde(default, deserialize_with = "de::text")]
+    guild_id: Option<String>,
+    #[serde(flatten)]
+    member: ThreadMember,
+}
+
+#[derive(Default, Deserialize)]
+struct NotificationSettings {
+    #[serde(default, deserialize_with = "de::or_default")]
+    flags: u64,
+}
+
+#[derive(Deserialize)]
+struct Relationship {
+    #[serde(deserialize_with = "de::id")]
+    id: String,
+    #[serde(rename = "type", default, deserialize_with = "de::optional")]
+    kind: Option<u8>,
+    #[serde(default, deserialize_with = "de::optional")]
+    user_ignored: Option<bool>,
+}
+
+impl Relationship {
+    /// `None` when the payload does not say it.
+    fn is_ignored(&self) -> Option<bool> {
+        const BLOCKED: u8 = 2;
+        if self.kind == Some(BLOCKED) {
+            return Some(true);
+        }
+        self.user_ignored.or(self.kind.map(|_| false))
+    }
 }
 
 #[derive(Deserialize)]
@@ -451,24 +504,27 @@ struct RawReady {
     merged_members: Vec<Option<Vec<Member>>>,
     #[serde(default, deserialize_with = "de::list")]
     private_channels: Vec<Channel>,
+    #[serde(default, deserialize_with = "entries")]
+    read_state: Vec<RawReadState>,
+    #[serde(default, deserialize_with = "entries")]
+    user_guild_settings: Vec<PlaceSettings>,
     #[serde(default, deserialize_with = "de::or_default")]
-    read_state: RawReadStates,
+    notification_settings: NotificationSettings,
+    #[serde(default, deserialize_with = "de::list")]
+    relationships: Vec<Relationship>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum RawReadStates {
-    Versioned {
-        #[serde(default, deserialize_with = "de::list")]
-        entries: Vec<RawReadState>,
-    },
-    Plain(Vec<RawReadState>),
-}
-
-impl Default for RawReadStates {
-    fn default() -> Self {
-        Self::Plain(Vec::new())
-    }
+/// A list, or an object that has it as `entries` beside a version.
+fn entries<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let list = match Value::deserialize(deserializer)? {
+        Value::Object(mut versioned) => versioned.remove("entries").unwrap_or_default(),
+        list => list,
+    };
+    Ok(de::list(list).unwrap_or_default())
 }
 
 #[derive(Deserialize)]
@@ -500,17 +556,26 @@ impl RawReady {
                 Some(guild)
             })
             .collect();
-        let read_states = match self.read_state {
-            RawReadStates::Versioned { entries } | RawReadStates::Plain(entries) => entries,
-        };
+        let ignored = self
+            .relationships
+            .into_iter()
+            .filter(|relationship| relationship.is_ignored() == Some(true))
+            .map(|relationship| relationship.id)
+            .collect();
         Ready {
+            preferences: Preferences {
+                places: self.user_guild_settings,
+                flags: self.notification_settings.flags,
+                ignored,
+            },
             guilds,
             private_channels: self
                 .private_channels
                 .into_iter()
                 .map(|channel| channel.resolve(None, &users))
                 .collect(),
-            read_states: read_states
+            read_states: self
+                .read_state
                 .into_iter()
                 .filter(|state| state.read_state_type == 0)
                 .map(|state| ReadState {
@@ -537,6 +602,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::model::Level;
 
     fn decoded(kind: &str, data: &Value) -> Vec<GatewayEvent> {
         let text = data.to_string();
@@ -581,6 +647,43 @@ mod tests {
                 reaction("2", "🎉", true)
             ]
         );
+    }
+
+    #[test]
+    fn preferences_come_with_ready_in_both_shapes() {
+        let settings = json!([{"guild_id": null, "muted": false}, {"guild_id": 7, "muted": true,
+            "mute_config": {"end_time": null}, "message_notifications": 1, "channel_overrides": [
+                {"channel_id": "8", "muted": true, "message_notifications": 3}, "odd"]}]);
+        let mut payload = json!({"user": {"id": "1", "username": "me"},
+            "user_guild_settings": settings, "notification_settings": {"flags": 16},
+            "relationships": [{"id": "3", "type": 2}, {"id": "4", "type": 1, "user_ignored": true},
+                {"id": "5", "type": 1, "user_ignored": false}]});
+        let plain = parse_ready(&payload).unwrap().preferences;
+        assert_eq!((plain.flags, plain.ignored.len()), (16, 2));
+        let guild = &plain.places[1];
+        assert_eq!(
+            (guild.guild_id.as_deref(), guild.level),
+            (Some("7"), Some(Level::Mentions))
+        );
+        assert!(guild.mute.is_some() && plain.places[0].mute.is_none());
+        assert_eq!(guild.overrides["8"].level, None);
+        payload["user_guild_settings"] = json!({"entries": settings, "partial": false});
+        assert_eq!(parse_ready(&payload).unwrap().preferences, plain);
+    }
+
+    #[test]
+    fn blocking_and_unblocking_is_noticed() {
+        let ignored = |kind: &str, data: Value| match decoded(kind, &data).pop() {
+            Some(GatewayEvent::Ignored { ignored, .. }) => Some(ignored),
+            _ => None,
+        };
+        let block = json!({"id": "2", "type": 2, "user_ignored": false});
+        assert_eq!(ignored("RELATIONSHIP_ADD", block.clone()), Some(true));
+        assert_eq!(ignored("RELATIONSHIP_REMOVE", block), Some(false));
+        let nickname = json!({"id": "2", "nickname": "Al"});
+        assert_eq!(ignored("RELATIONSHIP_UPDATE", nickname), None);
+        let ignore = json!({"id": "2", "type": 1, "user_ignored": true});
+        assert_eq!(ignored("RELATIONSHIP_UPDATE", ignore), Some(true));
     }
 
     #[test]

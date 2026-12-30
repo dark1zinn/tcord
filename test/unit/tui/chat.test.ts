@@ -123,6 +123,34 @@ describe("the channel list", () => {
     expect(tcord.row("━ ")).toContain("━ #tcord-dev ━");
   });
 
+  test("channels, conversations and servers can be muted", async () => {
+    await using tcord = await inGeneral({ width: 140 });
+    tcord.engine.receive(QUIET, "2000", "chatter");
+    await tcord.shows("UNREAD");
+    tcord.press("alt+c", "G", "z");
+    await tcord.shows("Mute #quiet", "For 15 minutes", "Until I turn it back on");
+    expect(tcord.text).not.toContain("End the mute");
+    tcord.click("Until I turn it back on");
+    await tcord.shows("#quiet is muted.");
+    await tcord.hides("UNREAD");
+    expect(tcord.row("# quiet")).toMatch(/# quiet +-/);
+    // A mention gets through.
+    tcord.engine.receive(QUIET, "2001", "you!", true);
+    await tcord.shows("UNREAD", "@1");
+    tcord.press("alt+s", "G", "z", "enter");
+    await tcord.shows("Workshop is muted.");
+    await tcord.until("the mark", () => /Workshop +- *│/.test(tcord.text));
+    tcord.press("z");
+    await tcord.shows("End the mute", "muted until Today");
+    tcord.press("enter");
+    await tcord.shows("Workshop is no longer muted.");
+    tcord.press("g", "g", "z");
+    expect(tcord.text).toContain("Conversations are muted one by one.");
+    // In the messages it is about the open channel.
+    tcord.press("alt+3", "z");
+    expect(tcord.text).toContain("Mute #general");
+  });
+
   test("explains what cannot be opened", async () => {
     await using tcord = await inGeneral({
       engine: extra,
@@ -594,7 +622,7 @@ describe("writing", () => {
 
   test("a letter outside of the box says once how to write", async () => {
     await using tcord = await inGeneral();
-    tcord.press("z");
+    tcord.press("x");
     expect(tcord.text).toContain("Press i to write a message.");
   });
 

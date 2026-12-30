@@ -114,7 +114,15 @@ describe.each(engines)("%s engine", (_, start) => {
     await until("a reset", () => seen("reset"));
     expect(engine.me()?.username).toBe("me");
     expect(engine.guilds()).toEqual([
-      { ...GUILD, icon: null, unavailable: false, unread: false, mentions: 0 },
+      {
+        ...GUILD,
+        icon: null,
+        unavailable: false,
+        unread: false,
+        mentions: 0,
+        muted: false,
+        mutedUntil: null,
+      },
     ]);
     const channels = engine.guildChannels(GUILD.id);
     expect(channels.map((channel) => channel.title)).toEqual(["general", "quiet"]);
@@ -152,6 +160,44 @@ describe.each(engines)("%s engine", (_, start) => {
     await engine.markRead(DIRECT, "2002");
     expect(engine.channel(DIRECT)).toMatchObject({ unread: false, lastReadId: "2002" });
     expect(engine.unreadChannels()).toHaveLength(2);
+  });
+
+  test("what is muted is news only when it mentions the user", async () => {
+    await signIn();
+    const news = (): string[] => engine.unreadChannels().map(({ id }) => id);
+    discord.receive(QUIET, "2000", "chatter");
+    discord.receive(DIRECT, "2001", "hi");
+    await until("both", () => news().length === 2);
+    await engine.muteChannel(QUIET, Infinity);
+    expect(engine.channel(QUIET)).toMatchObject({
+      unread: true,
+      quiet: true,
+      muted: true,
+      mutedHere: true,
+      mutedUntil: null,
+    });
+    expect(engine.guilds()).toMatchObject([{ unread: false, muted: false }]);
+    expect(news()).toEqual([DIRECT]);
+    await until("the change", () =>
+      changes.some((change) => change.type === "channels" && change.guildId === GUILD.id),
+    );
+    await engine.muteChannel(DIRECT, Infinity);
+    discord.receive(DIRECT, "2002", "still there?");
+    discord.receive(QUIET, "2003", "you!", true);
+    await until("the mention", () => engine.channel(QUIET)?.mentions === 1);
+    expect(engine.channel(DIRECT)?.mentions).toBe(1);
+    expect(news()).toEqual([DIRECT, QUIET]);
+    await engine.muteChannel(QUIET, null);
+    expect(engine.channel(QUIET)).toMatchObject({ quiet: false, muted: false });
+
+    const before = Date.now();
+    await engine.muteGuild(GUILD.id, 3600);
+    const [guild] = engine.guilds();
+    expect(guild).toMatchObject({ muted: true, unread: false, mentions: 1 });
+    // Discord counts in whole seconds.
+    expect(Math.abs((guild?.mutedUntil ?? 0) - before - 3_600_000)).toBeLessThan(3000);
+    expect(engine.channel(GENERAL)).toMatchObject({ muted: true, mutedHere: false });
+    expect(await failure(engine.muteChannel("404", 60))).toBe("notFound");
   });
 
   test("a history loads page by page", async () => {

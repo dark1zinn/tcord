@@ -17,6 +17,7 @@ const unicode = {
   image: "▣",
   file: "▤",
   draft: "✎",
+  muted: "-",
   unread: "●",
   offline: "○",
   marker: "▌",
@@ -79,6 +80,7 @@ const nerd: Glyphs = {
   image: "\uf03e",
   file: "\uf15b",
   draft: "\uf040",
+  muted: "\uf1f6",
 };
 
 export const GLYPHS = { ascii, unicode, nerd };

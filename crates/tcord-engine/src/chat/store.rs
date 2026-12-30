@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use super::attention::{Attention, Rules, end_mute};
 use super::changes::Change;
 use super::history::{Entry, History};
 use super::mentions::mentioned;
@@ -15,7 +16,14 @@ use super::view::{
     ChannelItem, ChatMessage, GuildItem, HistoryView, NameKind, NameRef, SendState, TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
-use crate::model::{Channel, ChannelKind, Guild, Member, Message, Role, User, react};
+use crate::model::{
+    Channel, ChannelKind, Guild, Level, Member, Message, Role, Timestamp, User, react,
+};
+
+/// Discord's number for the message "… left the group".
+const LEFT_GROUP: u8 = 2;
+/// Its number for the result of a poll, sent in the name of whoever asked.
+const POLL_RESULT: u8 = 46;
 
 /// Discord repeats a typing event at least this often while someone types.
 const TYPING_FOR: Duration = Duration::from_secs(10);
@@ -59,6 +67,7 @@ pub struct ChatStore {
     /// Members already asked for, by server and user.
     requested_members: HashSet<(String, String)>,
     read_marks: HashMap<String, ReadMark>,
+    attention: Attention,
     histories: HashMap<String, History>,
     /// Channels with a history, least recently used first.
     recent: Vec<String>,
@@ -93,6 +102,7 @@ impl ChatStore {
             .collect();
         self.users.insert(ready.user.id.clone(), ready.user.clone());
         self.me = Some(ready.user);
+        self.attention = Attention::new(ready.preferences);
         for guild in ready.guilds {
             self.put_guild(guild);
         }
@@ -152,6 +162,7 @@ impl ChatStore {
                     guild.roles = previous.roles;
                 }
                 guild.me = guild.me.or(previous.me);
+                guild.default_level = guild.default_level.or(previous.default_level);
             }
             None => self.guild_order.push(id.clone()),
         }
@@ -178,7 +189,12 @@ impl ChatStore {
         });
     }
 
-    fn put_channel(&mut self, channel: Channel) {
+    fn put_channel(&mut self, mut channel: Channel) {
+        if channel.joined && channel.membership.is_none() {
+            // Most payloads leave it out.
+            let previous = self.channels.get(&channel.id);
+            channel.membership = previous.and_then(|previous| previous.membership.clone());
+        }
         for user in &channel.recipients {
             self.users
                 .entry(user.id.clone())
@@ -263,7 +279,11 @@ impl ChatStore {
             .filter_map(|id| self.guilds.get(id))
             .map(|guild| {
                 let (unread, mentions) = self.guild_badge(&guild.id);
+                let place = self.attention.place(Some(&guild.id));
+                let mute = place.and_then(|place| place.mute.as_ref());
                 GuildItem {
+                    muted: mute.is_some(),
+                    muted_until: mute.and_then(|mute| mute.until),
                     id: guild.id.clone(),
                     name: guild.name.clone(),
                     icon: guild.icon.clone(),
@@ -370,7 +390,12 @@ impl ChatStore {
         };
         // Unknown permissions count as granted; Discord has the last word anyway.
         let allowed = |bit: u64| permissions.is_none_or(|permissions| permissions & bit != 0);
+        let rules = self.rules(channel);
         ChannelItem {
+            quiet: rules.quiet,
+            muted: rules.muted,
+            muted_here: rules.own_mute.is_some(),
+            muted_until: rules.own_mute.and_then(|mute| mute.until),
             title: self.title(channel),
             unread: self.is_unread(&channel.id),
             mentions: self.mention_count(&channel.id),
@@ -479,15 +504,32 @@ impl ChatStore {
             .filter(|channel| !channel.kind.is_thread() || channel.joined)
     }
 
-    /// The channels that are unread or have mentions and can be seen, with both.
+    /// What the user wants to hear from a channel.
+    fn rules(&self, channel: &Channel) -> Rules {
+        let parent = |channel: &Channel| self.channels.get(channel.parent_id.as_deref()?);
+        // A thread is in a channel, and that may be in a category.
+        let above: Vec<&Channel> = parent(channel)
+            .into_iter()
+            .flat_map(|above| [Some(above), parent(above)])
+            .flatten()
+            .collect();
+        let guild = channel
+            .guild_id
+            .as_ref()
+            .and_then(|guild_id| self.guilds.get(guild_id));
+        let default = guild.and_then(|guild| guild.default_level);
+        self.attention.rules(channel, &above, default)
+    }
+
+    /// The channels that are news or have mentions and can be seen, with both.
     fn with_news<'a>(
         &'a self,
         channels: impl Iterator<Item = &'a Channel>,
     ) -> impl Iterator<Item = (&'a Channel, bool, u32)> {
         channels
             .map(|channel| {
-                let id = &channel.id;
-                (channel, self.is_unread(id), self.mention_count(id))
+                let unread = self.is_unread(&channel.id) && !self.rules(channel).quiet;
+                (channel, unread, self.mention_count(&channel.id))
             })
             .filter(|(channel, unread, mentions)| {
                 (*unread || *mentions > 0) && self.can_view(&channel.id)
@@ -628,14 +670,57 @@ impl ChatStore {
         if message.author.id == me.id {
             return false;
         }
-        message.mention_everyone
+        let place = self.attention.place(message.guild_id.as_deref());
+        let everyone = place.is_none_or(|place| !place.suppress_everyone);
+        let by_role = place.is_none_or(|place| !place.suppress_roles);
+        (message.mention_everyone && everyone)
             || message.mentions.iter().any(|user| user.id == me.id)
-            || self
-                .member(message.guild_id.as_deref(), &me.id)
-                .is_some_and(|member| {
-                    let roles = &message.mention_role_ids;
-                    roles.iter().any(|role| member.roles.contains(role))
-                })
+            || by_role
+                && self
+                    .member(message.guild_id.as_deref(), &me.id)
+                    .is_some_and(|member| {
+                        let roles = &message.mention_role_ids;
+                        roles.iter().any(|role| member.roles.contains(role))
+                    })
+    }
+
+    /// Whether a message of somebody else raises the count beside its channel. Discord counts by
+    /// the same rules without telling its clients, so both have to agree.
+    fn counts(&self, message: &Message) -> bool {
+        if self.attention.ignores(&message.author.id) {
+            return false;
+        }
+        if self.mentions_me(message) {
+            return true;
+        }
+        let Some(channel) = self.channels.get(&message.channel_id) else {
+            return false;
+        };
+        if channel.kind.is_private() {
+            return message.kind != LEFT_GROUP && !self.rules(channel).muted;
+        }
+        let is_voice = matches!(channel.kind, ChannelKind::Voice | ChannelKind::Stage);
+        self.attention.counts_everything() && !is_voice && {
+            let rules = self.rules(channel);
+            !rules.muted && rules.level == Level::All
+        }
+    }
+
+    /// End the mutes whose time is over.
+    pub fn expire_mutes(&mut self, now: Timestamp) -> Vec<Change> {
+        let mut places = self.attention.expire(now);
+        for channel in self.channels.values_mut() {
+            if let Some(member) = &mut channel.membership
+                && end_mute(&mut member.mute, now)
+                && !places.contains(&channel.guild_id)
+            {
+                places.push(channel.guild_id.clone());
+            }
+        }
+        places
+            .into_iter()
+            .map(|guild_id| Change::Channels { guild_id })
+            .collect()
     }
 
     /// People whose nickname and roles are needed for `user_ids` but unknown. Each is returned
@@ -982,10 +1067,14 @@ impl ChatStore {
                 vec![Change::Channels { guild_id }]
             }
             GatewayEvent::ThreadMembership {
-                thread_id, joined, ..
+                thread_id,
+                joined,
+                member,
+                ..
             } => match self.channels.get_mut(&thread_id) {
-                Some(thread) if thread.joined != joined => {
+                Some(thread) if thread.joined != joined || member.is_some() => {
                     thread.joined = joined;
+                    thread.membership = member.or(thread.membership.take()).filter(|_| joined);
                     vec![Change::Channels {
                         guild_id: thread.guild_id.clone(),
                     }]
@@ -1037,6 +1126,22 @@ impl ChatStore {
             GatewayEvent::RoleDelete { guild_id, role_id } => {
                 self.change_roles(guild_id, |roles| roles.retain(|role| role.id != role_id))
             }
+            GatewayEvent::PlaceSettings(place) => {
+                let guild_id = place.guild_id.clone();
+                self.attention.set_place(*place);
+                vec![Change::Channels { guild_id }]
+            }
+            GatewayEvent::NotificationFlags(flags) => {
+                self.attention.set_flags(flags);
+                let places = self.guild_order.iter().cloned().map(Some).chain([None]);
+                places
+                    .map(|guild_id| Change::Channels { guild_id })
+                    .collect()
+            }
+            GatewayEvent::Ignored { user_id, ignored } => {
+                self.attention.set_ignored(user_id, ignored);
+                Vec::new()
+            }
         }
     }
 
@@ -1078,9 +1183,7 @@ impl ChatStore {
         self.learn(&mut message);
         let mut changes = Vec::new();
         let channel_id = message.channel_id.clone();
-        let mut private = false;
         if let Some(channel) = self.channels.get_mut(&channel_id) {
-            private = channel.kind.is_private();
             let newest = channel.last_message_id.as_deref().map_or(0, snowflake);
             if snowflake(&message.id) > newest {
                 channel.last_message_id = Some(message.id.clone());
@@ -1096,10 +1199,12 @@ impl ChatStore {
             }
         }
         if self.is_me(&message.author.id) {
-            let mark = self.read_marks.entry(channel_id.clone()).or_default();
-            mark.last_message_id = Some(message.id.clone());
-            mark.mentions = 0;
-        } else if private || self.mentions_me(&message) {
+            if message.kind != POLL_RESULT {
+                let mark = self.read_marks.entry(channel_id.clone()).or_default();
+                mark.last_message_id = Some(message.id.clone());
+                mark.mentions = 0;
+            }
+        } else if self.counts(&message) {
             let mark = self.read_marks.entry(channel_id.clone()).or_default();
             mark.mentions += 1;
         }
