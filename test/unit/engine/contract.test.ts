@@ -156,7 +156,9 @@ describe.each(engines)("%s engine", (_, start) => {
       expect(await failure(sending)).toBe("http");
       expect(last()).toMatchObject({ content: "precious", state: "failed", uploaded: null });
       expect(files()).toEqual([["one.txt", contents.length]]);
+      expect(engine.unsent()).toEqual([{ message: last()!, files: [file("one.txt", true)] }]);
       await engine.retry(last()!.id);
+      expect(engine.unsent()).toEqual([]);
       expect(last()).toMatchObject({ content: "precious", state: "sent" });
       expect(files()).toEqual([["one.txt", contents.length]]);
     });

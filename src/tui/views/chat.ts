@@ -8,7 +8,8 @@ import type { Target } from "../../render/line.ts";
 import type { MarkdownOptions } from "../../render/markdown.ts";
 import { hasControls, hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
 import { isOver } from "../../render/poll.ts";
-import { droppedFiles } from "../../session/attachments.ts";
+import { duration } from "../../render/files.ts";
+import { droppedFiles, MAX_FILES } from "../../session/attachments.ts";
 import { describeError } from "../../session/errors.ts";
 import { MAX_MESSAGE, messageLength } from "../../session/session.ts";
 import { markRead, muteChannel, muteServer } from "../attention.ts";
@@ -778,6 +779,16 @@ export class Chat implements Layer {
       case "tooLong": {
         const text = t("Messages can be at most {limit} characters.", { limit: MAX_MESSAGE });
         return this.#host.notify(text, "warning");
+      }
+      case "tooManyFiles":
+        return this.#host.notify(
+          t("A message can have at most {limit} files.", { limit: MAX_FILES }),
+          "warning",
+        );
+      case "slowmode": {
+        const seconds = Math.ceil(((channel.nextMessageAt ?? 0) - Date.now()) / 1000);
+        const time = duration(seconds);
+        return this.#host.notify(t("Slow mode: you can write again in {time}.", { time }), "info");
       }
       case "command":
         return this.#host.push(

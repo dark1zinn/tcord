@@ -4,19 +4,22 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use jiff::SignedDuration;
+
 use super::attention::{Attention, Rules, end_mute};
 use super::changes::Change;
 use super::history::{Entry, History};
 use super::mentions::mentioned;
 use super::people::{fit, fold, last_authors};
 use super::permissions::{
-    self, ADD_REACTIONS, ATTACH_FILES, MANAGE_THREADS, MENTION_EVERYONE, READ_MESSAGE_HISTORY,
-    SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
+    self, ADD_REACTIONS, ATTACH_FILES, BYPASS_SLOWMODE, MANAGE_CHANNELS, MANAGE_MESSAGES,
+    MANAGE_THREADS, MENTION_EVERYONE, READ_MESSAGE_HISTORY, SEND_MESSAGES,
+    SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
 };
 use super::snowflake;
 use super::view::{
     ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
-    NameKind, NameRef, SendState, TypingUser,
+    NameKind, NameRef, Refusal, SendState, TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
@@ -84,6 +87,8 @@ pub struct ChatStore {
     active: Option<String>,
     /// Messages not confirmed by Discord, oldest first. They survive a new session.
     outgoing: Vec<Entry>,
+    /// When the user last wrote, by channel, for slow mode.
+    written: HashMap<String, Timestamp>,
     typing: HashMap<String, Vec<(String, Instant)>>,
     connection: Option<ConnectionStatus>,
 }
@@ -132,6 +137,7 @@ impl ChatStore {
         if same_account {
             self.active = kept.active.filter(|id| self.channels.contains_key(id));
             self.outgoing = kept.outgoing;
+            self.written = kept.written;
             // A page may be on its way for any of these, so keep collecting live messages.
             for id in &kept.recent {
                 if self.channels.contains_key(id) {
@@ -402,7 +408,34 @@ impl ChatStore {
         // Unknown permissions count as granted; Discord has the last word anyway.
         let allowed = |bit: u64| permissions.is_none_or(|permissions| permissions & bit != 0);
         let rules = self.rules(channel);
+        let now = Timestamp::now();
+        let thread = channel.thread_metadata.as_ref();
+        let locked = thread.is_some_and(|thread| thread.locked) && !allowed(MANAGE_THREADS);
+        let timed_out = permissions
+            .filter(|permissions| *permissions != permissions::ALL)
+            .and_then(|_| self.timed_out_until(channel, now));
+        let refusal = if timed_out.is_some() {
+            Some(Refusal::TimedOut)
+        } else if !allowed(send) {
+            Some(Refusal::Permission)
+        } else {
+            locked.then_some(Refusal::Locked)
+        };
+        let bypasses = allowed(BYPASS_SLOWMODE | MANAGE_MESSAGES | MANAGE_CHANNELS);
+        let slowmode = if bypasses {
+            0
+        } else {
+            channel.rate_limit_per_user
+        };
+        let next = self.written.get(&channel.id).and_then(|written| {
+            let wait = SignedDuration::from_secs(slowmode.into());
+            written.checked_add(wait).ok()
+        });
         ChannelItem {
+            refusal,
+            refused_until: timed_out,
+            slowmode,
+            next_message_at: next.filter(|next| *next > now),
             quiet: rules.quiet,
             muted: rules.muted,
             muted_here: rules.own_mute.is_some(),
@@ -416,9 +449,9 @@ impl ChatStore {
                 .and_then(|mark| mark.last_message_id.clone()),
             readable: channel.kind.is_readable(),
             accessible: allowed(VIEW_CHANNEL),
-            writable: channel.kind.is_readable() && allowed(send),
+            writable: channel.kind.is_readable() && refusal.is_none(),
             reactable: allowed(ADD_REACTIONS) && allowed(READ_MESSAGE_HISTORY),
-            attachable: channel.kind.is_readable() && allowed(send) && allowed(ATTACH_FILES),
+            attachable: channel.kind.is_readable() && refusal.is_none() && allowed(ATTACH_FILES),
             max_file_size: self.max_file_size(channel.guild_id.as_deref()),
             channel: channel.clone(),
         }
@@ -453,8 +486,26 @@ impl ChatStore {
             .join(", ")
     }
 
+    /// When the timeout of the signed-in user in the channel's server ends, if there is one.
+    fn timed_out_until(&self, channel: &Channel, now: Timestamp) -> Option<Timestamp> {
+        let guild = self.guilds.get(channel.guild_id.as_deref()?)?;
+        guild.me.as_ref()?.timed_out_until.filter(|end| *end > now)
+    }
+
     /// The signed-in user's permissions in a server channel; `None` when unknown.
     fn permissions(&self, channel: &Channel) -> Option<u64> {
+        let permissions = self.lasting_permissions(channel)?;
+        let timed_out = self.timed_out_until(channel, Timestamp::now()).is_some();
+        // Whoever may do everything cannot be timed out.
+        Some(if timed_out && permissions != permissions::ALL {
+            permissions & permissions::WHILE_TIMED_OUT
+        } else {
+            permissions
+        })
+    }
+
+    /// [`Self::permissions`] without a timeout.
+    fn lasting_permissions(&self, channel: &Channel) -> Option<u64> {
         let guild = self.guilds.get(channel.guild_id.as_deref()?)?;
         let me = guild.me.as_ref()?;
         if !channel.kind.is_thread() {
@@ -1058,8 +1109,10 @@ impl ChatStore {
         older: bool,
         full: bool,
     ) -> Vec<Change> {
+        let mut changes = Vec::new();
         for message in &mut page {
             self.learn(message);
+            changes = self.note_written(message).into_iter().collect();
         }
         let history = self.open_history(channel_id);
         if older {
@@ -1067,9 +1120,10 @@ impl ChatStore {
         } else {
             history.set_newest(page, full);
         }
-        vec![Change::History {
+        changes.push(Change::History {
             channel_id: channel_id.to_owned(),
-        }]
+        });
+        changes
     }
 
     /// Store a fetched page of mentions, like [`Self::set_history`].
@@ -1117,6 +1171,7 @@ impl ChatStore {
     pub fn confirm_outgoing(&mut self, nonce: &str, mut message: Message) -> Vec<Change> {
         self.learn(&mut message);
         let mut changes = self.discard_outgoing(nonce);
+        changes.extend(self.note_written(&message));
         changes.extend(self.upsert(Entry::sent(message)));
         changes
     }
@@ -1137,6 +1192,48 @@ impl ChatStore {
         };
         self.outgoing[position].uploaded = Some(percent);
         self.upsert(self.outgoing[position].clone())
+    }
+
+    /// The messages Discord does not have, oldest first.
+    pub(super) fn unsent(&self) -> Vec<ChatMessage> {
+        self.outgoing
+            .iter()
+            .map(|entry| self.message_view(entry))
+            .collect()
+    }
+
+    /// The user wrote there; slow mode counts from the last time.
+    fn note_written(&mut self, message: &Message) -> Option<Change> {
+        if !self.is_me(&message.author.id) {
+            return None;
+        }
+        let written = self.written.entry(message.channel_id.clone());
+        let last = written.or_insert(message.timestamp);
+        *last = (*last).max(message.timestamp);
+        self.slowmode_changed(&message.channel_id)
+    }
+
+    /// Discord refused a message: the next one is accepted after `wait`.
+    pub(super) fn slowed(&mut self, channel_id: &str, wait: Duration) -> Vec<Change> {
+        let Some(channel) = self.channels.get(channel_id) else {
+            return Vec::new();
+        };
+        let slowmode = Duration::from_secs(channel.rate_limit_per_user.into());
+        if slowmode.is_zero() {
+            return Vec::new();
+        }
+        let since = SignedDuration::try_from(slowmode.saturating_sub(wait)).unwrap_or_default();
+        if let Ok(written) = Timestamp::now().checked_sub(since) {
+            self.written.insert(channel_id.to_owned(), written);
+        }
+        self.slowmode_changed(channel_id).into_iter().collect()
+    }
+
+    fn slowmode_changed(&self, channel_id: &str) -> Option<Change> {
+        let channel = self.channels.get(channel_id)?;
+        (channel.rate_limit_per_user > 0).then(|| Change::Unread {
+            channel_ids: vec![channel_id.to_owned()],
+        })
     }
 
     /// Forget an unsent message.
@@ -1502,6 +1599,7 @@ impl ChatStore {
             }
         }
         if self.is_me(&message.author.id) {
+            changes.extend(self.note_written(&message));
             if message.kind != POLL_RESULT {
                 let mark = self.read_marks.entry(channel_id.clone()).or_default();
                 mark.last_message_id = Some(message.id.clone());

@@ -42,7 +42,7 @@ interface MembersWanted {
 }
 
 export class FakeDiscord implements World {
-  readonly #server: Server<undefined>;
+  #server: Server<undefined>;
   readonly #sockets = new Set<ServerWebSocket<undefined>>();
   readonly #messages = new Map<string, RawMessage[]>([
     [GENERAL, MESSAGE_IDS.map((id) => message(id, GENERAL, FRIEND, `message ${id}`))],
@@ -61,10 +61,17 @@ export class FakeDiscord implements World {
   #failNextSend = false;
   #hanging = false;
 
+  readonly #port: number;
+
   constructor() {
-    this.#server = Bun.serve({
+    this.#server = this.#serve(0);
+    this.#port = this.#server.port ?? 0;
+  }
+
+  #serve(port: number): Server<undefined> {
+    return Bun.serve({
       hostname: "127.0.0.1",
-      port: 0,
+      port,
       fetch: (request, server) => {
         const url = new URL(request.url);
         if (url.pathname === "/gateway") {
@@ -83,6 +90,7 @@ export class FakeDiscord implements World {
           const { op, d } = JSON.parse(String(text)) as { op: number; d: MembersWanted };
           if (this.#hanging) return;
           if (op === 2) this.#dispatch("READY", this.#ready());
+          if (op === 6) this.#dispatch("RESUMED", {});
           if (op === 8) this.#sendMembers(d);
         },
       },
@@ -90,15 +98,20 @@ export class FakeDiscord implements World {
   }
 
   get apiBase(): string {
-    return `http://127.0.0.1:${this.#server.port}`;
+    return `http://127.0.0.1:${this.#port}`;
   }
 
   get gatewayUrl(): string {
-    return `ws://127.0.0.1:${this.#server.port}/gateway?v=9&encoding=json`;
+    return `ws://127.0.0.1:${this.#port}/gateway?v=9&encoding=json`;
   }
 
   async stop(): Promise<void> {
     await this.#server.stop(true);
+  }
+
+  /** Come back at the same address after `stop`. */
+  restart(): void {
+    this.#server = this.#serve(this.#port);
   }
 
   receive(channelId: string, id: string, content: string, mentionsMe = false): void {

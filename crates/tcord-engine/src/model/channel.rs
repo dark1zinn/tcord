@@ -155,6 +155,10 @@ pub struct Channel {
     pub thread_metadata: Option<ThreadMetadata>,
     #[serde(default, deserialize_with = "de::optional")]
     pub message_count: Option<u32>,
+    /// Seconds between two messages of one person; 0 without slow mode.
+    #[serde(default, deserialize_with = "de::or_default", skip_serializing)]
+    #[cfg_attr(test, ts(skip))]
+    pub rate_limit_per_user: u32,
     /// The signed-in user's settings for this thread, if they are a member.
     #[serde(
         rename(deserialize = "member"),

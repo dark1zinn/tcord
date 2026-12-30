@@ -17,6 +17,7 @@ const unicode = {
   image: "▣",
   file: "▤",
   remove: "✕",
+  waiting: "◷",
   draft: "✎",
   muted: "-",
   unread: "●",
@@ -49,6 +50,7 @@ const ascii: Glyphs = {
   image: "%",
   file: "&",
   remove: "x",
+  waiting: "~",
   draft: "^",
   unread: "*",
   offline: "o",
@@ -82,6 +84,7 @@ const nerd: Glyphs = {
   image: "\uf03e",
   file: "\uf15b",
   remove: "✕",
+  waiting: "\uf017",
   draft: "\uf040",
   muted: "\uf1f6",
 };

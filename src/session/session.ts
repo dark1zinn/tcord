@@ -1,5 +1,6 @@
 /** The app's behaviour without a screen: what is open, what is typed, and what happens to it. */
 import { t } from "../core/i18n.ts";
+import { truncate } from "../core/text.ts";
 import type { Change } from "../engine/generated/Change.ts";
 import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
@@ -7,13 +8,14 @@ import type { Emoji } from "../engine/generated/Emoji.ts";
 import type { EmojiGroup } from "../engine/generated/EmojiGroup.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { type Alert, Alerts } from "./alerts.ts";
-import { Attachments } from "./attachments.ts";
+import { Attachments, MAX_FILES } from "./attachments.ts";
 import { Completer } from "./completer.ts";
 import { Connection } from "./connection.ts";
-import { Drafts, type TextStore } from "./drafts.ts";
+import { type Draft, Drafts, type TextStore } from "./drafts.ts";
 import { describeError, type Notify } from "./errors.ts";
 import { decode, encode } from "./marks.ts";
 import { Memory, sameEmoji } from "./memory.ts";
+import { isOffline, Outbox, type ResendPolicy } from "./outbox.ts";
 import { inOrder, Places } from "./places.ts";
 import { View } from "./view.ts";
 
@@ -25,6 +27,8 @@ export interface SessionOptions {
   /** The channel to open again next time. */
   state: TextStore;
   saveDrafts: boolean;
+  /** What happens with messages written while offline. */
+  resend(): ResendPolicy;
   remember: boolean;
   notify: Notify;
   /** The user should hear about these right away. */
@@ -43,11 +47,13 @@ export interface Load {
   failed: string | null;
 }
 
-/** Why a text cannot be sent as it is. All but the first two can be sent after asking. */
-export type Obstacle = "empty" | "tooLong" | "command" | "everyone";
+/** Why a text cannot be sent as it is. The last two can be sent after asking. */
+export type Obstacle = "empty" | "tooLong" | "tooManyFiles" | "slowmode" | "command" | "everyone";
 
 export const MAX_MESSAGE = 2000;
 const READ_AFTER_MS = 1000;
+/** When Tcord ends, messages on their way get this long to arrive. */
+const LAST_SENDING_MS = 2000;
 /** Channels remembered for the next run. */
 const RECENT_KEPT = 20;
 /** Discord shows somebody as typing for ten seconds. */
@@ -64,6 +70,11 @@ export class Session {
   readonly drafts: Drafts;
   readonly completer: Completer;
   readonly attachments: Attachments;
+  readonly outbox: Outbox;
+  /** Messages on their way. */
+  readonly #sending = new Set<Promise<void>>();
+  /** What Discord did not get, by channel, as known last: the engine forgets it with the session. */
+  #unsent: [string, Draft][] = [];
   readonly #memory: Memory;
   readonly #places = new Places();
   readonly #alerts: Alerts;
@@ -73,6 +84,8 @@ export class Session {
   /** The request for mentions that is running or failed. */
   mentionsLoad: Readonly<Load> | null = null;
   readonly #typingSent = new Map<string, number>();
+  /** The user is logging out. */
+  #isLeaving = false;
   /** The channel from the last run was looked for. */
   #reopened = false;
   #reading = false;
@@ -93,8 +106,26 @@ export class Session {
     this.#engine = engine;
     this.view = new View(engine);
     this.connection = new Connection(engine, options.remember, notify, changed);
-    this.drafts = new Drafts(options.drafts, options.saveDrafts, (error) => {
-      options.log("drafts", error);
+    this.drafts = new Drafts(
+      options.drafts,
+      options.saveDrafts,
+      () => this.#readUnsent(),
+      (error) => options.log("drafts", error),
+    );
+    this.outbox = new Outbox({
+      retry: (nonce) => {
+        const sending = engine.retry(nonce);
+        this.#follow(sending.catch(() => {}));
+        return sending;
+      },
+      policy: options.resend,
+      isConnected: () => this.connection.status === "connected",
+      notify,
+      failed: (error) => this.#tell(error),
+      changed: () => {
+        this.drafts.touch();
+        changed();
+      },
     });
     this.#memory = new Memory(options.state, (error) => options.log("state", error));
     this.completer = new Completer({
@@ -132,9 +163,37 @@ export class Session {
     clearTimeout(this.#readTimer);
     this.completer.forget();
     this.#alerts.clear();
+    this.outbox.clear();
+    if (this.#sending.size > 0) {
+      await Promise.race([Promise.all(this.#sending), Bun.sleep(LAST_SENDING_MS)]);
+    }
+    // What is still not sent comes back as a draft.
+    this.drafts.touch();
+    const saved = this.drafts.flush();
     this.#unsubscribe();
     this.#engine.close();
-    await Promise.all([this.drafts.flush(), this.attachments.close()]);
+    await Promise.all([saved, this.attachments.close()]);
+  }
+
+  /** Messages that would be lost if Tcord ended now, as drafts. */
+  #readUnsent(): [string, Draft][] {
+    this.#unsent = this.#engine.unsent().map(({ message, files }) => {
+      const { channelId, content, names, referenced, attachments } = message;
+      const typed = decode(content, names);
+      const reply = referenced && {
+        messageId: referenced.id,
+        author: referenced.author.globalName ?? referenced.author.username,
+        preview: truncate(referenced.content.replaceAll("\n", " "), 200),
+      };
+      const sized = files.map((file, index) => ({ ...file, size: attachments[index]?.size ?? 0 }));
+      return [channelId, { ...typed, cursor: typed.text.length, reply, files: sized }];
+    });
+    return this.#unsent;
+  }
+
+  /** Whether something was written that Discord did not get. */
+  get hasUnsent(): boolean {
+    return this.#engine.unsent().length > 0;
   }
 
   #apply(change: Change): void {
@@ -148,8 +207,18 @@ export class Session {
         break;
       case "connection":
         this.connection.setStatus(change.status, change.retryIn, Date.now());
+        if (change.status === "connected") this.outbox.connected();
         break;
       case "sessionEnded":
+        // Discord ended it, not the user: what was not sent is still theirs.
+        if (!this.#isLeaving) {
+          for (const [channelId, lost] of this.#unsent.toReversed()) {
+            this.drafts.restore(channelId, lost);
+          }
+        }
+        this.#unsent = [];
+        this.#isLeaving = false;
+        this.outbox.clear();
         this.view.clear();
         this.#places.clear();
         this.#loads.clear();
@@ -179,6 +248,7 @@ export class Session {
     this.connection.update(this.#engine.auth());
     const me = this.#engine.me();
     if (!me) return;
+    this.#isLeaving = false;
     void this.drafts.load(me.id).then(() => {
       this.#options.changed();
       this.attachments.clean().catch(this.#log("clean files"));
@@ -446,6 +516,8 @@ export class Session {
     if (!text.trim() && files.length === 0) return "empty";
     if (messageLength(text) > MAX_MESSAGE) return "tooLong";
     if (this.drafts.edit(channel.id)) return null;
+    if (files.length > MAX_FILES) return "tooManyFiles";
+    if ((channel.nextMessageAt ?? 0) > Date.now()) return "slowmode";
     if (/^\/[\w-]+(\s|$)/.test(text)) return "command";
     return /@(everyone|here)\b/.test(text) ? "everyone" : null;
   }
@@ -455,7 +527,16 @@ export class Session {
     const { channel } = this.view;
     if (!channel) return;
     if (this.drafts.edit(channel.id)) void this.#saveEdit(channel.id);
-    else void this.#send(channel.id);
+    else this.#follow(this.#send(channel.id));
+  }
+
+  /** Remember that something is on its way until it is settled, and save what that changes. */
+  #follow(sending: Promise<void>): void {
+    this.#sending.add(sending);
+    void sending.finally(() => {
+      this.#sending.delete(sending);
+      this.drafts.touch();
+    });
   }
 
   async #send(channelId: string): Promise<void> {
@@ -470,15 +551,27 @@ export class Session {
       // Usually the message stays in the history, marked as failed. If it never got there, for
       // example because the message replied to is gone, the text goes back into the box.
       const kept = this.#engine
-        .history(channelId)
-        .messages.some(({ state, content }) => state !== "sent" && content === text);
+        .unsent()
+        .findLast(
+          ({ message }) =>
+            message.channelId === channelId &&
+            message.state === "failed" &&
+            message.content === text,
+        );
       if (!kept) {
         const gone = error instanceof EngineError && error.code === "notFound";
         this.drafts.restore(channelId, gone ? { ...draft, reply: null } : draft);
       }
-      this.#tell(error);
-      this.#options.changed();
+      this.#failed(kept?.message ?? null, error);
     }
+  }
+
+  /** Say why a message was not sent, or have it sent once there is a connection. */
+  #failed(message: ChatMessage | null, error: unknown): void {
+    if (message && isOffline(error)) this.outbox.add(message);
+    // The message itself says that it waits.
+    if (!message || this.outbox.waitsUntil(message.id) === null) this.#tell(error);
+    this.#options.changed();
   }
 
   async #saveEdit(channelId: string): Promise<void> {
@@ -540,7 +633,18 @@ export class Session {
   }
 
   retry(message: ChatMessage): void {
-    this.#engine.retry(message.id).catch((error: unknown) => this.#tell(error));
+    const sending = this.#engine.retry(message.id).then(
+      () => this.outbox.forget(message.id),
+      (error: unknown) => this.#failed(message, error),
+    );
+    this.#follow(sending);
+  }
+
+  /** Read again whether the user may write in the open channel. */
+  recheck(): void {
+    const { channel } = this.view;
+    if (channel) this.view.apply({ type: "unread", channelIds: [channel.id] });
+    this.#options.changed();
   }
 
   /** Delete a message, or drop one that was not sent. An upload that runs stops first. */
@@ -548,8 +652,11 @@ export class Session {
     if (this.drafts.edit(message.channelId)?.messageId === message.id) {
       this.drafts.endEdit(message.channelId);
     }
-    if (message.state !== "sent") this.#engine.discard(message.id);
-    else {
+    if (message.state !== "sent") {
+      this.outbox.forget(message.id);
+      this.#engine.discard(message.id);
+      this.drafts.touch();
+    } else {
       this.#engine
         .delete(message.channelId, message.id)
         .catch((error: unknown) => this.#tell(error));
@@ -557,6 +664,7 @@ export class Session {
   }
 
   async logout(): Promise<void> {
+    this.#isLeaving = true;
     await Promise.all([this.drafts.clear(), this.#memory.clear(), this.attachments.clear()]).catch(
       this.#log("logout"),
     );

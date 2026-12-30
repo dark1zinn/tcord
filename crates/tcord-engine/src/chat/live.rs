@@ -11,11 +11,12 @@ use tokio::time::MissedTickBehavior;
 use super::changes::Change;
 use super::files::WaitingFiles;
 use super::store::ChatStore;
-use super::view::SendState;
+use super::view::{SendState, Unsent};
 use crate::auth::AuthKind;
 use crate::error::{EngineError, Result};
 use crate::gateway::outbox::{Next, Outbox};
 use crate::gateway::{ConnectionStatus, GatewayEvent};
+use crate::limits::server_seconds;
 use crate::model::{Attachment, Emoji, Message, MessageReference, Timestamp};
 use crate::rest::{OutgoingFile, UploadedFile, generate_nonce, size_of, validate_message};
 use crate::session::Session;
@@ -138,7 +139,15 @@ impl Shared {
                 if matches!(&error, EngineError::Http { status, .. } if *status < 500) {
                     self.files.set_uploaded(&nonce, None);
                 }
-                self.update(|store| store.fail_outgoing(&nonce));
+                self.update(|store| {
+                    let mut changes = store.fail_outgoing(&nonce);
+                    if let EngineError::RateLimited { retry_after, .. } = &error
+                        && let Some(wait) = server_seconds(*retry_after)
+                    {
+                        changes.extend(store.slowed(&message.channel_id, wait));
+                    }
+                    changes
+                });
                 Err(error)
             }
         }
@@ -442,6 +451,18 @@ impl Chat {
         tokio::spawn(async move { shared.deliver(&message).await })
             .await
             .unwrap_or(Err(EngineError::Cancelled))
+    }
+
+    /// The messages Discord does not have, oldest first: failed or on their way.
+    pub fn unsent(&self) -> Vec<Unsent> {
+        let messages = self.read(ChatStore::unsent);
+        messages
+            .into_iter()
+            .map(|message| Unsent {
+                files: self.shared.files.of(&message.message.id),
+                message,
+            })
+            .collect()
     }
 
     /// Drop a failed message. One whose files are on their way stops and counts as failed.

@@ -53,8 +53,22 @@ interface Saved {
   channels: Record<string, Entry>;
 }
 
+/** Both, with what was lost in front of what was typed in the meantime. */
+export function joined(lost: Draft, draft: Draft): Draft {
+  const gap = lost.text && draft.text ? "\n" : "";
+  const text = lost.text + gap + draft.text;
+  const start = lost.text.length + gap.length;
+  return {
+    text,
+    marks: [...lost.marks, ...draft.marks.map((mark) => ({ ...mark, at: mark.at + start }))],
+    cursor: text.length,
+    reply: draft.reply ?? lost.reply,
+    files: [...lost.files, ...draft.files],
+  };
+}
+
 const SAVE_AFTER_MS = 500;
-const NOTHING: Draft = { text: "", marks: [], cursor: 0, reply: null, files: [] };
+export const NOTHING: Draft = { text: "", marks: [], cursor: 0, reply: null, files: [] };
 
 export class Drafts {
   readonly #store: TextStore;
@@ -66,10 +80,21 @@ export class Drafts {
   /** Writes happen one after the other. */
   #writing: Promise<void> = Promise.resolve();
   #enabled: boolean;
+  /** By channel, what Discord did not get. */
+  readonly #unsent: () => Iterable<[string, Draft]>;
 
-  /** `failed` hears of drafts that could not be saved. */
-  constructor(store: TextStore, enabled: boolean, failed: (error: unknown) => void) {
+  /**
+   * What `unsent` returns is saved as if it were in the drafts, so that it is there again however
+   * Tcord ends. `failed` hears of drafts that could not be saved.
+   */
+  constructor(
+    store: TextStore,
+    enabled: boolean,
+    unsent: () => Iterable<[string, Draft]>,
+    failed: (error: unknown) => void,
+  ) {
     this.#store = store;
+    this.#unsent = unsent;
     this.#enabled = enabled;
     this.#failed = failed;
   }
@@ -123,6 +148,11 @@ export class Drafts {
     const isEmpty = !entry.edit && !text && !reply && files.length === 0;
     if (isEmpty) this.#entries.delete(channelId);
     else this.#entries.set(channelId, entry);
+    this.touch();
+  }
+
+  /** Something to be saved changed. */
+  touch(): void {
     this.#saved = false;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => void this.flush(), SAVE_AFTER_MS);
@@ -172,18 +202,7 @@ export class Drafts {
 
   /** Put a text into the draft, in front of what was typed in the meantime. */
   restore(channelId: string, lost: Draft): void {
-    this.#change(channelId, (entry) => {
-      const { draft } = entry;
-      const text = draft.text ? `${lost.text}\n${draft.text}` : lost.text;
-      const moved = draft.marks.map((mark) => ({ ...mark, at: mark.at + lost.text.length + 1 }));
-      entry.draft = {
-        text,
-        marks: [...lost.marks, ...moved],
-        cursor: text.length,
-        reply: draft.reply ?? lost.reply,
-        files: [...lost.files, ...draft.files],
-      };
-    });
+    this.#change(channelId, (entry) => (entry.draft = joined(lost, entry.draft)));
   }
 
   /** Change a message; `typed` is what the box shows. */
@@ -209,12 +228,15 @@ export class Drafts {
     clearTimeout(this.#timer);
     if (!this.#saved && this.#enabled && this.#userId !== null) {
       this.#saved = true;
-      const saved: Saved = {
-        version: 1,
-        userId: this.#userId,
-        channels: Object.fromEntries(this.#entries),
-      };
-      this.#write(this.#entries.size > 0 ? JSON.stringify(saved) : null);
+      const all = new Map(this.#entries);
+      // The last one first, since each goes in front of the others.
+      for (const [channelId, lost] of [...this.#unsent()].toReversed()) {
+        const { draft, edit } = all.get(channelId) ?? { draft: NOTHING, edit: null };
+        all.set(channelId, { draft: joined(lost, draft), edit });
+      }
+      const channels = Object.fromEntries(all);
+      const saved: Saved = { version: 1, userId: this.#userId, channels };
+      this.#write(all.size > 0 ? JSON.stringify(saved) : null);
     }
     return this.#writing;
   }

@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::model::{Channel, Emoji, Message, Timestamp, de};
+use crate::rest::OutgoingFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,6 +118,18 @@ pub struct ChannelItem {
     pub accessible: bool,
     /// Whether the signed-in user may write in it.
     pub writable: bool,
+    /// Why not.
+    pub refusal: Option<Refusal>,
+    /// When that ends by itself.
+    #[serde(serialize_with = "de::write_optional_time")]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub refused_until: Option<Timestamp>,
+    /// Seconds the signed-in user has to wait between two messages; 0 without slow mode.
+    pub slowmode: u32,
+    /// When slow mode lets them write again; `null` when they may now.
+    #[serde(serialize_with = "de::write_optional_time")]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub next_message_at: Option<Timestamp>,
     /// Whether the signed-in user may react with something new to its messages.
     pub reactable: bool,
     /// Whether the signed-in user may send files there.
@@ -124,6 +137,26 @@ pub struct ChannelItem {
     /// The most bytes a file may have there.
     #[cfg_attr(test, ts(type = "number"))]
     pub max_file_size: u64,
+}
+
+/// Why somebody cannot write in a channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum Refusal {
+    Permission,
+    TimedOut,
+    /// A thread that only moderators may write in.
+    Locked,
+}
+
+/// A message Discord does not have, with what is needed to write it again.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct Unsent {
+    pub message: ChatMessage,
+    pub files: Vec<OutgoingFile>,
 }
 
 /// The emoji of one server that the user may use somewhere.

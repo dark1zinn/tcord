@@ -42,6 +42,12 @@ impl WaitingFiles {
         Some(waiting.clone())
     }
 
+    pub fn of(&self, nonce: &str) -> Vec<OutgoingFile> {
+        let all = self.all();
+        all.get(nonce)
+            .map_or_else(Vec::new, |waiting| waiting.files.clone())
+    }
+
     pub fn set_uploaded(&self, nonce: &str, uploaded: Option<Vec<UploadedFile>>) {
         if let Some(waiting) = self.all().get_mut(nonce) {
             waiting.uploaded = uploaded;

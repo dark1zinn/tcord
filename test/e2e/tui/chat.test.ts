@@ -105,6 +105,33 @@ test("files are sent with a message, and nothing before that", async () => {
   expect([...discord.stored.values()]).toEqual([contents, contents]);
 }, 20_000);
 
+test("what is written offline is sent later, or is still there after a restart", async () => {
+  {
+    await using tcord = await start();
+    await tcord.press("Alt+C", "Enter");
+    await tcord.shows("hello");
+    await discord.stop();
+    tcord.write("i");
+    await tcord.shows("Enter send");
+    tcord.write("written offline");
+    await tcord.press("Enter");
+    await tcord.shows("Waiting for the connection.");
+    discord.restart();
+    await tcord.until("the message", () => discord.sent.includes("written offline"));
+    await tcord.hides("Waiting for the connection.");
+    await discord.stop();
+    tcord.write("never sent");
+    await tcord.press("Enter");
+    await tcord.shows("Waiting for the connection.");
+    await tcord.press("Ctrl+Q");
+    expect(await tcord.exited).toBe(0);
+  }
+  discord.restart();
+  await using tcord = await start();
+  await tcord.shows("never sent");
+  expect(discord.sent).toEqual(["written offline"]);
+}, 40_000);
+
 test("the mouse, and windows of another size", async () => {
   await using tcord = await start({ cols: 130, rows: 30 });
   await tcord.shows("Workshop");
