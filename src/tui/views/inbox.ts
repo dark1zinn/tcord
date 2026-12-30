@@ -204,6 +204,7 @@ export class Inbox implements Layer {
       entries.slice(this.#top, this.#top + this.#page).forEach((entry, index) => {
         const rect = { ...list, y: list.y + index * size, h: Math.min(size, 2) };
         if (this.#top + index === at) paintMarker(canvas, rect, true);
+        else canvas.hover(rect);
         this.#paintEntry(canvas, rect, entry);
         canvas.hit({ rect, click: () => this.#open(entry, false) });
       });

@@ -3,7 +3,7 @@ import { t } from "../core/i18n.ts";
 import { truncate, width } from "../core/text.ts";
 import type { Attachment } from "../engine/generated/Attachment.ts";
 import * as cdn from "./cdn.ts";
-import { type Row, type Span, wrap } from "./line.ts";
+import { REVEAL, type Row, type Span, wrap } from "./line.ts";
 import { indented, type Page, pictureRows, textRow } from "./page.ts";
 
 /** The most a picture in the text takes. */
@@ -35,7 +35,7 @@ export function fileRows(item: Attachment, page: Page, box = PICTURE_BOX): Row[]
   if (isSpoiler(item) && !reveal) {
     const name = truncate(item.filename, Math.max(1, page.width - 12 - width(size)));
     const text = `${glyphs.hidden} ${t("[spoiler: {name}]", { name })}${size}`;
-    return [textRow({ text: truncate(text, page.width), fg: "muted" })];
+    return [textRow({ text: truncate(text, page.width), fg: "muted", target: REVEAL })];
   }
   if (item.seconds !== null) {
     const text = `${glyphs.voice} ${t("Voice message")} ${glyphs.separator} ${duration(item.seconds)}`;
@@ -49,7 +49,10 @@ export function fileRows(item: Attachment, page: Page, box = PICTURE_BOX): Row[]
   if (isPicture && item.width && item.height) {
     const cells = page.fit(item.width, item.height, box);
     const remote = cdn.attachment(item, cells.cols * cell.width, cells.rows * cell.height);
-    if (page.canDraw(remote.url)) return pictureRows({ ...remote, ...cells, fit: "contain" });
+    if (page.canDraw(remote.url)) {
+      const link = item.url ? { link: item.url } : {};
+      return pictureRows({ ...remote, ...cells, fit: "contain", ...link });
+    }
   }
   const name: Span = {
     text: truncate(item.filename || t("file"), Math.max(1, page.width - 2 - width(size))),

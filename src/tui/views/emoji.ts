@@ -174,7 +174,9 @@ export class EmojiPicker implements Layer {
 
   paint(canvas: Canvas): void {
     const rows = Math.min(ROWS, canvas.area.h - 5);
-    const inner = paintPopup(canvas, this.#choice.title, COLUMNS, rows + 2);
+    const inner = paintPopup(canvas, this.#choice.title, COLUMNS, rows + 2, {
+      close: () => this.#host.remove(this),
+    });
     canvas.clip(inner, () => {
       const { x, y, w } = inner;
       this.#input.paint(canvas, { x: x + 1, y, w: w - 2, h: 1 }, true, t("type a name"));
@@ -197,6 +199,7 @@ export class EmojiPicker implements Layer {
       const row = { x, y: y + index, w, h: 1 };
       const isMarked = this.#top + index === this.#cursor;
       if (isMarked) paintMarker(canvas, row, true);
+      else canvas.hover(row);
       const left = x + 2 + this.#paintEmoji(canvas, x + 2, row.y, entry.emoji) + 1;
       const note = truncate(entry.note, Math.floor(w / 2));
       const room = x + w - 1 - width(note) - 2 - left;

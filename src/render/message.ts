@@ -240,7 +240,7 @@ class Renderer {
     const name = known?.name ?? author.globalName ?? author.username;
     const content = quoteOf(referenced, this.#page.markdown);
     const text = truncate(`${name}: ${content || t("(no text)")}`, this.#width - 2);
-    return [textRow(mark, { text, fg: "muted" })];
+    return [textRow(mark, { text, fg: "muted", target: { kind: "answered" } })];
   }
 
   /** The GIF below shows what the link in the text points to. */
@@ -342,7 +342,12 @@ class Renderer {
     const name = truncate(thread.name ?? t("Thread"), room);
     return [
       textRow(
-        { text: `${glyphs.thread} ${name}`, fg: "accent", bold: true },
+        {
+          text: `${glyphs.thread} ${name}`,
+          fg: "accent",
+          bold: true,
+          target: { kind: "thread" },
+        },
         { text: end, fg: "muted" },
       ),
     ];

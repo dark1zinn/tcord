@@ -2,7 +2,7 @@
 import { t } from "../../core/i18n.ts";
 import { truncate } from "../../core/text.ts";
 import * as cdn from "../../render/cdn.ts";
-import type { Canvas, Rect } from "../canvas.ts";
+import type { Canvas, Point, Rect } from "../canvas.ts";
 import type { Host } from "../layer.ts";
 import { paintBadge, paintMarker, paintTitle, scrollTo } from "../parts.ts";
 
@@ -24,13 +24,16 @@ const ICON = { cols: 2, rows: 1 };
 export class Servers {
   readonly #host: Host;
   readonly #open: (place: Place) => void;
+  readonly #menu: (id: string, at: Point) => void;
   cursor: Place = null;
   #top = 0;
   #height = 1;
 
-  constructor(host: Host, open: (place: Place) => void) {
+  /** `menu` is asked for with the right button. */
+  constructor(host: Host, open: (place: Place) => void, menu: (id: string, at: Point) => void) {
     this.#host = host;
     this.#open = open;
+    this.#menu = menu;
   }
 
   get #entries(): Entry[] {
@@ -85,6 +88,7 @@ export class Servers {
       entries.slice(this.#top, this.#top + this.#height).forEach((entry, index) => {
         const row = { x: rect.x, y: rect.y + 1 + index, w: rect.w, h: 1 };
         if (entry.id === this.cursor) paintMarker(canvas, row, focused);
+        else canvas.hover(row);
         paintBadge(canvas, row.x + 1, row.y, entry);
         let x = row.x + 5;
         if (icons) {
@@ -102,7 +106,12 @@ export class Servers {
           bold: entry.unread || entry.mentions > 0,
           underline: entry.id === listed,
         });
-        canvas.hit({ rect: row, click: () => this.#open(entry.id) });
+        const { id } = entry;
+        canvas.hit({
+          rect: row,
+          click: () => this.#open(id),
+          ...(id !== null && { menu: (at: Point) => this.#menu(id, at) }),
+        });
       });
     });
   }

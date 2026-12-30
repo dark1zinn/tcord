@@ -196,11 +196,30 @@ export class TextInput {
     return { rows, row, column: width(this.text.slice(start, this.cursor)) };
   }
 
-  /** Draw it into `rect`, scrolled to the cursor. `placeholder` shows while it is empty. */
-  paint(canvas: Canvas, rect: Rect, focused: boolean, placeholder = ""): void {
+  /**
+   * Draw it into `rect`, scrolled to the cursor. `placeholder` shows while it is empty. A click
+   * puts the cursor there and calls `clicked`.
+   */
+  paint(
+    canvas: Canvas,
+    rect: Rect,
+    focused: boolean,
+    placeholder = "",
+    clicked: () => void = () => {},
+  ): void {
     const { rows, row, column } = this.layout(rect.w);
     const left = this.#multiline ? 0 : Math.max(0, column - rect.w + 1);
     const top = Math.max(0, row - rect.h + 1);
+    canvas.hit({
+      rect,
+      click: (x, y) => {
+        const target = rows[Math.min(rows.length - 1, y - rect.y + top)];
+        if (!target) return;
+        const line = this.text.slice(target.start, target.end);
+        this.#move(target.start + takeCells(line, x - rect.x + left).length);
+        clicked();
+      },
+    });
     canvas.clip(rect, () => {
       if (!this.text) canvas.text(rect.x, rect.y, placeholder, "muted");
       rows.slice(top, top + rect.h).forEach(({ start, end }, index) => {

@@ -69,6 +69,7 @@ export const SETTINGS = {
   navigation: {
     preset: choice("standard", ["standard", "vim", "helix"]),
     open_focus: choice("messages", ["messages", "composer"]),
+    mouse: flag(true),
   },
 } as const satisfies Record<string, Record<string, Setting>>;
 

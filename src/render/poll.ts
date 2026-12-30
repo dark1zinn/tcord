@@ -21,7 +21,10 @@ function emojiSpan(emoji: Emoji, page: Page): Span {
 export const reactionRows = (reactions: readonly Reaction[], page: Page): Row[] =>
   page.flow(
     reactions.map(({ emoji, count, me }) => {
-      const style: Omit<Span, "text"> = me ? { bold: true, fg: "accent" } : { fg: "muted" };
+      const style: Omit<Span, "text"> = {
+        ...(me ? { bold: true, fg: "accent" } : { fg: "muted" }),
+        target: { kind: "react", emoji },
+      };
       return [
         { ...style, text: "[" },
         { ...style, ...emojiSpan(emoji, page) },

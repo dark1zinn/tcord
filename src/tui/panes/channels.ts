@@ -3,7 +3,7 @@ import { t } from "../../core/i18n.ts";
 import { fold, fuzzy, truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import { hasNews, inOrder } from "../../session/places.ts";
-import type { Canvas, Rect } from "../canvas.ts";
+import type { Canvas, Point, Rect } from "../canvas.ts";
 import { TextInput } from "../input.ts";
 import type { Key } from "../keymap/keys.ts";
 import type { Host } from "../layer.ts";
@@ -53,6 +53,7 @@ function keyOf(row: Row): string | null {
 export class Channels {
   readonly #host: Host;
   readonly #open: (item: ChannelItem) => void;
+  readonly #menu: (item: ChannelItem, at: Point) => void;
   /** The server whose channels are listed. */
   place: Place = null;
   #cursor: string | null = null;
@@ -68,9 +69,15 @@ export class Channels {
   /** What the list is filtered by, while the user does that. */
   filter: TextInput | null = null;
 
-  constructor(host: Host, open: (item: ChannelItem) => void) {
+  /** `menu` is asked for with the right button. */
+  constructor(
+    host: Host,
+    open: (item: ChannelItem) => void,
+    menu: (item: ChannelItem, at: Point) => void,
+  ) {
     this.#host = host;
     this.#open = open;
+    this.#menu = menu;
   }
 
   /** List another server and mark its first channel, or `channelId`. */
@@ -315,15 +322,18 @@ export class Channels {
       canvas.hit({ rect: list, wheel: (direction) => this.move(direction) });
       rows.slice(this.#top, this.#top + this.#height).forEach((row, index) => {
         const line = { x: rect.x, y: top + index, w: rect.w, h: 1 };
+        const isUseful = keyOf(row) !== null;
         if (this.#top + index === cursor) paintMarker(canvas, line, focused);
+        else if (isUseful) canvas.hover(line);
         this.#paintRow(canvas, line, row);
-        if (keyOf(row) === null) return;
+        if (!isUseful) return;
         canvas.hit({
           rect: line,
           click: () => {
             this.#cursor = keyOf(row);
             this.#activate(row);
           },
+          ...("item" in row && { menu: (at: Point) => this.#menu(row.item, at) }),
         });
       });
     });

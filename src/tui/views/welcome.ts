@@ -55,6 +55,7 @@ export class Welcome {
     items.forEach(({ action, text }, index) => {
       const row = { x: rect.x + 1, y: rect.y + 4 + index, w: rect.w - 2, h: 1 };
       if (index === this.#cursor) paintMarker(canvas, row, focused);
+      else canvas.hover(row, "background");
       canvas.text(x, row.y, keymap.hint(action, "composer"), "accent", { bold: true });
       canvas.text(x + 10, row.y, text, "text");
       canvas.hit({ rect: row, click: () => this.#host.run(action) });

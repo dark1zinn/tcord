@@ -143,6 +143,9 @@ msgstr ""
 msgid "Copied."
 msgstr ""
 
+msgid "Copy the link to the channel"
+msgstr ""
+
 msgid "Copy the link to the message"
 msgstr ""
 
@@ -468,6 +471,9 @@ msgid "Mute the marked channel or server"
 msgstr ""
 
 msgid "Mute {name}"
+msgstr ""
+
+msgid "Mute…"
 msgstr ""
 
 msgid "Navigation"
@@ -826,6 +832,9 @@ msgstr ""
 msgid "Use its buttons and menus"
 msgstr ""
 
+msgid "Use the mouse"
+msgstr ""
+
 msgid "Verify"
 msgstr ""
 
@@ -839,6 +848,9 @@ msgid "Vote"
 msgstr ""
 
 msgid "Welcome"
+msgstr ""
+
+msgid "While it is on, hold Shift to select text in your terminal."
 msgstr ""
 
 msgid "While writing"
@@ -955,6 +967,9 @@ msgstr ""
 msgid "direct message"
 msgstr ""
 
+msgid "edit"
+msgstr ""
+
 msgid "ended"
 msgstr ""
 
@@ -1027,6 +1042,9 @@ msgstr ""
 msgid "messages"
 msgstr ""
 
+msgid "more"
+msgstr ""
+
 msgid "move"
 msgstr ""
 
@@ -1085,6 +1103,9 @@ msgid "preset: {preset}"
 msgstr ""
 
 msgid "quit"
+msgstr ""
+
+msgid "react"
 msgstr ""
 
 msgid "read {n} unread channel"

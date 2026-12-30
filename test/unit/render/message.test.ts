@@ -431,6 +431,7 @@ describe("pictures", () => {
           cols: 60,
           rows: 15,
           fit: "contain",
+          link: shot.url,
         },
         row: 14,
         x: 0,

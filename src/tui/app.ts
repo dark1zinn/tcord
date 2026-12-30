@@ -12,22 +12,22 @@ import { t, tn } from "../core/i18n.ts";
 import { useLanguage } from "../core/languages.ts";
 import type { Log } from "../core/log.ts";
 import type { Paths } from "../core/paths.ts";
-import { wrapWords } from "../core/text.ts";
+import { truncate, wrapWords } from "../core/text.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { alertText } from "../render/alert.ts";
 import type { Alert } from "../session/alerts.ts";
 import type { Level } from "../session/errors.ts";
 import { Session } from "../session/session.ts";
-import type { Canvas } from "./canvas.ts";
+import { type Canvas, type Hit, hitAt, type Point } from "./canvas.ts";
 import type { Write } from "./images/kitty.ts";
 import type { Protocol } from "./images/detect.ts";
 import type { Pictures } from "./images/pictures.ts";
 import type { ActionId } from "./keymap/actions.ts";
 import { KeyReader, Keymap } from "./keymap/keymap.ts";
-import { displaySequence, type Key } from "./keymap/keys.ts";
+import { displaySequence, type Key, parseSequence } from "./keymap/keys.ts";
 import type { Hint, Host, Layer } from "./layer.ts";
 import { Confirm } from "./menu.ts";
-import type { ScreenApp } from "./screen.ts";
+import type { MouseInput, ScreenApp } from "./screen.ts";
 import { type Theme, type ThemeName, THEMES } from "./theme/themes.ts";
 import { Help } from "./views/help.ts";
 import { Inbox } from "./views/inbox.ts";
@@ -56,6 +56,8 @@ export interface AppOptions {
   openUrl(url: string): Promise<void>;
   /** Of the terminal window. */
   setTitle(title: string): void;
+  /** Whether the terminal tells what the mouse does, and leaves selecting text to Shift. */
+  useMouse(enabled: boolean): void;
   quit(): void;
   log: Log;
 }
@@ -92,6 +94,12 @@ export class App implements ScreenApp, Host {
   /** The terminal window has the keyboard, as far as it says. */
   #present = true;
   #title = "";
+  /** Where the mouse is; null once keys are used instead. */
+  #pointer: Point | null = null;
+  /** What could be clicked on the last frame. */
+  #hits: readonly Hit[] = [];
+  /** What the left button holds. */
+  #held: Hit | null = null;
   /** The desktop refused a notification, so asking again for every message is pointless. */
   #desktopFailed = false;
   /** Whether an account is logged in, to notice when that ends. */
@@ -212,6 +220,10 @@ export class App implements ScreenApp, Host {
           this.#options.write,
         );
         break;
+      case "navigation.mouse":
+        this.#pointer = null;
+        this.#options.useMouse(value === true);
+        break;
       case "navigation.preset":
         this.keys.keymap = this.#keymap();
         break;
@@ -328,15 +340,16 @@ export class App implements ScreenApp, Host {
     }
     this.pictures.begin();
     canvas.clip({ x: 0, y: 0, w: canvas.width, h: canvas.height - 1 }, () => {
-      this.#base.paint(canvas);
-      for (const layer of this.#layers) {
-        // Only the layer on top shows where typing goes.
+      // Only the layer on top shows where typing goes, and answers the mouse.
+      for (const layer of [this.#base, ...this.#layers]) {
         canvas.cursor = null;
+        canvas.pointer = layer === this.#top ? this.#pointer : null;
         layer.paint(canvas);
       }
       this.#paintToasts(canvas);
     });
     this.#paintHints(canvas);
+    this.#hits = canvas.hits;
     this.#settle();
     // What does not fit into the output now goes out with the next frame.
     if (!this.pictures.end(this.#options.write)) this.wake(20);
@@ -385,9 +398,20 @@ export class App implements ScreenApp, Host {
         ? canvas.textRight(canvas.width - 1, y, `${displaySequence(pending)} …`, "mention")
         : canvas.width;
     let x = 1;
+    if (canvas.tip) {
+      canvas.text(x, y, truncate(canvas.tip, right - 2), "link");
+      return;
+    }
     for (const { keys, text } of this.#top.hints()) {
       const size = Bun.stringWidth(keys) + 1 + Bun.stringWidth(text);
       if (!keys || x + size >= right) continue;
+      // A click does what the keys do. Some hints stand for several keys, such as Up/Down.
+      const pressed = parseSequence(keys);
+      const rect = { x, y, w: size, h: 1 };
+      if (pressed) {
+        canvas.hover(rect, "background");
+        canvas.hit({ rect, click: () => pressed.forEach((key) => this.key(key)) });
+      }
       x += canvas.text(x, y, keys, "accent", { bold: true }) + 1;
       x += canvas.text(x, y, text, "muted") + 3;
     }
@@ -449,7 +473,39 @@ export class App implements ScreenApp, Host {
     });
   }
 
+  mouse({ kind, x, y, right, direction }: MouseInput): void {
+    if (!this.settings.navigation.mouse) return;
+    const before = this.#pointer && hitAt(this.#hits, this.#pointer.x, this.#pointer.y);
+    const target = hitAt(this.#hits, x, y);
+    this.#pointer = { x, y };
+    switch (kind) {
+      case "move":
+        // Moving within one thing changes nothing on screen.
+        if (before === target) return;
+        break;
+      case "down":
+        this.#held = right ? null : (target ?? null);
+        if (right) hitAt(this.#hits, x, y, "menu")?.menu?.({ x, y });
+        else target?.click?.(x, y);
+        break;
+      case "drag":
+        if (!this.#held?.drag) return;
+        this.#held.drag(x, y);
+        break;
+      case "up":
+        this.#held?.drop?.();
+        this.#held = null;
+        break;
+      case "wheel":
+        if (direction) hitAt(this.#hits, x, y, "wheel")?.wheel?.(direction);
+        break;
+    }
+    this.redraw();
+  }
+
   key(key: Key): void {
+    // Whoever uses keys does not look at the mouse.
+    this.#pointer = null;
     const action = this.keys.keymap.find([key], "composer");
     if (action === "app.quit") return this.quit();
     if (key === "ctrl+c") {
@@ -471,6 +527,7 @@ export class App implements ScreenApp, Host {
 
   attention(present: boolean): void {
     this.#present = present;
+    if (!present) this.#pointer = null;
     this.redraw();
   }
 }

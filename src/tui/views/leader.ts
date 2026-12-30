@@ -44,11 +44,14 @@ export class Leader implements Layer {
   paint(canvas: Canvas): void {
     const columns = canvas.area.w >= 2 * COLUMN + 6 ? 2 : 1;
     const rows = Math.ceil(NEXT.length / columns);
-    const inner = paintPopup(canvas, `${displayKey("space")} …`, columns * COLUMN, rows);
+    const inner = paintPopup(canvas, `${displayKey("space")} …`, columns * COLUMN, rows, {
+      close: () => this.#host.remove(this),
+    });
     canvas.clip(inner, () => {
       NEXT.forEach(([key, action], index) => {
         const x = inner.x + COLUMN * Math.floor(index / rows);
         const y = inner.y + (index % rows);
+        canvas.hover({ x, y, w: COLUMN, h: 1 });
         canvas.text(x, y, displayKey(key), "accent", { bold: true });
         canvas.text(x + 7, y, truncate(t(ACTIONS[action].text), COLUMN - 8), "text");
         canvas.hit({ rect: { x, y, w: COLUMN, h: 1 }, click: () => this.key(key) });

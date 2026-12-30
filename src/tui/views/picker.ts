@@ -224,7 +224,9 @@ export class Picker implements Layer {
     const rows = Math.min(ROWS, canvas.area.h - 7);
     const isCommands = this.#input.text.startsWith(">");
     const title = isCommands ? t("Commands") : t("Go to");
-    const inner = paintPopup(canvas, title, COLUMNS, rows + 4);
+    const inner = paintPopup(canvas, title, COLUMNS, rows + 4, {
+      close: () => this.#host.remove(this),
+    });
     canvas.clip(inner, () => {
       const { x, y, w } = inner;
       this.#input.paint(canvas, { x: x + 1, y, w: w - 2, h: 1 }, true, t("type a name"));
@@ -253,6 +255,7 @@ export class Picker implements Layer {
     this.#matches.slice(this.#top, this.#top + rows).forEach((match, index) => {
       const row = { x, y: y + index, w, h: 1 };
       if (this.#top + index === this.#cursor) paintMarker(canvas, row, true);
+      else canvas.hover(row);
       paintBadge(canvas, x + 1, row.y, match);
       const note = truncate(match.note, Math.floor(w / 3));
       const room = w - 6 - width(note) - 2;

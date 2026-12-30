@@ -3,13 +3,13 @@ import { type Hex, mix } from "../../core/color.ts";
 import { t, tn } from "../../core/i18n.ts";
 import { truncate, width, wrapWords } from "../../core/text.ts";
 import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
-import type { Row } from "../../render/line.ts";
+import type { Row, Target } from "../../render/line.ts";
 import { isGrouped, renderMessage } from "../../render/message.ts";
 import type { MessageOptions } from "../../render/page.ts";
 import { isOver } from "../../render/poll.ts";
 import { clockTime, dayLabel, sameDay } from "../../render/time.ts";
 import { isNewer } from "../../session/places.ts";
-import type { Canvas, Rect } from "../canvas.ts";
+import type { Canvas, Point, Rect } from "../canvas.ts";
 import type { Host } from "../layer.ts";
 import { channelLabel, paintMarker } from "../parts.ts";
 
@@ -36,10 +36,26 @@ const MAX_PAGES = 10;
 
 type Found = (message: ChatMessage) => void;
 
+/** Something to do with the message under the mouse. */
+export interface Tool {
+  text: string;
+  run(): void;
+}
+
+/** What the messages ask of the screen they are on. */
+export interface MessagesOwner {
+  focus(): void;
+  /** Show everything that can be done with the marked message, beside `at` if the mouse asks. */
+  activate(at?: Point): void;
+  /** The most useful of that, for the message under the mouse. */
+  tools(message: ChatMessage): Tool[];
+  /** A part of a message was clicked. */
+  follow(target: Target, message: ChatMessage): void;
+}
+
 export class Messages {
   readonly #host: Host;
-  readonly #focus: () => void;
-  readonly #activate: () => void;
+  readonly #owner: MessagesOwner;
   #channelId: string | null = null;
   /** The first screenful of this channel was shown. */
   #arrived = false;
@@ -62,11 +78,9 @@ export class Messages {
   /** Animations run from the moment their message was marked. */
   #playing: { id: string; since: number } | null = null;
 
-  /** `activate` is called for a click on the marked message. */
-  constructor(host: Host, focus: () => void, activate: () => void) {
+  constructor(host: Host, owner: MessagesOwner) {
     this.#host = host;
-    this.#focus = focus;
-    this.#activate = activate;
+    this.#owner = owner;
   }
 
   // ----- what is marked ----------------------------------------------------------------------
@@ -135,6 +149,10 @@ export class Messages {
       this.#scrollTo(block.start - Math.floor(this.#height / 3));
     }
     return true;
+  }
+
+  mark(message: ChatMessage): void {
+    this.#select(this.#blocks.findIndex((block) => block.message.id === message.id));
   }
 
   isRevealed(message: ChatMessage): boolean {
@@ -490,19 +508,25 @@ export class Messages {
       y++;
     }
     const area = { x, y, w, h: rows.length };
+    const isOver = canvas.isOver(area);
     if (message.mentionsMe) {
       const { background, mention } = canvas.theme;
       const tint: Hex = mix(background, mention, 0.12);
       canvas.fill(area, tint);
     }
+    canvas.hover(area, "background");
     if (marked) paintMarker(canvas, area, focused);
     if (message.mentionsMe) canvas.text(x + 1, y, "@", "mention", { bold: true });
+    const mark = (): void => {
+      this.#select(this.#blocks.indexOf(block));
+      this.#owner.focus();
+    };
     canvas.hit({
       rect: area,
-      click: () => {
-        if (marked && focused) return this.#activate();
-        this.#select(this.#blocks.indexOf(block));
-        this.#focus();
+      click: () => (marked && focused ? this.#owner.activate() : mark()),
+      menu: (at) => {
+        mark();
+        this.#owner.activate(at);
       },
     });
     const playing = this.#playingFor(message, marked && focused);
@@ -516,13 +540,50 @@ export class Messages {
       const { pictures } = this.#host;
       for (const part of row.pictures ?? []) {
         pictures.draw(canvas, part.picture, part.row, left + part.x, at, playing);
+        const { link, cols } = part.picture;
+        if (link) this.#paintLink(canvas, { x: left + part.x, y: at, w: cols, h: 1 }, link);
       }
       let column = left;
       for (const span of row.spans) {
         if (span.picture) pictures.draw(canvas, span.picture, 0, column, at, playing);
-        column += width(span.text);
+        const { link, target } = span;
+        const part = { x: column, y: at, w: width(span.text), h: 1 };
+        if (link) this.#paintLink(canvas, part, link);
+        else if (target) {
+          canvas.hit({ rect: part, click: () => this.#owner.follow(target, message) });
+        }
+        column += part.w;
       }
     });
+    if (isOver) this.#paintTools(canvas, area, message);
+  }
+
+  /** The address is shown before the click: the text can say something else. */
+  #paintLink(canvas: Canvas, rect: Rect, link: string): void {
+    if (canvas.isOver(rect)) canvas.tip = link;
+    canvas.hit({ rect, click: () => this.#host.openUrl(link) });
+  }
+
+  /** On the right of the message under the mouse. */
+  #paintTools(canvas: Canvas, area: Rect, message: ChatMessage): void {
+    const tools = this.#owner.tools(message);
+    const sizeOf = (list: readonly Tool[]): number =>
+      list.reduce((sum, { text }) => sum + width(text) + 2, 0);
+    // The last ones matter most.
+    while (tools.length > 1 && sizeOf(tools) > 0.6 * area.w) tools.shift();
+    const size = sizeOf(tools);
+    // A long message can begin above the screen.
+    const y = Math.max(area.y, canvas.area.y);
+    let x = area.x + area.w - 1 - size;
+    canvas.fill({ x, y, w: size, h: 1 }, "surface");
+    for (const { text, run } of tools) {
+      const rect = { x, y, w: width(text) + 2, h: 1 };
+      const isOver = canvas.isOver(rect);
+      if (isOver) canvas.fill(rect, "selection");
+      canvas.text(x + 1, y, text, isOver ? "text" : "accent", { bold: isOver });
+      canvas.hit({ rect, click: run });
+      x += rect.w;
+    }
   }
 
   /** How long the animations of a message have been running; null when they stand still. */

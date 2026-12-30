@@ -1,14 +1,16 @@
 /** The chat screen: its panes, who has the keyboard, and what the keys do. */
+import { setting } from "../../core/config/settings.ts";
 import { t, tn } from "../../core/i18n.ts";
 import { truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
+import type { Target } from "../../render/line.ts";
 import type { MarkdownOptions } from "../../render/markdown.ts";
 import { hasControls, hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
 import { isOver } from "../../render/poll.ts";
 import { MAX_MESSAGE } from "../../session/session.ts";
 import { markRead, muteChannel, muteServer } from "../attention.ts";
-import type { Canvas, Rect } from "../canvas.ts";
+import type { Canvas, Point, Rect } from "../canvas.ts";
 import type { ActionId } from "../keymap/actions.ts";
 import { isTyped, type Key } from "../keymap/keys.ts";
 import type { Hint, Host, Layer } from "../layer.ts";
@@ -16,12 +18,14 @@ import { type Layout, layoutFor, type Pane } from "../layout.ts";
 import { Confirm, Menu, type MenuItem } from "../menu.ts";
 import { Channels } from "../panes/channels.ts";
 import { Composer } from "../panes/composer.ts";
-import { Messages } from "../panes/messages.ts";
+import { Messages, type Tool } from "../panes/messages.ts";
 import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
 import { EmojiPicker } from "./emoji.ts";
 import { Welcome } from "./welcome.ts";
 
+/** Emoji offered beside a message under the mouse. */
+const MAX_QUICK = 3;
 const ORDER: readonly Pane[] = ["servers", "channels", "messages", "composer"];
 
 export class Chat implements Layer {
@@ -41,13 +45,22 @@ export class Chat implements Layer {
 
   constructor(host: Host) {
     this.#host = host;
-    this.#servers = new Servers(host, (place) => this.showServer(place));
-    this.#channels = new Channels(host, (item) => this.open(item));
-    this.#messages = new Messages(
+    this.#servers = new Servers(
       host,
-      () => this.#setFocus("messages"),
-      () => this.#showActions(),
+      (place) => this.showServer(place),
+      (id, at) => this.#showServerMenu(id, at),
     );
+    this.#channels = new Channels(
+      host,
+      (item) => this.open(item),
+      (item, at) => this.#showChannelMenu(item, at),
+    );
+    this.#messages = new Messages(host, {
+      focus: () => this.#setFocus("messages"),
+      activate: (at) => this.#showActions(at),
+      tools: (message) => this.#toolsFor(message),
+      follow: (target, message) => this.#follow(target, message),
+    });
     this.#composer = new Composer(host, () => this.#setFocus("composer"));
     this.#welcome = new Welcome(host);
   }
@@ -107,8 +120,8 @@ export class Chat implements Layer {
     this.#setFocus("channels");
   }
 
-  /** Follow the session to another channel. */
-  #follow(): void {
+  /** Keep up when the session goes to another channel. */
+  #keepUp(): void {
     const { channel } = this.#session.view;
     if ((channel?.id ?? null) === this.#channelId) return;
     this.#channelId = channel?.id ?? null;
@@ -174,7 +187,10 @@ export class Chat implements Layer {
   #markRead(): void {
     if (this.focus === "servers") return this.#markServerRead();
     const item = this.#concerned;
-    if (!item) return;
+    if (item) this.#markItemRead(item);
+  }
+
+  #markItemRead(item: ChannelItem): void {
     const { view } = this.#session;
     const isCategory = item.kind === "category";
     const inside = ({ parentId }: ChannelItem): boolean => parentId === item.id;
@@ -196,7 +212,7 @@ export class Chat implements Layer {
   // ----- keys --------------------------------------------------------------------------------
 
   key(key: Key): void {
-    this.#follow();
+    this.#keepUp();
     const { keys } = this.#host;
     if (this.focus === "channels" && this.#channels.filter) return this.#filterKey(key);
     const action = keys.read(key, this.focus);
@@ -407,10 +423,7 @@ export class Chat implements Layer {
         text: t("Open the thread"),
         action: "message.thread",
         blocked: thread ? null : t("It has no thread."),
-        run: () => {
-          if (thread && this.#session.open(thread.id)) this.#setFocus("messages");
-          else this.#host.notify(t("You don't have access to this channel."), "warning");
-        },
+        run: () => this.#openThread(message),
       },
       this.#copyItem(message),
       {
@@ -480,11 +493,97 @@ export class Chat implements Layer {
     };
   }
 
-  #showActions(): void {
+  #openThread({ thread }: ChatMessage): void {
+    if (thread && this.#session.open(thread.id)) this.#setFocus("messages");
+    else this.#host.notify(t("You don't have access to this channel."), "warning");
+  }
+
+  #showActions(at?: Point): void {
     const message = this.#messages.selected;
     if (!message) return;
     const title = t("Message from {name}", { name: message.authorName });
-    this.#host.push(new Menu(this.#host, title, this.#actionsFor(message)));
+    this.#host.push(new Menu(this.#host, title, this.#actionsFor(message), at));
+  }
+
+  // ----- mouse -------------------------------------------------------------------------------
+
+  /** The most useful actions for the message under the mouse, the emoji used last among them. */
+  #toolsFor(message: ChatMessage): Tool[] {
+    const { glyphs } = this.#host;
+    const labels: [ActionId, string][] = [
+      ["message.retry", t("try again")],
+      ["message.react", `+ ${t("react")}`],
+      ["message.reply", `${glyphs.reply} ${t("reply")}`],
+      ["message.edit", `${glyphs.draft} ${t("edit")}`],
+    ];
+    const actions = this.#actionsFor(message);
+    const tools = labels.flatMap(([id, text]): Tool[] => {
+      const found = actions.find(({ action }) => action === id);
+      return found && !found.blocked ? [{ text, run: found.run }] : [];
+    });
+    const quick = this.#session.view.channel?.reactable ? this.#session.recentEmoji : [];
+    const emoji = quick.filter(({ id }) => id === null).slice(0, MAX_QUICK);
+    return [
+      ...(message.state === "sent" ? emoji : []).map((one) => ({
+        text: one.name,
+        run: () => this.#session.react(message, one),
+      })),
+      ...tools,
+      {
+        text: t("more"),
+        run: () => {
+          this.#messages.mark(message);
+          this.#showActions();
+        },
+      },
+    ];
+  }
+
+  #follow(target: Target, message: ChatMessage): void {
+    switch (target.kind) {
+      case "react":
+        return this.#session.react(message, target.emoji);
+      case "reveal":
+        return this.#messages.toggleSpoilers(message);
+      case "answered":
+        if (message.referenced) this.#messages.seek(message.referenced.id);
+        return;
+      case "thread":
+        return this.#openThread(message);
+    }
+  }
+
+  #showChannelMenu(item: ChannelItem, at: Point): void {
+    const host = this.#host;
+    const isCategory = item.kind === "category";
+    const place = `${item.guildId ?? "@me"}/${item.id}`;
+    const items: MenuItem[] = [
+      ...(isCategory ? [] : [{ text: t("Open"), run: () => this.open(item) }]),
+      { text: t("Mark as read"), run: () => this.#markItemRead(item) },
+      { text: t("Mute…"), run: () => muteChannel(host, item) },
+      ...(isCategory
+        ? []
+        : [
+            {
+              text: t("Copy the link to the channel"),
+              run: () => host.copy(`https://discord.com/channels/${place}`),
+            },
+          ]),
+    ];
+    host.push(new Menu(host, isCategory ? item.title : channelLabel(item), items, at));
+  }
+
+  #showServerMenu(id: string, at: Point): void {
+    const host = this.#host;
+    const { view } = this.#session;
+    const guild = view.guilds.find((other) => other.id === id);
+    if (!guild) return;
+    const items: MenuItem[] = [
+      { text: t("Open"), run: () => this.showServer(id) },
+      { text: t("Mark the server as read"), run: () => markRead(host, view.channels(id)) },
+      { text: t("Mute…"), run: () => muteServer(host, guild) },
+    ];
+    host.push(new Menu(host, guild.name, items, at));
   }
 
   /** Run an action's key without the menu. */
@@ -666,7 +765,7 @@ export class Chat implements Layer {
   // ----- painting ----------------------------------------------------------------------------
 
   paint(canvas: Canvas): void {
-    this.#follow();
+    this.#keepUp();
     this.#area = canvas.area;
     const layout = this.#layout;
     const { focus } = this;
@@ -675,6 +774,7 @@ export class Chat implements Layer {
         canvas.text(wall, this.#area.y + y, canvas.glyphs.wall, "border");
       }
     }
+    if (layout.channels) this.#paintHandle(canvas, layout.channels);
     if (layout.servers) {
       this.#servers.paint(canvas, layout.servers, focus === "servers", this.#channels.place);
     }
@@ -683,6 +783,28 @@ export class Chat implements Layer {
     }
     if (!layout.main) return;
     canvas.clip(layout.main, () => this.#paintMain(canvas, layout, layout.main!));
+  }
+
+  /** The line beside the channels can be moved. */
+  #paintHandle(canvas: Canvas, channels: Rect): void {
+    const { settings } = this.#host;
+    const key = "layout.channel_list_width";
+    const range = setting(key);
+    if (range?.kind !== "range") return;
+    const line = { x: channels.x + channels.w, y: channels.y, w: 1, h: channels.h };
+    if (canvas.isOver(line)) {
+      for (let y = 0; y < line.h; y++) {
+        canvas.text(line.x, line.y + y, canvas.glyphs.wall, "accent", { bold: true });
+      }
+    }
+    canvas.hit({
+      rect: line,
+      drag: (x) => {
+        const wanted = Math.max(range.min, Math.min(range.max, x - channels.x));
+        settings.layout.channel_list_width = wanted;
+      },
+      drop: () => void this.#host.change(key, settings.layout.channel_list_width),
+    });
   }
 
   #paintMain(canvas: Canvas, layout: Layout, area: Rect): void {
