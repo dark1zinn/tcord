@@ -10,6 +10,7 @@ import type { FoundView } from "./generated/FoundView.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
+import type { MemberListView } from "./generated/MemberListView.ts";
 import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
@@ -238,6 +239,14 @@ class Client implements EnginePort {
 
   pins(channelId: string): PinsView {
     return this.#read(() => this.#native.pins(channelId));
+  }
+
+  memberList(channelId: string, start: number, count: number): MemberListView {
+    return this.#read(() => this.#native.memberList(channelId, start, count));
+  }
+
+  watchMembers(channelId: string | null, first: number, last: number): void {
+    now(() => this.#native.watchMembers(channelId, first, last));
   }
 
   presence(userId: string): Presence {

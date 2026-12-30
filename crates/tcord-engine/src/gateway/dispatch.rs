@@ -275,6 +275,7 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                 presences: chunk.presences,
             }
         }
+        "GUILD_MEMBER_LIST_UPDATE" => GatewayEvent::MemberList(Box::new(read(data)?)),
         "PRESENCE_UPDATE" => GatewayEvent::Presences(vec![read(data)?]),
         "READY_SUPPLEMENTAL" => {
             let supplement: Supplement = read(data)?;

@@ -509,11 +509,20 @@ msgstr "Marcar {name} como spoiler"
 msgid "Mark {n} channels as read?"
 msgstr "¿Marcar {n} canales como leídos?"
 
+msgid "Members"
+msgstr "Miembros"
+
+msgid "Mention"
+msgstr "Mencionar"
+
 msgid "Mentions"
 msgstr "Menciones"
 
 msgid "Mentions and direct messages"
 msgstr "Menciones y mensajes directos"
+
+msgid "Message"
+msgstr "Mensaje"
 
 msgid "Message density"
 msgstr "Densidad de mensajes"
@@ -1120,6 +1129,9 @@ msgstr "`tcord doctor` dice lo que puede hacer tu terminal."
 msgid "actions"
 msgstr "acciones"
 
+msgid "all members"
+msgstr "todos los miembros"
+
 msgid "and {n} more"
 msgstr "y {n} más"
 
@@ -1291,6 +1303,9 @@ msgstr "marcar todo como leído"
 msgid "mark as read"
 msgstr "marcar como leído"
 
+msgid "mention"
+msgstr "mencionar"
+
 msgid "message"
 msgstr "mensaje"
 
@@ -1365,6 +1380,9 @@ msgstr "imagen"
 
 msgid "preset: {preset}"
 msgstr "conjunto: {preset}"
+
+msgid "profile"
+msgstr "perfil"
 
 msgid "quit"
 msgstr "salir"

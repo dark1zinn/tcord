@@ -67,6 +67,8 @@ pub enum Change {
     },
     /// Somebody came, left, or does something else.
     Presences,
+    /// The list of members beside the watched channel.
+    MemberList,
     /// Nicknames or role colours in this server.
     Members {
         guild_id: String,

@@ -12,6 +12,8 @@ import {
   MESSAGE_IDS,
   QUIET,
   type World,
+  GROUPS,
+  ROWS,
 } from "./world.ts";
 
 interface RawMessage {
@@ -41,6 +43,7 @@ type User = typeof FRIEND;
 
 /** People asked for through the gateway: by id, or by the start of a name. */
 interface MembersWanted {
+  subscriptions?: Record<string, { channels?: Record<string, [number, number][]> }>;
   presences?: boolean;
   user_ids?: string[];
   query?: string;
@@ -95,6 +98,7 @@ export class FakeDiscord implements World {
         close: (socket) => void this.#sockets.delete(socket),
         message: (_, text) => {
           const { op, d } = JSON.parse(String(text)) as { op: number; d: MembersWanted };
+          if (op === 37 && !this.#hanging) this.#sendList(d);
           if (this.#hanging) return;
           if (op === 2) this.#dispatch("READY", this.#ready());
           if (op === 6) this.#dispatch("RESUMED", {});
@@ -158,6 +162,28 @@ export class FakeDiscord implements World {
     this.#sequence += 1;
     const event = JSON.stringify({ op: 0, s: this.#sequence, t, d });
     for (const socket of this.#sockets) socket.send(event);
+  }
+
+  /** The parts of the list of members that are on screen. */
+  #sendList({ subscriptions = {} }: MembersWanted): void {
+    for (const ranges of Object.values(subscriptions[GUILD.id]?.channels ?? {})) {
+      this.#dispatch("GUILD_MEMBER_LIST_UPDATE", {
+        guild_id: GUILD.id,
+        id: "everyone",
+        member_count: ROWS.length - GROUPS.length,
+        online_count: 2,
+        groups: GROUPS.map(({ id, people }) => ({ id, count: people.length })),
+        ops: ranges.map(([from, to]) => ({
+          op: "SYNC",
+          range: [from, to],
+          items: ROWS.slice(from, to + 1).map(({ group, count, person }) =>
+            person
+              ? { member: { user: person, roles: [], presence: { status: group, activities: [] } } }
+              : { group: { id: group, count } },
+          ),
+        })),
+      });
+    }
   }
 
   #sendMembers({ query, user_ids: ids, presences }: MembersWanted): void {

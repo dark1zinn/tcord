@@ -509,10 +509,19 @@ msgstr ""
 msgid "Mark {n} channels as read?"
 msgstr ""
 
+msgid "Members"
+msgstr ""
+
+msgid "Mention"
+msgstr ""
+
 msgid "Mentions"
 msgstr ""
 
 msgid "Mentions and direct messages"
+msgstr ""
+
+msgid "Message"
 msgstr ""
 
 msgid "Message density"
@@ -1120,6 +1129,9 @@ msgstr ""
 msgid "actions"
 msgstr ""
 
+msgid "all members"
+msgstr ""
+
 msgid "and {n} more"
 msgstr ""
 
@@ -1291,6 +1303,9 @@ msgstr ""
 msgid "mark as read"
 msgstr ""
 
+msgid "mention"
+msgstr ""
+
 msgid "message"
 msgstr ""
 
@@ -1364,6 +1379,9 @@ msgid "picture"
 msgstr ""
 
 msgid "preset: {preset}"
+msgstr ""
+
+msgid "profile"
 msgstr ""
 
 msgid "quit"

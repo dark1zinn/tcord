@@ -13,6 +13,7 @@ import type { FoundView } from "../../src/engine/generated/FoundView.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
 import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
+import type { MemberListView } from "../../src/engine/generated/MemberListView.ts";
 import type { Mentionable } from "../../src/engine/generated/Mentionable.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { PinsView } from "../../src/engine/generated/PinsView.ts";
@@ -113,6 +114,8 @@ export class FakeEngine implements EnginePort, world.World {
   #results: FoundView = { messages: [], total: 0, fromCopy: false, hasMore: false };
   keepsMessages = false;
   readonly presences = new Map<string, Presence>();
+  /** The parts of the list of members that are here. */
+  #watched: Set<number> | null = null;
   /** What everybody's profile says besides. */
   profile: Partial<ProfileView> = {};
   /** The channel whose pins were fetched. */
@@ -691,6 +694,40 @@ export class FakeEngine implements EnginePort, world.World {
 
   #pinned(channelId: string): ChatMessage[] {
     return (this.#remote.get(channelId) ?? []).filter(({ pinned }) => pinned).toReversed();
+  }
+
+  memberList(channelId: string, start: number, count: number): MemberListView {
+    if (!this.#channels.get(channelId)?.guildId || !this.#watched) {
+      return { rows: [], total: 0, members: 0, loaded: false };
+    }
+    const parts = this.#watched;
+    return {
+      rows: world.ROWS.slice(start, start + count).map((row, index) => {
+        if (!parts.has(Math.floor((start + index) / world.PART))) return { type: "missing" };
+        if (!row.person) return { type: "group", id: row.group, name: "", count: row.count };
+        const { id, username, globalName, bot } = user(row.person);
+        const presence = this.presences.get(id);
+        return {
+          type: "member",
+          id,
+          name: globalName ?? username,
+          username,
+          color: null,
+          bot,
+          presence: presence ?? { status: row.group as "online" | "offline", activities: [] },
+        };
+      }),
+      total: world.ROWS.length,
+      members: world.ROWS.length - world.GROUPS.length,
+      loaded: true,
+    };
+  }
+
+  watchMembers(channelId: string | null, first: number, last: number): void {
+    this.calls.push(`watchMembers ${channelId} ${first} ${last}`);
+    const parts = [0, first, last].map((row) => Math.floor(row / world.PART));
+    this.#watched = channelId === null ? null : new Set(parts);
+    queueMicrotask(() => this.#emit({ type: "memberList" }));
   }
 
   presence(userId: string): Presence {

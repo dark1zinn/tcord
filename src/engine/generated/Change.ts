@@ -7,7 +7,7 @@ import type { ConnectionStatus } from "./ConnectionStatus";
 /**
  * What the interface has to read or draw again.
  */
-export type Change = { "type": "reset" } | { "type": "guilds" } | { "type": "channels", guildId: string | null, } | { "type": "messageUpserted", channelId: string, message: ChatMessage, afterId: string | null, } | { "type": "messageRemoved", channelId: string, messageId: string, } | { "type": "history", channelId: string, } | { "type": "unread", channelIds: Array<string>, } | { "type": "mentions" } | { "type": "found" } | { "type": "pins", channelId: string, } | { "type": "alert", message: ChatMessage, channel: ChannelItem, } | { "type": "typing", channelId: string, } | { "type": "presences" } | { "type": "members", guildId: string, } | { "type": "connection", status: ConnectionStatus, 
+export type Change = { "type": "reset" } | { "type": "guilds" } | { "type": "channels", guildId: string | null, } | { "type": "messageUpserted", channelId: string, message: ChatMessage, afterId: string | null, } | { "type": "messageRemoved", channelId: string, messageId: string, } | { "type": "history", channelId: string, } | { "type": "unread", channelIds: Array<string>, } | { "type": "mentions" } | { "type": "found" } | { "type": "pins", channelId: string, } | { "type": "alert", message: ChatMessage, channel: ChannelItem, } | { "type": "typing", channelId: string, } | { "type": "presences" } | { "type": "memberList" } | { "type": "members", guildId: string, } | { "type": "connection", status: ConnectionStatus, 
 /**
  * Seconds until the next attempt.
  */

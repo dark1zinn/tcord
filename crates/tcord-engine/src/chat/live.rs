@@ -11,12 +11,13 @@ use tokio::time::MissedTickBehavior;
 use super::changes::Change;
 use super::files::WaitingFiles;
 use super::history::{HISTORY_PAGE, HistoryPage};
+use super::members::parts;
 use super::store::ChatStore;
 use super::view::{ProfileView, SendState, Unsent};
 use crate::auth::AuthKind;
 use crate::error::{EngineError, Result};
 use crate::gateway::outbox::{Next, Outbox};
-use crate::gateway::{ConnectionStatus, GatewayEvent};
+use crate::gateway::{ConnectionStatus, GatewayEvent, MemberWatch};
 use crate::limits::server_seconds;
 use crate::model::{Attachment, Emoji, Message, MessageReference, Timestamp};
 use crate::rest::{
@@ -350,6 +351,18 @@ impl Chat {
         if let Some(guild_id) = guild_id {
             self.session().subscribe_guild(guild_id);
         }
+    }
+
+    /// Say which rows of the list of members beside a channel are on screen; only those are
+    /// fetched and kept up to date. `None` when there is no such list on screen.
+    pub fn watch_members(&self, channel_id: Option<&str>, first: u32, last: u32) {
+        let place = self.shared.store().watch_members(channel_id);
+        let watch = place.map(|(guild_id, channel_id)| MemberWatch {
+            guild_id,
+            channel_id,
+            ranges: parts(first, last),
+        });
+        self.session().watch_members(watch);
     }
 
     /// Fetch the newest page of a history, or with `older` the page before what is cached.

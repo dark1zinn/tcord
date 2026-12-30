@@ -9,6 +9,7 @@ mod clean;
 mod files;
 mod history;
 mod live;
+mod members;
 mod mentions;
 mod people;
 mod permissions;
@@ -25,9 +26,9 @@ pub use live::{Chat, ThreadsLoaded};
 pub(crate) use people::fold;
 pub use store::ChatStore;
 pub use view::{
-    ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
-    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, ProfileRole, ProfileView, Refusal,
-    SendState, TypingUser, Unsent,
+    ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, MemberListView,
+    MemberRow, Mentionable, MentionableKind, NameKind, NameRef, PinnedMessage, PinsView,
+    ProfileRole, ProfileView, Refusal, SendState, TypingUser, Unsent,
 };
 
 /// Ids are snowflakes: larger means newer. Anything else sorts first.

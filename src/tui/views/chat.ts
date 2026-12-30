@@ -23,6 +23,7 @@ import { Channels } from "../panes/channels.ts";
 import { Composer } from "../panes/composer.ts";
 import { Messages, type Tool } from "../panes/messages.ts";
 import type { Panel } from "../panes/panel.ts";
+import { MembersPane } from "../panes/members.ts";
 import { Pins } from "../panes/pins.ts";
 import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
@@ -196,6 +197,35 @@ export class Chat implements Layer {
     );
   }
 
+  #showMembers(): void {
+    this.#togglePanel(
+      "members",
+      () =>
+        new MembersPane(this.#host, {
+          focus: () => this.#setFocus("panel"),
+          close: () => this.#closePanel(),
+          showProfile: (userId) => this.showProfile(userId),
+          mention: (person) => this.#mention(person),
+          write: (userId) => this.write(userId),
+        }),
+    );
+  }
+
+  #mention(person: { id: string; name: string }): void {
+    if (!this.#composer.isUsable) {
+      return this.#host.notify(t("You don't have permission to write here."), "warning");
+    }
+    this.#session.completer.mention(person);
+    this.#setFocus("composer");
+  }
+
+  /** Go to the conversation with somebody. Starting one is not possible yet. */
+  write(userId: string): void {
+    const conversation = this.#session.conversationWith(userId);
+    if (conversation) this.open(conversation);
+    else this.#host.notify(t("You have no conversation with them yet."), "info");
+  }
+
   /** Everybody in the channel sees that something was pinned. */
   #askToPin(message: ChatMessage): void {
     if (!this.#session.view.channel?.pinnable) {
@@ -301,6 +331,7 @@ export class Chat implements Layer {
     const { keys } = this.#host;
     if (this.focus === "channels" && this.#channels.filter) return this.#filterKey(key);
     if (this.focus === "composer" && this.#composer.choose(key)) return;
+    if (this.focus === "panel" && this.#panel?.key?.(key)) return;
     // Panels hold messages too, so the same keys work.
     const action = keys.read(key, this.focus === "panel" ? "messages" : this.focus);
     if (action === "more") return;
@@ -338,7 +369,7 @@ export class Chat implements Layer {
 
   paste(text: string): void {
     if (this.focus === "channels" && this.#channels.filter) this.#channels.filter.insert(text);
-    else {
+    else if (this.focus !== "panel" || !this.#panel?.paste?.(text)) {
       if (this.focus !== "composer" && this.#composer.isUsable) this.#setFocus("composer");
       this.#pasteText(text);
     }
@@ -462,6 +493,8 @@ export class Chat implements Layer {
         return this.#showSearch();
       case "channel.pins":
         return this.#showPins();
+      case "channel.members":
+        return this.#showMembers();
       case "attach.file":
         return this.#chooseFile();
       case "attach.paste":
@@ -997,6 +1030,7 @@ export class Chat implements Layer {
     if (layout.channels) {
       this.#channels.paint(canvas, layout.channels, focus === "channels", layout.isLow);
     }
+    if (this.#panel?.kind !== "members") this.#session.members.hide();
     const { panel } = layout;
     if (panel) canvas.clip(panel, () => this.#panel?.paint(canvas, panel, focus === "panel"));
     if (!layout.main) return;
