@@ -1,6 +1,7 @@
 //! Discord's REST API: the client and the endpoints Tcord uses.
 
 pub(crate) mod client;
+mod interactions;
 mod messages;
 mod notifications;
 mod profiles;
@@ -12,6 +13,7 @@ mod uploads;
 use serde_json::Value;
 
 pub use client::DiscordHttp;
+pub use interactions::Interaction;
 pub(crate) use messages::validate_message;
 pub use messages::{MAX_MESSAGE_CHARS, generate_nonce};
 pub(crate) use profiles::About;

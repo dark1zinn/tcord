@@ -32,10 +32,20 @@ pub enum Component {
         emoji: Option<Emoji>,
         /// Where a link button leads.
         url: Option<String>,
+        /// Names the button to its app. Buttons that lead somewhere or sell something have none.
+        custom_id: Option<String>,
         disabled: bool,
     },
     Menu {
         placeholder: Option<String>,
+        /// Names the menu to its app.
+        custom_id: String,
+        kind: MenuKind,
+        /// Only of a menu with options.
+        options: Vec<MenuOption>,
+        /// How many have to be chosen, and how many can be.
+        min: u8,
+        max: u8,
         disabled: bool,
     },
     /// Texts with a picture or a button beside them.
@@ -68,6 +78,53 @@ pub enum Component {
     Unknown {
         kind: u32,
     },
+}
+
+/// What one chooses from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum MenuKind {
+    Options,
+    Users,
+    Roles,
+    /// People and roles.
+    Mentionables,
+    Channels,
+}
+
+impl MenuKind {
+    /// Discord's number for this type of component.
+    pub(crate) fn number(self) -> u32 {
+        match self {
+            Self::Options => 3,
+            Self::Users => 5,
+            Self::Roles => 6,
+            Self::Mentionables => 7,
+            Self::Channels => 8,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct MenuOption {
+    #[serde(default, deserialize_with = "de::text_or_empty")]
+    pub label: String,
+    #[serde(deserialize_with = "de::id")]
+    pub value: String,
+    #[serde(default, deserialize_with = "de::text")]
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "de::optional")]
+    pub emoji: Option<Emoji>,
+    /// Chosen as long as nobody chose something else.
+    #[serde(
+        rename(deserialize = "default"),
+        default,
+        deserialize_with = "de::or_default"
+    )]
+    pub chosen: bool,
 }
 
 impl Component {
@@ -111,6 +168,14 @@ struct Raw {
     url: Option<String>,
     #[serde(default, deserialize_with = "de::text")]
     placeholder: Option<String>,
+    #[serde(default, deserialize_with = "de::text")]
+    custom_id: Option<String>,
+    #[serde(default, deserialize_with = "de::list")]
+    options: Vec<MenuOption>,
+    #[serde(default, deserialize_with = "de::optional")]
+    min_values: Option<u8>,
+    #[serde(default, deserialize_with = "de::optional")]
+    max_values: Option<u8>,
     #[serde(default, deserialize_with = "de::or_default")]
     disabled: bool,
     #[serde(default, deserialize_with = "de::list")]
@@ -194,10 +259,22 @@ impl From<Raw> for Component {
                 label: raw.label,
                 emoji: raw.emoji,
                 url: raw.url,
+                custom_id: raw.custom_id,
                 disabled: raw.disabled,
             },
             3 | 5..=8 => Self::Menu {
                 placeholder: raw.placeholder,
+                custom_id: raw.custom_id.unwrap_or_default(),
+                kind: match raw.kind {
+                    3 => MenuKind::Options,
+                    5 => MenuKind::Users,
+                    6 => MenuKind::Roles,
+                    7 => MenuKind::Mentionables,
+                    _ => MenuKind::Channels,
+                },
+                options: raw.options,
+                min: raw.min_values.unwrap_or(1),
+                max: raw.max_values.unwrap_or(1).max(1),
                 disabled: raw.disabled,
             },
             9 => Self::Section {

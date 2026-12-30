@@ -114,6 +114,8 @@ export class FakeEngine implements EnginePort, world.World {
   #results: FoundView = { messages: [], total: 0, fromCopy: false, hasMore: false };
   keepsMessages = false;
   readonly presences = new Map<string, Presence>();
+  /** How apps fail. */
+  appSays: "appFailed" | "needsForm" | null = null;
   /** The parts of the list of members that are here. */
   #watched: Set<number> | null = null;
   /** What everybody's profile says besides. */
@@ -728,6 +730,36 @@ export class FakeEngine implements EnginePort, world.World {
     const parts = [0, first, last].map((row) => Math.floor(row / world.PART));
     this.#watched = channelId === null ? null : new Set(parts);
     queueMicrotask(() => this.#emit({ type: "memberList" }));
+  }
+
+  async vote(channelId: string, messageId: string, answers: readonly number[]): Promise<void> {
+    this.calls.push(`vote ${messageId} ${answers.join(" ")}`);
+    await this.#signedIn();
+    const known = this.#known(channelId).find(({ id }) => id === messageId);
+    if (!known?.poll) throw fail("notFound");
+    known.poll = {
+      ...known.poll,
+      answers: known.poll.answers.map((answer) => {
+        const voted = answers.includes(answer.id);
+        return { ...answer, voted, votes: answer.votes + Number(voted) - Number(answer.voted) };
+      }),
+    };
+    this.#upsert({ ...known });
+  }
+
+  async interact(
+    channelId: string,
+    messageId: string,
+    customId: string,
+    values: readonly string[],
+  ): Promise<void> {
+    this.calls.push([`interact ${messageId} ${customId}`, ...values].join(" "));
+    await this.#signedIn();
+    const known = this.#known(channelId).find(({ id }) => id === messageId);
+    if (!known) throw fail("notFound");
+    if (this.appSays) throw fail(this.appSays);
+    known.content = `done: ${customId}`;
+    this.#upsert({ ...known });
   }
 
   presence(userId: string): Presence {

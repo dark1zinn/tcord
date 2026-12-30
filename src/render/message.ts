@@ -9,15 +9,7 @@ import type { Poll } from "../engine/generated/Poll.ts";
 import type { Snapshot } from "../engine/generated/Snapshot.ts";
 import type { Sticker } from "../engine/generated/Sticker.ts";
 import * as cdn from "./cdn.ts";
-import {
-  componentRows,
-  flat,
-  isHidden,
-  isInteractive,
-  linksIn,
-  textOf,
-  textsIn,
-} from "./component.ts";
+import { componentRows, flat, isHidden, linksIn, textOf, textsIn } from "./component.ts";
 import { embedPicture, embedRows } from "./embed.ts";
 import { fileRows, isSpoiler } from "./files.ts";
 import { type Line, type Picture, type Row, type Span, wrap } from "./line.ts";
@@ -455,10 +447,6 @@ export const hasSpoilers = (message: Content): boolean =>
       flat(components).some(isHidden) ||
       [content, ...embeds.flatMap(embedTexts), ...flat(components).map(textOf)].some(hasSpoiler),
   );
-
-/** Whether it has buttons or menus that Tcord cannot use. */
-export const hasControls = (message: Content): boolean =>
-  layers(message).some(({ components }) => flat(components).some(isInteractive));
 
 /** Every link of a message, once each: in its texts, its files and its embeds. */
 export function linksOf(message: Content, options: MarkdownOptions): string[] {

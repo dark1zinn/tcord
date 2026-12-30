@@ -26,7 +26,7 @@ use outbox::{Next, Outbox};
 use supervisor::Runner;
 
 pub use dispatch::parse_ready;
-pub use event::{ConnectionStatus, GatewayEvent, Preferences, ReadState, Ready};
+pub use event::{AppAnswer, ConnectionStatus, GatewayEvent, Preferences, ReadState, Ready};
 
 pub const DEFAULT_GATEWAY_URL: &str =
     "wss://gateway.discord.gg/?v=9&encoding=json&compress=zlib-stream";

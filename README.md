@@ -40,9 +40,12 @@ tcord completions fish > ~/.config/fish/completions/tcord.fish
 tcord completions zsh > ~/.zfunc/_tcord     # with fpath+=(~/.zfunc) before compinit
 ```
 
-Tcord shows embeds, forwards, polls, reactions, system messages and the layouts of apps. Voting and
-pressing buttons come later. When Discord sends something Tcord does not know, a label
-says so: nothing stays blank.
+Tcord shows embeds, forwards, polls, reactions, system messages and the layouts of apps. `x` votes in
+a poll and uses the buttons and menus of apps; forms that apps ask for are not possible yet. When
+Discord sends something Tcord does not know, a label says so: nothing stays blank.
+
+`Ctrl+F` searches messages, `p` shows what is pinned, `Alt+M` who is in the channel, `Alt+T` a thread
+beside it, and `v` who wrote a message.
 
 While you write, `@`, `#` and `:` complete people, roles, channels and emoji. The mouse works everywhere:
 hover a message to react or reply. [docs/keymaps.md](docs/keymaps.md) has the details.

@@ -17,6 +17,8 @@ pub struct ReadState {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ready {
     pub user: User,
+    /// Of this connection, for requests whose answer arrives here.
+    pub session_id: Option<String>,
     pub guilds: Vec<Guild>,
     pub private_channels: Vec<Channel>,
     pub read_states: Vec<ReadState>,
@@ -58,6 +60,14 @@ impl ConnectionStatus {
             Self::Disconnected => "disconnected",
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppAnswer {
+    Done,
+    Failed,
+    /// It wants the user to fill in a form.
+    Form,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -165,6 +175,11 @@ pub enum GatewayEvent {
     Presences(Vec<PresenceOf>),
     /// The list of members beside a channel; see [`super::MemberWatch`].
     MemberList(Box<MemberListUpdate>),
+    /// An app answered to a button or menu the user used.
+    Interaction {
+        nonce: String,
+        answer: AppAnswer,
+    },
     /// A message was pinned or unpinned.
     PinsChanged {
         channel_id: String,

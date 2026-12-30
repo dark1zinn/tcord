@@ -1,4 +1,4 @@
-/** The layouts, buttons and menus of apps. What can only be clicked is shown, but does nothing. */
+/** The layouts, buttons and menus of apps. */
 import { fromNumber, readable } from "../core/color.ts";
 import { t } from "../core/i18n.ts";
 import type { Component } from "../engine/generated/Component.ts";
@@ -15,18 +15,36 @@ const LONGEST_RULE = 40;
 export const emojiText = ({ id, name }: Emoji): string =>
   id === null ? name : `:${name || t("deleted emoji")}:`;
 
+/** A button that tells its app, or a menu. */
+export type Control =
+  | (Extract<Component, { type: "button" }> & { customId: string })
+  | Extract<Component, { type: "menu" }>;
+
+const isControl = (component: Component): component is Control =>
+  component.type === "menu" || (component.type === "button" && component.customId !== null);
+
+/** Those of a message in order, also in boxes. */
+export const controlsOf = (components: readonly Component[]): Control[] =>
+  flat(components).filter(isControl);
+
+/** What a button or menu says. */
+export function controlText(component: Extract<Component, { type: "button" | "menu" }>): string {
+  if (component.type === "menu") return component.placeholder ?? t("Choose…");
+  const { label, emoji } = component;
+  return [emoji && emojiText(emoji), label].filter(Boolean).join(" ") || t("button");
+}
+
 /** A button or a menu in one piece. */
 function control(component: Component, page: Page): Span[] | null {
-  const { glyphs } = page.options;
-  if (component.type === "menu") {
-    const text = component.placeholder ?? t("Choose…");
-    return [{ text: `[ ${text} ${glyphs.expanded} ]`, fg: "muted" }];
+  if (component.type !== "menu" && component.type !== "button") return null;
+  const mark = component.type === "menu" ? ` ${page.options.glyphs.expanded}` : "";
+  const text = `[ ${controlText(component)}${mark} ]`;
+  if (component.type === "button" && component.url) {
+    return [{ text, fg: "link", link: component.url }];
   }
-  if (component.type !== "button") return null;
-  const { label, emoji, url, disabled } = component;
-  const text = [emoji && emojiText(emoji), label].filter(Boolean).join(" ") || t("button");
-  if (url) return [{ text: `[ ${text} ]`, fg: "link", link: url }];
-  return [{ text: `[ ${text} ]`, fg: disabled ? "border" : "muted" }];
+  if (component.disabled || !isControl(component)) return [{ text, fg: "border" }];
+  const target = { kind: "control", customId: component.customId } as const;
+  return [{ text, fg: "accent", target }];
 }
 
 function rowsOf(component: Component, page: Page): Row[] {
@@ -108,10 +126,6 @@ export const flat = (components: readonly Component[]): Component[] =>
         return [component];
     }
   });
-
-/** Whether it waits for a click that Tcord cannot make. */
-export const isInteractive = (component: Component): boolean =>
-  component.type === "menu" || (component.type === "button" && component.url === null);
 
 export const isHidden = (component: Component): boolean =>
   (component.type === "container" && component.spoiler) ||

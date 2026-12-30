@@ -3,9 +3,10 @@ import { t, tn } from "../../core/i18n.ts";
 import { truncate, width } from "../../core/text.ts";
 import type { ChatMessage } from "../../engine/generated/ChatMessage.ts";
 import { duration } from "../../render/files.ts";
+import { controlsOf } from "../../render/component.ts";
 import type { Target } from "../../render/line.ts";
 import type { MarkdownOptions } from "../../render/markdown.ts";
-import { hasControls, hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
+import { hasSpoilers, linksOf, plainOf, quoteOf } from "../../render/message.ts";
 import { isOver } from "../../render/poll.ts";
 import { droppedFiles, MAX_FILES } from "../../session/attachments.ts";
 import { describeError } from "../../session/errors.ts";
@@ -17,6 +18,7 @@ import type { Hint, Host } from "../layer.ts";
 import { Confirm, Menu, type MenuItem } from "../menu.ts";
 import { Composer } from "../panes/composer.ts";
 import { Messages, type Tool } from "../panes/messages.ts";
+import { useControl, useControls, vote } from "./controls.ts";
 import { EmojiPicker } from "./emoji.ts";
 import { FilePicker } from "./files.ts";
 
@@ -410,12 +412,15 @@ export class Conversation {
         run: () => this.#askToDelete(message),
       },
     ];
-    const blocked = t("Tcord cannot do that yet.");
-    if (message.poll && !isOver(message.poll, Date.now())) {
-      items.push({ text: t("Vote"), blocked, run: () => {} });
-    }
-    if (hasControls(message)) {
-      items.push({ text: t("Use its buttons and menus"), blocked, run: () => {} });
+    const action = "message.use";
+    const hasPoll = message.poll !== null && !isOver(message.poll, Date.now());
+    if (hasPoll) items.push({ text: t("Vote"), action, run: () => vote(this.#host, message) });
+    if (controlsOf(message.components).length > 0) {
+      items.push({
+        text: t("Use its buttons and menus"),
+        ...(!hasPoll && { action }),
+        run: () => useControls(this.#host, this.room, message),
+      });
     }
     if (hasSpoilers(message)) {
       items.push({
@@ -491,6 +496,10 @@ export class Conversation {
         return;
       case "thread":
         return this.#openThread(message);
+      case "vote":
+        return vote(this.#host, message, target.answerId);
+      case "control":
+        return useControl(this.#host, this.room, message, target.customId);
       case "person":
         return this.#owner.showProfile(target.userId);
     }
@@ -501,7 +510,12 @@ export class Conversation {
     if (this.#messages.reload()) return;
     const message = this.#messages.selected;
     const item = message && this.#actionsFor(message).find((other) => other.action === action);
-    if (!item) return;
+    if (!item) {
+      if (action === "message.use") {
+        this.#host.notify(t("It has no poll, buttons or menus."), "info");
+      }
+      return;
+    }
     if (item.blocked) this.#host.notify(item.blocked, "info");
     else item.run();
   }

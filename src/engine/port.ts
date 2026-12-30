@@ -140,6 +140,18 @@ export interface EnginePort {
   loadProfile(userId: string, guildId: string | null): Promise<ProfileView>;
   /** Pin a message, or take it off. Everybody in the channel sees that. */
   pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;
+  /** Replace the user's votes in a poll; none takes them back. */
+  vote(channelId: string, messageId: string, answers: readonly number[]): Promise<void>;
+  /**
+   * Use a button of an app, or choose `values` in a menu. Rejects with `appFailed` when the app did
+   * not answer, and with `needsForm` when it wants a form to be filled in.
+   */
+  interact(
+    channelId: string,
+    messageId: string,
+    customId: string,
+    values: readonly string[],
+  ): Promise<void>;
   /** Fetch the newest mentions, or with `older` the ones before those already here. */
   loadMentions(older?: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<ThreadsLoaded>;

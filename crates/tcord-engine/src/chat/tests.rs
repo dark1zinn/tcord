@@ -101,6 +101,7 @@ fn ready_with(guild: Guild) -> Ready {
         private_channels: Vec::new(),
         read_states: Vec::new(),
         users: Vec::new(),
+        session_id: None,
         presences: Vec::new(),
         preferences: Preferences::default(),
     }

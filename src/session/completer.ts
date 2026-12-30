@@ -75,11 +75,16 @@ export class Completer {
 
   /** People whose name begins like that, also those only Discord knows. */
   people(word: string): Mentionable[] {
+    return this.mentionables(word).filter(({ kind }) => kind === "user");
+  }
+
+  /** The same with roles. */
+  mentionables(word: string): Mentionable[] {
     const { engine, open } = this.#options;
     const channel = open();
     if (!channel) return [];
     if (channel.guildId !== null) this.#ask(channel.id, word);
-    return engine.mentionables(channel.id, word).filter(({ kind }) => kind === "user");
+    return engine.mentionables(channel.id, word);
   }
 
   /** What fits, the best first. Empty while there is nothing to complete. */

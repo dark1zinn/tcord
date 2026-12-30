@@ -35,7 +35,11 @@ export type Target =
   /** Go to the message that was answered. */
   | { kind: "answered" }
   | { kind: "thread" }
-  | { kind: "person"; userId: string };
+  | { kind: "person"; userId: string }
+  /** Vote, starting at this answer. */
+  | { kind: "vote"; answerId: number }
+  /** Use a button or menu of an app. */
+  | { kind: "control"; customId: string };
 
 export const REVEAL: Target = { kind: "reveal" };
 

@@ -410,6 +410,10 @@ pub struct Message {
         deserialize_with = "name_of"
     )]
     pub application_name: Option<String>,
+    /// The app that sent it. Its buttons and menus go there.
+    #[serde(default, deserialize_with = "de::text", skip_serializing)]
+    #[cfg_attr(test, ts(skip))]
+    pub application_id: Option<String>,
     /// The thread started from this message, if any.
     #[serde(default, deserialize_with = "de::optional")]
     pub thread: Option<Box<Channel>>,

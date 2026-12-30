@@ -3,4 +3,4 @@
 /**
  * Names an [`EngineError`] for the interface.
  */
-export type ErrorCode = "network" | "unauthorized" | "forbidden" | "notFound" | "rateLimited" | "notIndexed" | "captchaRequired" | "invalidInput" | "http" | "protocol" | "credentialStore" | "desktop" | "file" | "cancelled" | "internal";
+export type ErrorCode = "network" | "unauthorized" | "forbidden" | "notFound" | "rateLimited" | "notIndexed" | "captchaRequired" | "invalidInput" | "http" | "protocol" | "credentialStore" | "desktop" | "file" | "cancelled" | "appFailed" | "needsForm" | "internal";

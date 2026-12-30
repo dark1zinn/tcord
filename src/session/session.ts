@@ -48,6 +48,8 @@ export type List = "mentions" | "pins";
 
 /** When Tcord ends, messages on their way get this long to arrive. */
 const LAST_SENDING_MS = 2000;
+/** Without an answer of an app for so long, the user is told that Tcord waits. */
+const APP_IS_LATE_MS = 800;
 /** Channels remembered for the next run. */
 const RECENT_KEPT = 20;
 
@@ -77,6 +79,8 @@ export class Session {
   readonly #loads: Loads;
   /** Requests for lists outside of a channel, running or failed. */
   readonly #lists = new Map<List, Load>();
+  /** Messages whose app was asked for something and did not answer yet. */
+  readonly #asked = new Set<string>();
   /** The user is logging out. */
   #isLeaving = false;
   /** The channel from the last run was looked for. */
@@ -557,6 +561,30 @@ export class Session {
     this.#engine
       .pin(message.channelId, message.id, !message.pinned)
       .catch((error: unknown) => this.#tell(error));
+  }
+
+  /** Vote in the poll of a message; no answers take the vote back. */
+  vote(message: ChatMessage, answers: readonly number[]): void {
+    this.#engine
+      .vote(message.channelId, message.id, answers)
+      .catch((error: unknown) => this.#tell(error));
+  }
+
+  /** Use a button of an app, or choose `values` in one of its menus. */
+  interact(message: ChatMessage, customId: string, values: readonly string[]): void {
+    const { notify } = this.#options;
+    if (this.#asked.has(message.id)) {
+      return notify(t("Still waiting for the app…"), "info");
+    }
+    this.#asked.add(message.id);
+    const late = setTimeout(() => notify(t("Waiting for the app…"), "info"), APP_IS_LATE_MS);
+    this.#engine
+      .interact(message.channelId, message.id, customId, values)
+      .catch((error: unknown) => this.#tell(error))
+      .finally(() => {
+        clearTimeout(late);
+        this.#asked.delete(message.id);
+      });
   }
 
   /** React to a message, or take that back. */

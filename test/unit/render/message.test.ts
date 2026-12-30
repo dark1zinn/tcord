@@ -4,9 +4,9 @@ import { GLYPHS } from "../../../src/core/glyphs.ts";
 import type { ChatMessage } from "../../../src/engine/generated/ChatMessage.ts";
 import * as cdn from "../../../src/render/cdn.ts";
 import { lineWidth, plainText, type Row, wrap } from "../../../src/render/line.ts";
+import { controlsOf, controlText } from "../../../src/render/component.ts";
 import { humanSize } from "../../../src/render/files.ts";
 import {
-  hasControls,
   hasSpoilers,
   isGrouped,
   linksOf,
@@ -15,7 +15,7 @@ import {
 } from "../../../src/render/message.ts";
 import type { MessageOptions } from "../../../src/render/page.ts";
 import { dayLabel } from "../../../src/render/time.ts";
-import { attachment, embed, message, snapshot, user } from "../../fakes/build.ts";
+import { attachment, button, embed, message, select, snapshot, user } from "../../fakes/build.ts";
 
 const SENT = Date.UTC(2026, 0, 1, 15, 30);
 const ANA = user({ id: "2", username: "ana", global_name: "Ana" });
@@ -287,13 +287,6 @@ describe("the parts of a message", () => {
   });
 
   test("a layout is shown with all of its parts", () => {
-    const button = {
-      type: "button" as const,
-      label: null,
-      emoji: null,
-      url: null,
-      disabled: false,
-    };
     const logo = attachment("logo.png", { size: 0, description: "Our logo" });
     const app = say("", {
       flags: 1 << 15,
@@ -318,12 +311,12 @@ describe("the parts of a message", () => {
         {
           type: "row",
           components: [
-            { ...button, label: "Accept", emoji: { id: null, name: "👍", animated: false } },
-            { ...button, label: "Docs", url: "https://docs.test/" },
-            { ...button, emoji: { id: "1", name: "cat", animated: false } },
+            button("Accept", { emoji: { id: null, name: "👍", animated: false } }),
+            button("Docs", { url: "https://docs.test/", customId: null }),
+            button("", { emoji: { id: "1", name: "cat", animated: false } }),
           ],
         },
-        { type: "row", components: [{ type: "menu", placeholder: "Pick one", disabled: false }] },
+        { type: "row", components: [select("Pick one")] },
         { type: "unknown", kind: 99 },
       ],
       names: [{ kind: "channel", id: "11", name: "news", color: null }],
@@ -346,7 +339,8 @@ describe("the parts of a message", () => {
     expect(text(render(app, { width: 16 }))).toContain("[ 👍 Accept ]\n[ Docs ]\n[ :cat: ]");
     expect(linksOf(app, { ...OPTIONS, names: [] })).toContain("https://docs.test/");
     expect(plainOf(app)).toStartWith("## Update");
-    expect([hasControls(app), hasSpoilers(app)]).toEqual([true, true]);
+    expect(hasSpoilers(app)).toBe(true);
+    expect(controlsOf(app.components).map(controlText)).toEqual(["👍 Accept", ":cat:", "Pick one"]);
     // The same in a forward.
     const { content, flags, components, attachments } = app;
     const copy = snapshot(content, { flags, components, attachments });
@@ -555,8 +549,8 @@ test("no row is wider than allowed, whatever the message holds", () => {
           components: [
             { type: "gallery", items: files },
             { type: "separator", divider: true },
-            { type: "button", label: content, emoji: null, url: null, disabled: true },
-            { type: "menu", placeholder: content, disabled: false },
+            button(content, { disabled: true }),
+            select(content),
           ],
         },
       ],

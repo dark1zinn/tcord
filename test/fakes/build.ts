@@ -3,10 +3,14 @@ import type { Activity } from "../../src/engine/generated/Activity.ts";
 import type { Attachment } from "../../src/engine/generated/Attachment.ts";
 import type { ChannelItem } from "../../src/engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
+import type { Component } from "../../src/engine/generated/Component.ts";
 import type { Embed } from "../../src/engine/generated/Embed.ts";
 import type { Snapshot } from "../../src/engine/generated/Snapshot.ts";
 import type { User } from "../../src/engine/generated/User.ts";
 import * as world from "./world.ts";
+
+type Button = Extract<Component, { type: "button" }>;
+type Select = Extract<Component, { type: "menu" }>;
 
 export const user = (raw: { id: string; username: string; global_name?: string }): User => ({
   id: raw.id,
@@ -138,6 +142,28 @@ export const message = (
   state: "sent",
   uploaded: null,
   pinned: false,
+  ...fields,
+});
+
+export const button = (label: string, fields: Partial<Button> = {}): Button => ({
+  type: "button",
+  label,
+  emoji: null,
+  url: null,
+  customId: label.toLowerCase(),
+  disabled: false,
+  ...fields,
+});
+
+export const select = (placeholder: string, fields: Partial<Select> = {}): Select => ({
+  type: "menu",
+  placeholder,
+  customId: placeholder.toLowerCase(),
+  kind: "options",
+  options: [],
+  min: 1,
+  max: 1,
+  disabled: false,
   ...fields,
 });
 
