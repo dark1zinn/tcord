@@ -26,8 +26,8 @@ pub(crate) use people::fold;
 pub use store::ChatStore;
 pub use view::{
     ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
-    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
-    Unsent,
+    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, ProfileRole, ProfileView, Refusal,
+    SendState, TypingUser, Unsent,
 };
 
 /// Ids are snowflakes: larger means newer. Anything else sorts first.

@@ -220,7 +220,8 @@ class Inline {
     const mention = { ...base, ...MENTION };
     if (user !== undefined) {
       const name = this.#name("user", user)?.name;
-      this.#emit(name ? `@${name}` : t("@unknown-user"), mention);
+      const target = { kind: "person", userId: user } as const;
+      this.#emit(name ? `@${name}` : t("@unknown-user"), { ...mention, target });
     } else if (role !== undefined) {
       const found = this.#name("role", role);
       const color = found?.color ? this.#options.roleInk?.(found.color) : undefined;

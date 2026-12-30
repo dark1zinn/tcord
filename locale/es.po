@@ -56,6 +56,9 @@ msgstr "Un mensaje no se envió, y los ajustes indican no guardarlo."
 msgid "ASCII-only symbols"
 msgstr "Símbolos solo ASCII"
 
+msgid "About"
+msgstr "Acerca de"
+
 msgid "Add a reaction"
 msgstr "Añadir una reacción"
 
@@ -122,6 +125,9 @@ msgstr "Volver un paso"
 msgid "Backup code"
 msgstr "Código de respaldo"
 
+msgid "Badges: {badges}"
+msgstr "Insignias: {badges}"
+
 msgid "Before you log in"
 msgstr "Antes de iniciar sesión"
 
@@ -157,6 +163,9 @@ msgstr "Comandos"
 
 msgid "Compact"
 msgstr "Compacto"
+
+msgid "Competing in {name}"
+msgstr "Compitiendo en {name}"
 
 msgid "Connecting to Discord…"
 msgstr "Conectando con Discord…"
@@ -374,6 +383,9 @@ msgstr "Visualización de imágenes"
 msgid "In a file that only you can read. Logging out deletes it."
 msgstr "En un archivo que solo tú puedes leer. Cerrar sesión lo borra."
 
+msgid "In common: {servers}"
+msgstr "En común: {servers}"
+
 msgid "In every pane"
 msgstr "En todos los paneles"
 
@@ -382,6 +394,9 @@ msgstr "En la lista de canales"
 
 msgid "In the messages"
 msgstr "En los mensajes"
+
+msgid "In this server since {day}"
+msgstr "En este servidor desde {day}"
 
 msgid "Inbox"
 msgstr "Bandeja de entrada"
@@ -445,6 +460,9 @@ msgstr "Diseño"
 
 msgid "Let kitty images through tmux"
 msgstr "Imágenes de kitty a través de tmux"
+
+msgid "Listening to {name}"
+msgstr "Escuchando {name}"
 
 msgid "Load more posts…"
 msgstr "Cargar más publicaciones…"
@@ -616,6 +634,9 @@ msgstr "Desactivado"
 msgid "Older ones wait for you, so that nothing outdated is sent."
 msgstr "Los más antiguos te esperan, para no enviar nada desactualizado."
 
+msgid "On Discord since {day}"
+msgstr "En Discord desde {day}"
+
 msgid "Only you can see this."
 msgstr "Solo tú puedes ver esto."
 
@@ -670,6 +691,9 @@ msgstr "Símbolos simples"
 msgid "Plain text in a file only you can read. Turning it off or logging out deletes it."
 msgstr "Texto sin cifrar en un archivo que solo tú puedes leer. Desactivarlo o cerrar sesión lo elimina."
 
+msgid "Playing {name}"
+msgstr "Jugando a {name}"
+
 msgid "Point the camera here"
 msgstr "Apunta la cámara aquí"
 
@@ -690,6 +714,12 @@ msgstr "Servidor anterior"
 
 msgid "Previous unread"
 msgstr "Anterior no leído"
+
+msgid "Profile"
+msgstr "Perfil"
+
+msgid "Profile of the author"
+msgstr "Perfil del autor"
 
 msgid "QR code"
 msgstr "Código QR"
@@ -726,6 +756,9 @@ msgstr "Respuesta a {name}: {text}"
 
 msgid "Restoring your session…"
 msgstr "Restaurando tu sesión…"
+
+msgid "Roles"
+msgstr "Roles"
 
 msgid "Rule: {rule}"
 msgstr "Regla: {rule}"
@@ -822,6 +855,9 @@ msgstr "Estándar"
 
 msgid "Stop sending"
 msgstr "Detener el envío"
+
+msgid "Streaming {name}"
+msgstr "Transmitiendo {name}"
 
 msgid "Tcord can't read the clipboard."
 msgstr "Tcord no puede leer el portapapeles."
@@ -997,6 +1033,9 @@ msgstr "Esperarme"
 msgid "Waiting for the connection. It is sent by itself until {time}."
 msgstr "Esperando la conexión. Se enviará solo hasta las {time}."
 
+msgid "Watching {name}"
+msgstr "Viendo {name}"
+
 msgid "Welcome"
 msgstr "Te damos la bienvenida"
 
@@ -1038,6 +1077,9 @@ msgstr "No tienes permiso para enviar archivos aquí."
 
 msgid "You don't have permission to write here."
 msgstr "No tienes permiso para escribir aquí."
+
+msgid "You have no conversation with them yet."
+msgstr "Aún no tienes una conversación con esta persona."
 
 msgid "You missed a call from {author} that lasted {length}."
 msgstr "Perdiste una llamada de {author} que duró {length}."
@@ -1096,6 +1138,9 @@ msgstr "volver a la lista"
 msgid "best match first"
 msgstr "mejores primero"
 
+msgid "bot"
+msgstr "bot"
+
 msgid "browse channels"
 msgstr "ver los canales"
 
@@ -1135,11 +1180,17 @@ msgstr "comandos"
 msgid "complete"
 msgstr "completar"
 
+msgid "copy the username"
+msgstr "copiar el nombre de usuario"
+
 msgid "deleted emoji"
 msgstr "emoji eliminado"
 
 msgid "direct message"
 msgstr "mensaje directo"
+
+msgid "do not disturb"
+msgstr "no molestar"
 
 msgid "edit"
 msgstr "editar"
@@ -1171,6 +1222,9 @@ msgstr "buscar un ajuste"
 msgid "folder above"
 msgstr "carpeta superior"
 
+msgid "for {time}"
+msgstr "desde hace {time}"
+
 msgid "go to"
 msgstr "ir a"
 
@@ -1188,6 +1242,9 @@ msgstr "has: acepta uno de estos: {list}."
 
 msgid "help"
 msgstr "ayuda"
+
+msgid "idle"
+msgstr "ausente"
 
 msgid "in {n} day"
 msgid_plural "in {n} days"
@@ -1233,6 +1290,9 @@ msgstr "marcar todo como leído"
 
 msgid "mark as read"
 msgstr "marcar como leído"
+
+msgid "message"
+msgstr "mensaje"
 
 msgid "messages"
 msgstr "mensajes"
@@ -1565,6 +1625,11 @@ msgid_plural "{n} days ago"
 msgstr[0] "hace {n} día"
 msgstr[1] "hace {n} días"
 
+msgid "{n} friend in common"
+msgid_plural "{n} friends in common"
+msgstr[0] "{n} amigo en común"
+msgstr[1] "{n} amigos en común"
+
 msgid "{n} hour ago"
 msgid_plural "{n} hours ago"
 msgstr[0] "hace {n} hora"
@@ -1627,6 +1692,9 @@ msgstr[1] "hace {n} años"
 
 msgid "{retry} tries again, {discard} discards it."
 msgstr "{retry} reintenta, {discard} lo descarta."
+
+msgid "{time} of {whole}"
+msgstr "{time} de {whole}"
 
 msgid "{value} is not a day such as 2026-12-24."
 msgstr "{value} no es un día como 2026-12-24."

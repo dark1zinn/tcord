@@ -3,7 +3,8 @@
 use serde::Serialize;
 
 use crate::model::{
-    Channel, Emoji, Guild, GuildEmoji, Member, Message, PlaceSettings, Role, ThreadMember, User,
+    Channel, Emoji, Guild, GuildEmoji, Member, Message, PlaceSettings, PresenceOf, Role,
+    ThreadMember, User,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +21,7 @@ pub struct Ready {
     pub private_channels: Vec<Channel>,
     pub read_states: Vec<ReadState>,
     pub users: Vec<User>,
+    pub presences: Vec<PresenceOf>,
     pub preferences: Preferences,
 }
 
@@ -156,7 +158,11 @@ pub enum GatewayEvent {
         members: Vec<Member>,
         /// The accounts of those members, as far as Discord sent them.
         users: Vec<User>,
+        /// Only of those that are online, and only when they were asked for.
+        presences: Vec<PresenceOf>,
     },
+    /// People came, left, or do something else.
+    Presences(Vec<PresenceOf>),
     /// A message was pinned or unpinned.
     PinsChanged {
         channel_id: String,

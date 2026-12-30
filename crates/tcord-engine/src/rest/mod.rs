@@ -3,6 +3,7 @@
 pub(crate) mod client;
 mod messages;
 mod notifications;
+mod profiles;
 mod ratelimit;
 mod search;
 mod threads;
@@ -13,6 +14,8 @@ use serde_json::Value;
 pub use client::DiscordHttp;
 pub(crate) use messages::validate_message;
 pub use messages::{MAX_MESSAGE_CHARS, generate_nonce};
+pub(crate) use profiles::About;
+pub use profiles::Profile;
 pub(crate) use search::{MAX_OFFSET, RESULTS_PAGE};
 pub use search::{SearchOrder, SearchPage, SearchRequest};
 pub use threads::ThreadPage;

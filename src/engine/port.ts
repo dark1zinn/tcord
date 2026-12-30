@@ -15,6 +15,8 @@ import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { PinsView } from "./generated/PinsView.ts";
+import type { Presence } from "./generated/Presence.ts";
+import type { ProfileView } from "./generated/ProfileView.ts";
 import type { SearchRequest } from "./generated/SearchRequest.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
@@ -125,6 +127,12 @@ export interface EnginePort {
   pins(channelId: string): PinsView;
   /** Fetch the pinned messages, or with `older` the ones after those already here. */
   loadPins(channelId: string, older?: boolean): Promise<void>;
+  /** Whether somebody is there, and what they do; offline when Discord did not say. */
+  presence(userId: string): Presence;
+  /** What is known about somebody without asking Discord. */
+  person(userId: string, guildId: string | null): ProfileView | null;
+  /** Ask Discord about somebody, in general or in a server. */
+  loadProfile(userId: string, guildId: string | null): Promise<ProfileView>;
   /** Pin a message, or take it off. Everybody in the channel sees that. */
   pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;
   /** Fetch the newest mentions, or with `older` the ones before those already here. */

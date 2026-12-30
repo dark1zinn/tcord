@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::model::{Channel, Emoji, Message, Timestamp, de};
+use crate::model::{Channel, Emoji, Member, Message, Timestamp, User, de};
 use crate::rest::OutgoingFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -70,6 +70,47 @@ pub struct HistoryView {
     pub has_more_after: bool,
     /// Whether a page was fetched. Until then the messages are incomplete.
     pub loaded: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct ProfileRole {
+    pub name: String,
+    /// RGB, 0 for none.
+    pub color: u32,
+}
+
+/// A person, in one server or in general.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct ProfileView {
+    pub user: User,
+    /// Null outside of a server, or if they are not in it.
+    pub member: Option<Member>,
+    /// Nickname, display name or username.
+    pub name: String,
+    /// RGB colour of their highest coloured role.
+    pub color: Option<u32>,
+    /// The highest first.
+    pub roles: Vec<ProfileRole>,
+    /// Markdown.
+    pub bio: Option<String>,
+    pub pronouns: Option<String>,
+    /// Up to four letters of a server the person wears on their name.
+    pub tag: Option<String>,
+    /// Name of the colours of their nameplate, such as `teal`.
+    pub nameplate: Option<String>,
+    /// What their badges are for.
+    pub badges: Vec<String>,
+    /// When they came to the server.
+    #[serde(serialize_with = "de::write_optional_time")]
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub joined_at: Option<Timestamp>,
+    /// Names of the servers both are in.
+    pub mutual_guilds: Vec<String>,
+    pub mutual_friends: u32,
 }
 
 /// What the last search found, in its order.

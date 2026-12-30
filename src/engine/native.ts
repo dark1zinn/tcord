@@ -36,6 +36,9 @@ export interface NativeEngine {
   search(request: string, more: boolean): Promise<void>;
   found(): Json;
   keepMessages(keep: boolean): void;
+  presence(userId: string): Json;
+  person(userId: string, guildId: string | null): Json;
+  loadProfile(userId: string, guildId: string | null): Promise<Json>;
   pins(channelId: string): Json;
   loadPins(channelId: string, older: boolean): Promise<void>;
   pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;

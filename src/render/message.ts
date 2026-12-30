@@ -158,11 +158,11 @@ class Renderer {
   // ----- header ------------------------------------------------------------------------------
 
   #author(): Span {
-    const { authorName: text, authorColor } = this.#message;
+    const { authorName: text, authorColor, author } = this.#message;
     const fg = authorColor
       ? readable(fromNumber(authorColor), this.#options.background)
       : ("text" as const);
-    return { text, fg, bold: true };
+    return { text, fg, bold: true, target: { kind: "person", userId: author.id } };
   }
 
   #time(): string {

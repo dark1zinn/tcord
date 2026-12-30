@@ -13,7 +13,8 @@ use super::view::{NameKind, NameRef, Refusal, SendState};
 use super::{Change, ChatMessage, HistoryPage};
 use crate::gateway::{GatewayEvent, Preferences, ReadState, Ready};
 use crate::model::{
-    Channel, Guild, Member, Message, PlaceSettings, Role, ThreadMember, Timestamp, User,
+    Channel, Guild, Member, Message, PlaceSettings, Presence, PresenceOf, Role, Status,
+    ThreadMember, Timestamp, User,
 };
 use crate::rest::SearchPage;
 
@@ -100,6 +101,7 @@ fn ready_with(guild: Guild) -> Ready {
         private_channels: Vec::new(),
         read_states: Vec::new(),
         users: Vec::new(),
+        presences: Vec::new(),
         preferences: Preferences::default(),
     }
 }
@@ -180,6 +182,7 @@ fn members(members: Vec<Member>) -> GatewayEvent {
         guild_id: GUILD.into(),
         members,
         users: Vec::new(),
+        presences: Vec::new(),
     }
 }
 
@@ -1380,6 +1383,7 @@ fn people_are_found_by_every_name_and_whoever_wrote_last_comes_first() {
         guild_id: GUILD.into(),
         members: members.into(),
         users: users.into(),
+        presences: Vec::new(),
     };
     apply(&mut chat, chunk);
     // The outsider cannot see the channel, and a later word counts less than the first.
@@ -1618,4 +1622,29 @@ fn results_come_page_by_page_and_belong_to_the_last_search() {
     assert!(chat.set_found(first, page_of(&["1"], 1)).is_empty());
     chat.set_found(second, page_of(&["2"], 1));
     assert_eq!(shown(&chat), ["2"]);
+}
+
+#[test]
+fn people_come_and_go() {
+    let of = |status: &str, activities: Value| {
+        serde_json::from_value::<PresenceOf>(json!({
+            "user": {"id": "2"}, "status": status, "activities": activities,
+        }))
+        .unwrap()
+    };
+    let mut chat = ChatStore::default();
+    let mut ready = ready();
+    ready.presences = vec![of("idle", json!([]))];
+    chat.load_ready(ready);
+    assert_eq!(chat.presence("2").status, Status::Idle);
+    assert_eq!(chat.presence("9"), Presence::default());
+
+    let mut hear =
+        |presence: PresenceOf| chat.apply(GatewayEvent::Presences(vec![presence]), Instant::now());
+    let playing = of("online", json!([{"type": 0, "name": "Chess"}]));
+    assert_eq!(hear(playing.clone()), [Change::Presences]);
+    // Discord repeats it for every server both are in.
+    assert_eq!(hear(playing), []);
+    assert_eq!(hear(of("offline", json!([]))), [Change::Presences]);
+    assert_eq!(chat.presence("2"), Presence::default());
 }

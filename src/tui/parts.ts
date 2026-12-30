@@ -1,11 +1,13 @@
 /** Small things that several panes and popups draw the same way. */
 import type { Glyphs } from "../core/glyphs.ts";
 import { t } from "../core/i18n.ts";
-import { truncate } from "../core/text.ts";
+import { truncate, width } from "../core/text.ts";
 import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChannelKind } from "../engine/generated/ChannelKind.ts";
 import type { Emoji } from "../engine/generated/Emoji.ts";
 import * as cdn from "../render/cdn.ts";
+import type { Color, Row, Target } from "../render/line.ts";
+import type { MessageOptions } from "../render/page.ts";
 import type { Canvas, Rect } from "./canvas.ts";
 import type { Host } from "./layer.ts";
 
@@ -105,4 +107,76 @@ export const channelIcon = (item: ChannelItem, glyphs: Glyphs): string =>
 export function channelLabel(item: ChannelItem): string {
   const title = item.title || t("Unnamed conversation");
   return item.guildId === null || isThread(item.kind) ? title : `#${title}`;
+}
+
+/** How messages and profiles are written in `columns` cells. */
+export function textOptions(host: Host, canvas: Canvas, columns: number): MessageOptions {
+  const { settings, pictures, keys, session } = host;
+  const { appearance } = settings;
+  const { protocol } = pictures;
+  const key = (id: "message.retry" | "message.delete"): string => keys.keymap.hint(id, "messages");
+  return {
+    width: columns,
+    glyphs: canvas.glyphs,
+    density: appearance.message_density,
+    timestamps: appearance.show_timestamps,
+    clock: appearance.time_format,
+    now: Date.now(),
+    background: canvas.theme.background,
+    // A few half blocks do not make a face.
+    avatars: appearance.show_avatars && protocol === "kitty",
+    pictures: appearance.show_images && protocol !== "off",
+    inline: appearance.show_images && protocol === "kitty",
+    cell: pictures.cell,
+    broken: pictures.broken,
+    reveal: false,
+    waitsUntil: null,
+    guildId: session.view.channel?.guildId ?? null,
+    me: session.connection.auth.user?.id ?? null,
+    retryHint: t("{retry} tries again, {discard} discards it.", {
+      retry: key("message.retry"),
+      discard: key("message.delete"),
+    }),
+  };
+}
+
+interface SpanOptions {
+  /** For text without a colour of its own. */
+  base?: Color;
+  /** Milliseconds since moving pictures began to; null while they stand still. */
+  playing?: number | null;
+  /** A click on something that is not a link. */
+  follow?(target: Target): void;
+}
+
+/** A row of formatted text with its pictures and links. */
+export function paintSpans(
+  canvas: Canvas,
+  host: Host,
+  row: Row,
+  x: number,
+  y: number,
+  { base = "text", playing = null, follow }: SpanOptions = {},
+): void {
+  canvas.line(x, y, row.spans, base);
+  for (const part of row.pictures ?? []) {
+    host.pictures.draw(canvas, part.picture, part.row, x + part.x, y, playing);
+    const { link, cols } = part.picture;
+    if (link) paintLink(canvas, host, { x: x + part.x, y, w: cols, h: 1 }, link);
+  }
+  let column = x;
+  for (const span of row.spans) {
+    if (span.picture) host.pictures.draw(canvas, span.picture, 0, column, y, playing);
+    const { link, target } = span;
+    const rect = { x: column, y, w: width(span.text), h: 1 };
+    if (link) paintLink(canvas, host, rect, link);
+    else if (target && follow) canvas.hit({ rect, click: () => follow(target) });
+    column += rect.w;
+  }
+}
+
+/** The address is shown before the click: the text can say something else. */
+function paintLink(canvas: Canvas, host: Host, rect: Rect, link: string): void {
+  if (canvas.isOver(rect)) canvas.tip = link;
+  canvas.hit({ rect, click: () => host.openUrl(link) });
 }

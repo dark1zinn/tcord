@@ -105,6 +105,17 @@ impl Runner {
                             return Outcome::Resume;
                         }
                     }
+                    Command::RequestPresence { guild_id, user_id } => {
+                        let request = json!({
+                            "guild_id": [guild_id],
+                            "user_ids": [user_id],
+                            "presences": true,
+                        });
+                        // Not repeated after a failure: opening the profile again asks again.
+                        if self.send(&mut socket, 8, request).await.is_err() {
+                            return Outcome::Resume;
+                        }
+                    }
                     Command::RequestMembers { guild_id, user_ids } => {
                         self.members.push(guild_id, user_ids);
                         if self.flush_member_requests(&mut socket).await.is_err() {

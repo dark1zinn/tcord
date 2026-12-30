@@ -12,7 +12,7 @@ import { isNewer } from "../../session/places.ts";
 import type { Load } from "../../session/session.ts";
 import type { Canvas, Point, Rect } from "../canvas.ts";
 import type { Host } from "../layer.ts";
-import { channelLabel, paintMarker } from "../parts.ts";
+import { channelLabel, paintMarker, paintSpans, textOptions } from "../parts.ts";
 
 /** A line above a message. */
 type Lead = { kind: "blank" } | { kind: "day"; text: string } | { kind: "new"; text: string };
@@ -256,36 +256,6 @@ export class Messages {
 
   // ----- layout ------------------------------------------------------------------------------
 
-  #options(canvas: Canvas, columns: number): MessageOptions {
-    const { settings, pictures, keys } = this.#host;
-    const { appearance } = settings;
-    const { protocol } = pictures;
-    const key = (id: "message.retry" | "message.delete"): string =>
-      keys.keymap.hint(id, "messages");
-    return {
-      width: columns,
-      glyphs: canvas.glyphs,
-      density: appearance.message_density,
-      timestamps: appearance.show_timestamps,
-      clock: appearance.time_format,
-      now: Date.now(),
-      background: canvas.theme.background,
-      // A few half blocks do not make a face.
-      avatars: appearance.show_avatars && protocol === "kitty",
-      pictures: appearance.show_images && protocol !== "off",
-      inline: appearance.show_images && protocol === "kitty",
-      cell: pictures.cell,
-      broken: pictures.broken,
-      reveal: false,
-      waitsUntil: null,
-      me: this.#host.session.connection.auth.user?.id ?? null,
-      retryHint: t("{retry} tries again, {discard} discards it.", {
-        retry: key("message.retry"),
-        discard: key("message.delete"),
-      }),
-    };
-  }
-
   #rowsOf(message: ChatMessage, grouped: boolean, options: MessageOptions, base: string): Row[] {
     const { state, timestamp, content, poll } = message;
     const reveal = this.#revealed.has(message.id);
@@ -306,7 +276,7 @@ export class Messages {
   #layout(canvas: Canvas, columns: number): void {
     const { session, settings, pictures } = this.#host;
     const { history } = session.view;
-    const options = this.#options(canvas, columns);
+    const options = textOptions(this.#host, canvas, columns);
     const { glyphs, now, clock } = options;
     const base = JSON.stringify([
       { ...options, glyphs: glyphs.text + glyphs.box, now: 0 },
@@ -537,32 +507,13 @@ export class Messages {
       if (at < rect.y - rows.length || !canvas.visible(x, at, 1)) return;
       const left = x + INDENT;
       if (row.fill) canvas.fill({ x: left, y: at, w: w - INDENT - 1, h: 1 }, row.fill);
-      canvas.line(left, at, row.spans, base);
-      const { pictures } = this.#host;
-      for (const part of row.pictures ?? []) {
-        pictures.draw(canvas, part.picture, part.row, left + part.x, at, playing);
-        const { link, cols } = part.picture;
-        if (link) this.#paintLink(canvas, { x: left + part.x, y: at, w: cols, h: 1 }, link);
-      }
-      let column = left;
-      for (const span of row.spans) {
-        if (span.picture) pictures.draw(canvas, span.picture, 0, column, at, playing);
-        const { link, target } = span;
-        const part = { x: column, y: at, w: width(span.text), h: 1 };
-        if (link) this.#paintLink(canvas, part, link);
-        else if (target) {
-          canvas.hit({ rect: part, click: () => this.#owner.follow(target, message) });
-        }
-        column += part.w;
-      }
+      paintSpans(canvas, this.#host, row, left, at, {
+        base,
+        playing,
+        follow: (target) => this.#owner.follow(target, message),
+      });
     });
     if (isOver) this.#paintTools(canvas, area, message);
-  }
-
-  /** The address is shown before the click: the text can say something else. */
-  #paintLink(canvas: Canvas, rect: Rect, link: string): void {
-    if (canvas.isOver(rect)) canvas.tip = link;
-    canvas.hit({ rect, click: () => this.#host.openUrl(link) });
   }
 
   /** On the right of the message under the mouse. */

@@ -37,6 +37,8 @@ export interface MessageOptions {
   /** Whether a picture could not be loaded, so that its text is shown. */
   broken(url: string): boolean;
   reveal: boolean;
+  /** The server it is shown for. */
+  guildId: string | null;
   /** Id of the signed-in user. */
   me: string | null;
   /** What to do about a message that was not sent. */

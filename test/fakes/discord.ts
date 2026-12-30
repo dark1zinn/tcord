@@ -1,6 +1,7 @@
 /** A small Discord on this machine: the REST calls and gateway events the engine uses. */
 import type { Server, ServerWebSocket } from "bun";
 import {
+  BIO,
   DIRECT,
   FRIEND,
   GENERAL,
@@ -40,6 +41,7 @@ type User = typeof FRIEND;
 
 /** People asked for through the gateway: by id, or by the start of a name. */
 interface MembersWanted {
+  presences?: boolean;
   user_ids?: string[];
   query?: string;
 }
@@ -158,7 +160,7 @@ export class FakeDiscord implements World {
     for (const socket of this.#sockets) socket.send(event);
   }
 
-  #sendMembers({ query, user_ids: ids }: MembersWanted): void {
+  #sendMembers({ query, user_ids: ids, presences }: MembersWanted): void {
     const found = [FRIEND, ...MEMBERS].filter(({ id, username, global_name: name }) =>
       query === undefined
         ? ids?.includes(id)
@@ -167,6 +169,9 @@ export class FakeDiscord implements World {
     this.#dispatch("GUILD_MEMBERS_CHUNK", {
       guild_id: GUILD.id,
       members: found.map((user) => ({ user, roles: [] })),
+      ...(presences && {
+        presences: found.map(({ id }) => ({ user: { id }, status: "idle", activities: [] })),
+      }),
       chunk_index: 0,
       chunk_count: 1,
     });
@@ -243,6 +248,7 @@ export class FakeDiscord implements World {
       const mentions = [...this.#messages.values()].flat().filter((known) => known.mentions);
       return Response.json(this.#page(mentions, url.searchParams));
     }
+    if (pathname.endsWith("/profile")) return this.#profile(pathname.split("/")[2] ?? "");
     if (pathname === "/read-states/ack-bulk") return new Response(null, { status: 204 });
     if (/^\/users\/@me\/guilds\/[^/]+\/settings$/.test(pathname)) {
       return Response.json(this.#changeSettings(pathname.split("/")[4] ?? "", body));
@@ -321,6 +327,18 @@ export class FakeDiscord implements World {
     };
     this.#dispatch("USER_GUILD_SETTINGS_UPDATE", answer);
     return answer;
+  }
+
+  #profile(userId: string): Response {
+    const user = [FRIEND, ...MEMBERS].find(({ id }) => id === userId);
+    if (!user) return Response.json({ code: 10_013, message: "Unknown User" }, { status: 404 });
+    return Response.json({
+      user: { ...user, primary_guild: { identity_enabled: true, tag: "TCRD" } },
+      user_profile: { bio: BIO },
+      guild_member: { roles: [], joined_at: "2024-03-12T12:00:00+00:00" },
+      mutual_guilds: [{ id: GUILD.id }],
+      mutual_friends_count: 1,
+    });
   }
 
   #search(pathname: string, query: URLSearchParams): Response {

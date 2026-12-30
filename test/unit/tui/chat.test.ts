@@ -202,7 +202,7 @@ describe("the channel list", () => {
     tcord.press("alt+s", "j", "enter");
     expect(marked(tcord)).toBe("# reading");
     tcord.press("ctrl+alt+down");
-    expect(marked(tcord)).toBe("A Friend");
+    expect(marked(tcord)).toBe("○ A Friend");
     tcord.press("enter");
     expect(tcord.row("━ ")).toContain("━ A Friend ━");
     await tcord.shows("hello");

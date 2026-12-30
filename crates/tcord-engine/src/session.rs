@@ -267,6 +267,13 @@ impl Session {
         }
     }
 
+    /// Ask the gateway whether a member is there and what they do.
+    pub fn request_presence(&self, guild_id: String, user_id: String) {
+        if let Some(gateway) = self.current_gateway() {
+            gateway.request_presence(guild_id, user_id);
+        }
+    }
+
     /// Ask the gateway for guild members by the start of their names.
     pub fn search_members(&self, guild_id: String, query: String) {
         if let Some(gateway) = self.current_gateway() {

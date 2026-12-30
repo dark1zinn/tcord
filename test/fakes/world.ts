@@ -8,6 +8,8 @@ export const MEMBERS = [
   { id: "3", username: "bia", global_name: "Beatriz" },
   { id: "4", username: "bento", global_name: "Bento" },
 ];
+/** What the friend tells about themselves. */
+export const BIO = "Rust, **terminals** and coffee.";
 export const GUILD = { id: "100", name: "Workshop" };
 /** The channel with a history of `HISTORY` messages. */
 export const GENERAL = "101";
