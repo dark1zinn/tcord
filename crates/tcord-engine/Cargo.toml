@@ -18,8 +18,10 @@ getrandom = { version = "0.4", features = ["sys_rng"] }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 # Keychain, Credential Manager, or the Secret Service over a pure-Rust D-Bus client.
 keyring = "4.2"
-reqwest = { version = "0.12", default-features = false, features = ["gzip", "json", "rustls-tls", "stream"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["gzip", "json", "query", "rustls-no-provider", "stream"] }
 rsa = "0.10"
+# With the certificates in the program; see src/tls.rs.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
@@ -29,6 +31,7 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 url = "2"
+webpki-roots = "1"
 # Older on purpose: 4.19 brings a second copy of zbus, which the keyring uses too.
 notify-rust =  { version = "~4.18", default-features = false, features = ["z"] }
 

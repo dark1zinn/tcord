@@ -12,6 +12,7 @@ pub mod model;
 mod notify;
 mod rest;
 mod session;
+mod tls;
 
 pub use auth::{
     AuthController, AuthFailure, AuthKind, AuthSnapshot, CredentialStore, KeyringStore,
