@@ -7,6 +7,10 @@ export type HistoryView = {
  */
 messages: Array<ChatMessage>, hasMoreBefore: boolean, 
 /**
- * Whether the newest page was fetched. Until then the messages are incomplete.
+ * Newer messages are missing, because an older part of the channel was asked for.
+ */
+hasMoreAfter: boolean, 
+/**
+ * Whether a page was fetched. Until then the messages are incomplete.
  */
 loaded: boolean, };

@@ -63,6 +63,27 @@ test("reading, answering, and coming back to the same place", async () => {
   await tcord.shows("│ finished");
 }, 20_000);
 
+test("a message far up is pinned, and found again from the newest one", async () => {
+  await using tcord = await start({ cols: 130, rows: 30 });
+  await tcord.shows("Workshop");
+  await tcord.press("Alt+S", "Down", "Enter", "Enter");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.write("gg");
+  await tcord.shows(`message ${MESSAGE_IDS[10]}`);
+  await tcord.press("Down");
+  tcord.write("P");
+  await tcord.shows("Pin this message?");
+  await tcord.press("Enter");
+  await tcord.until("the pin", () => discord.requests.some((one) => one.startsWith("PUT")));
+  tcord.write("G");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.write("p");
+  await tcord.shows("━ Pinned messages");
+  await tcord.until("the list", () => /A Friend +\d{4}-/.test(tcord.text));
+  await tcord.press("Enter");
+  await tcord.shows("newer messages");
+}, 20_000);
+
 test("people are found by name while writing", async () => {
   await using tcord = await start({ cols: 130, rows: 30 });
   await tcord.shows("Workshop");

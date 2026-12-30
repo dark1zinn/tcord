@@ -6,7 +6,7 @@ import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { Emoji } from "../engine/generated/Emoji.ts";
 import type { EmojiGroup } from "../engine/generated/EmojiGroup.ts";
-import { EngineError, type EnginePort } from "../engine/port.ts";
+import { EngineError, type EnginePort, type HistoryPage } from "../engine/port.ts";
 import { type Alert, Alerts } from "./alerts.ts";
 import { Attachments, MAX_FILES } from "./attachments.ts";
 import { Completer } from "./completer.ts";
@@ -41,11 +41,14 @@ export interface SessionOptions {
 
 /** A request for messages of a channel that is running or failed. */
 export interface Load {
-  older: boolean;
+  page: HistoryPage;
   since: number;
   /** Null while it runs. */
   failed: string | null;
 }
+
+/** Lists of messages that are fetched page by page. */
+export type List = "mentions" | "pins";
 
 /** Why a text cannot be sent as it is. The last two can be sent after asking. */
 export type Obstacle = "empty" | "tooLong" | "tooManyFiles" | "slowmode" | "command" | "everyone";
@@ -81,8 +84,8 @@ export class Session {
   /** The window has the keyboard, as far as the terminal says. */
   present = true;
   readonly #loads = new Map<string, Load>();
-  /** The request for mentions that is running or failed. */
-  mentionsLoad: Readonly<Load> | null = null;
+  /** Requests for lists outside of a channel, running or failed. */
+  readonly #lists = new Map<List, Load>();
   readonly #typingSent = new Map<string, number>();
   /** The user is logging out. */
   #isLeaving = false;
@@ -223,7 +226,7 @@ export class Session {
         this.#places.clear();
         this.#loads.clear();
         this.#alerts.clear();
-        this.mentionsLoad = null;
+        this.#lists.clear();
         this.#reopened = false;
         break;
       case "unread":
@@ -299,6 +302,7 @@ export class Session {
 
   #show(item: ChannelItem | null): void {
     void this.drafts.flush();
+    this.#lists.delete("pins");
     this.view.show(item);
     this.newSince = item?.unread ? item.lastReadId : null;
     this.#caughtUp = !item?.unread;
@@ -338,16 +342,18 @@ export class Session {
     return this.#loads.get(channelId) ?? null;
   }
 
-  /** Fetch the newest messages, or with `older` the ones before those on screen. */
-  async load(channelId: string, older = false): Promise<void> {
+  /** Fetch the newest messages, or another part of the channel. */
+  async load(channelId: string, page: HistoryPage = "newest"): Promise<void> {
     const running = this.#loads.get(channelId);
-    if (running && running.failed === null && running.older === older) return;
-    const load: Load = { older, since: Date.now(), failed: null };
+    const isRunning = running !== undefined && running.failed === null;
+    // What continues the messages there would not fit after a jump.
+    if (isRunning && (page === "older" || page === "newer" || running.page === page)) return;
+    const load: Load = { page, since: Date.now(), failed: null };
     this.#loads.set(channelId, load);
     this.#options.changed();
     const isCurrent = (): boolean => this.#loads.get(channelId) === load;
     try {
-      await this.#engine.loadHistory(channelId, older);
+      await this.#engine.loadHistory(channelId, page);
       // The change that says so may come later; without this the channel would look empty.
       if (channelId === this.view.channel?.id) this.view.readHistory();
       if (isCurrent()) this.#loads.delete(channelId);
@@ -360,21 +366,32 @@ export class Session {
     this.#options.changed();
   }
 
-  /** Fetch the newest mentions, or with `older` the ones before those. */
-  async loadMentions(older = false): Promise<void> {
-    if (this.mentionsLoad && this.mentionsLoad.failed === null) return;
-    const load: Load = { older, since: Date.now(), failed: null };
-    this.mentionsLoad = load;
+  /** The request for a list that is running or failed. */
+  listLoad(list: List): Readonly<Load> | null {
+    return this.#lists.get(list) ?? null;
+  }
+
+  /** Fetch the first page of a list, or the next one. */
+  async loadList(list: List, page: "newest" | "older" = "newest"): Promise<void> {
+    const { channel } = this.view;
+    if (this.#lists.get(list)?.failed === null || (list === "pins" && !channel)) return;
+    const load: Load = { page, since: Date.now(), failed: null };
+    this.#lists.set(list, load);
     let failed: string | null = null;
     try {
-      await this.#engine.loadMentions(older);
+      const isOlder = page === "older";
+      if (list === "mentions") await this.#engine.loadMentions(isOlder);
+      else await this.#engine.loadPins(channel!.id, isOlder);
     } catch (error) {
       failed = describeError(error);
     }
-    if (this.mentionsLoad !== load) return;
+    if (this.#lists.get(list) !== load) return;
     // The change that says so may come later; without this it would be loaded again.
-    this.view.apply({ type: "mentions" });
-    this.mentionsLoad = failed === null ? null : { ...load, failed };
+    this.view.apply(
+      list === "mentions" ? { type: list } : { type: list, channelId: channel?.id ?? "" },
+    );
+    if (failed === null) this.#lists.delete(list);
+    else this.#lists.set(list, { ...load, failed });
     this.#options.changed();
   }
 
@@ -382,7 +399,20 @@ export class Session {
   loadOlder(): void {
     const { channel, history } = this.view;
     if (!channel || !history.loaded || !history.hasMoreBefore) return;
-    if (!this.#loads.has(channel.id)) void this.load(channel.id, true);
+    if (!this.#loads.has(channel.id)) void this.load(channel.id, "older");
+  }
+
+  /** The same for newer ones, after a jump into the past. */
+  loadNewer(): void {
+    const { channel, history } = this.view;
+    if (!channel || !history.loaded || !history.hasMoreAfter) return;
+    if (!this.#loads.has(channel.id)) void this.load(channel.id, "newer");
+  }
+
+  /** Leave the past. */
+  loadNewest(): void {
+    const { channel, history } = this.view;
+    if (channel && history.hasMoreAfter) void this.load(channel.id);
   }
 
   async loadThreads(channelId: string, archived: boolean, offset: number): Promise<number | null> {
@@ -417,7 +447,8 @@ export class Session {
   #watchReading(): void {
     const { channel, history, stale } = this.view;
     const waiting = channel !== null && (channel.unread || channel.mentions > 0);
-    if (!this.#reading || !waiting || !history.loaded || stale || this.#keepsUnread) {
+    const isThere = history.loaded && !stale && !history.hasMoreAfter;
+    if (!this.#reading || !waiting || !isThere || this.#keepsUnread) {
       clearTimeout(this.#readTimer);
       this.#readTimer = undefined;
       return;
@@ -437,8 +468,8 @@ export class Session {
   }
 
   markRead(): void {
-    const { channel } = this.view;
-    const newest = this.#newest ?? channel?.lastMessageId;
+    const { channel, history } = this.view;
+    const newest = (history.hasMoreAfter ? null : this.#newest) ?? channel?.lastMessageId;
     if (!channel || !newest) return;
     this.#caughtUp = true;
     this.#keepsUnread = false;
@@ -526,6 +557,7 @@ export class Session {
   submit(): void {
     const { channel } = this.view;
     if (!channel) return;
+    this.loadNewest();
     if (this.drafts.edit(channel.id)) void this.#saveEdit(channel.id);
     else this.#follow(this.#send(channel.id));
   }
@@ -614,6 +646,13 @@ export class Session {
   /** The emoji used last. */
   get recentEmoji(): readonly Emoji[] {
     return this.#memory.emoji;
+  }
+
+  /** Pin a message, or take it off. */
+  pin(message: ChatMessage): void {
+    this.#engine
+      .pin(message.channelId, message.id, !message.pinned)
+      .catch((error: unknown) => this.#tell(error));
   }
 
   /** React to a message, or take that back. */

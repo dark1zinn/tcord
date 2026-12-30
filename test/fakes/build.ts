@@ -46,6 +46,7 @@ export const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem =
   slowmode: 0,
   nextMessageAt: null,
   reactable: true,
+  pinnable: true,
   attachable: true,
   maxFileSize: 10 * 1024 * 1024,
   ...fields,
@@ -135,5 +136,6 @@ export const message = (
   nonce: null,
   state: "sent",
   uploaded: null,
+  pinned: false,
   ...fields,
 });

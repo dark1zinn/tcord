@@ -32,7 +32,10 @@ export interface NativeEngine {
   mentionables(channelId: string, query: string): Json;
   findMembers(channelId: string, query: string): void;
   open(channelId: string | null): void;
-  loadHistory(channelId: string, older: boolean): Promise<void>;
+  loadHistory(channelId: string, page: string, around: string | null): Promise<void>;
+  pins(channelId: string): Json;
+  loadPins(channelId: string, older: boolean): Promise<void>;
+  pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;
   loadMentions(older: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<Json>;
   send(channelId: string, content: string, replyTo: string | null, files: string): Promise<void>;

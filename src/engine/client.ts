@@ -12,12 +12,13 @@ import type { ImageRequest } from "./generated/ImageRequest.ts";
 import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
+import type { PinsView } from "./generated/PinsView.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
 import type { Unsent } from "./generated/Unsent.ts";
 import type { User } from "./generated/User.ts";
 import { native, type NativeEngine } from "./native.ts";
-import { EngineError, type EnginePort, type PreparedImage } from "./port.ts";
+import { EngineError, type EnginePort, type PreparedImage, type HistoryPage } from "./port.ts";
 
 export interface EngineOptions {
   /** Addresses other than Discord's own: https and wss, or this machine. */
@@ -212,8 +213,21 @@ class Client implements EnginePort {
     now(() => this.#native.open(channelId));
   }
 
-  loadHistory(channelId: string, older = false): Promise<void> {
-    return later(() => this.#native.loadHistory(channelId, older));
+  loadHistory(channelId: string, page: HistoryPage = "newest"): Promise<void> {
+    const [kind, around] = typeof page === "string" ? [page, null] : ["around", page.around];
+    return later(() => this.#native.loadHistory(channelId, kind, around));
+  }
+
+  pins(channelId: string): PinsView {
+    return this.#read(() => this.#native.pins(channelId));
+  }
+
+  loadPins(channelId: string, older = false): Promise<void> {
+    return later(() => this.#native.loadPins(channelId, older));
+  }
+
+  pin(channelId: string, messageId: string, pinned: boolean): Promise<void> {
+    return later(() => this.#native.pin(channelId, messageId, pinned));
   }
 
   loadMentions(older = false): Promise<void> {

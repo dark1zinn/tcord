@@ -16,6 +16,7 @@ const NEXT: readonly (readonly [Key, ActionId])[] = [
   ["/", "channels.filter"],
   ["i", "app.inbox"],
   ["z", "layout.zoom"],
+  ["p", "channel.pins"],
   ["m", "channel.mark_read"],
   ["s", "app.settings"],
   ["h", "app.help"],

@@ -273,6 +273,12 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                     .collect(),
             }
         }
+        "CHANNEL_PINS_UPDATE" => {
+            let changed: InChannel = read(data)?;
+            GatewayEvent::PinsChanged {
+                channel_id: changed.channel_id,
+            }
+        }
         "GUILD_EMOJIS_UPDATE" => {
             let changed: EmojisChanged = read(data)?;
             GatewayEvent::Emojis {
@@ -505,6 +511,12 @@ struct MembersChunk {
     guild_id: String,
     #[serde(default, deserialize_with = "de::list")]
     members: Vec<Member>,
+}
+
+#[derive(Deserialize)]
+struct InChannel {
+    #[serde(deserialize_with = "de::id")]
+    channel_id: String,
 }
 
 /// The account inside of a member.

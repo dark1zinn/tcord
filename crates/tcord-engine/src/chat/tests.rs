@@ -10,7 +10,7 @@ use super::permissions::{
 };
 use super::store::{ChatStore, Limits};
 use super::view::{NameKind, NameRef, Refusal, SendState};
-use super::{Change, ChatMessage};
+use super::{Change, ChatMessage, HistoryPage};
 use crate::gateway::{GatewayEvent, Preferences, ReadState, Ready};
 use crate::model::{
     Channel, Guild, Member, Message, PlaceSettings, Role, ThreadMember, Timestamp, User,
@@ -269,7 +269,7 @@ fn a_mention_of_an_own_role_counts() {
         message_with("8", json!({"mention_roles": [VIP]})),
     );
     assert_eq!(chat.mention_count("10"), 0);
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     let changes = create(
         &mut chat,
         message_with("9", json!({"mention_roles": [VIP, MODS]})),
@@ -432,7 +432,7 @@ fn a_muted_conversation_counts_only_mentions() {
 #[test]
 fn suppressed_mentions_neither_count_nor_stand_out() {
     let mut chat = store();
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     apply(
         &mut chat,
         settings(json!(GUILD), json!({"suppress_everyone": true})),
@@ -547,7 +547,7 @@ fn mentions_are_listed_across_channels() {
 #[test]
 fn a_message_and_what_follows_can_be_unread_again() {
     let mut chat = store();
-    chat.set_history("10", page(&["3", "4", "5"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["3", "4", "5"]), false);
     create(&mut chat, to_me("6", "10"));
     create(&mut chat, own("7", "n"));
     assert!(!chat.is_unread("10"));
@@ -641,7 +641,7 @@ fn only_messages_to_the_user_raise_an_alert() {
 #[test]
 fn an_own_reaction_counts_once() {
     let mut chat = store();
-    chat.set_history("10", page(&["5"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5"]), false);
     let own = |added| GatewayEvent::Reaction {
         channel_id: "10".into(),
         message_id: "5".into(),
@@ -777,7 +777,7 @@ fn unread_in_a_hidden_channel_does_not_badge_the_server() {
 fn an_outgoing_message_resolves_once_whoever_answers_first() {
     for gateway_first in [false, true] {
         let mut chat = store();
-        chat.set_history("10", page(&["5"]), false, false);
+        chat.set_history("10", &HistoryPage::Newest, page(&["5"]), false);
         chat.add_outgoing(own("n1", "n1"));
         assert_eq!(chat.history("10").messages[1].state, SendState::Pending);
 
@@ -799,7 +799,7 @@ fn an_outgoing_message_resolves_once_whoever_answers_first() {
 #[test]
 fn a_failed_message_is_flagged_and_can_be_discarded() {
     let mut chat = store();
-    chat.set_history("10", vec![], false, false);
+    chat.set_history("10", &HistoryPage::Newest, vec![], false);
     chat.add_outgoing(own("n1", "n1"));
     chat.fail_outgoing("n1");
     assert_eq!(chat.history("10").messages[0].state, SendState::Failed);
@@ -810,14 +810,14 @@ fn a_failed_message_is_flagged_and_can_be_discarded() {
 #[test]
 fn unsent_messages_survive_a_new_session_but_not_another_account() {
     let mut chat = store();
-    chat.set_history("10", page(&["5"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5"]), false);
     chat.add_outgoing(own("n1", "n1"));
     chat.add_outgoing(own("n2", "n2"));
     chat.fail_outgoing("n1");
 
     assert_eq!(chat.load_ready(ready()), [Change::Reset]);
     assert!(!chat.history("10").loaded);
-    chat.set_history("10", page(&["5", "6"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5", "6"]), false);
     assert_eq!(ids(&chat, "10"), ["5", "6", "n1", "n2"]);
     let history = chat.history("10");
     assert_eq!(history.messages[2].state, SendState::Failed);
@@ -836,26 +836,26 @@ fn unsent_messages_survive_a_new_session_but_not_another_account() {
 #[test]
 fn messages_arriving_while_a_history_loads_are_kept() {
     let mut chat = store();
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     create(&mut chat, message("9"));
     // The page was made before 9 was posted.
-    chat.set_history("10", page(&["4", "5"]), false, true);
+    chat.set_history("10", &HistoryPage::Newest, page(&["4", "5"]), true);
     assert_eq!(ids(&chat, "10"), ["4", "5", "9"]);
 
     // A new session starts while a page is on its way.
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     chat.load_ready(ready());
     create(&mut chat, message("11"));
-    chat.set_history("10", page(&["9"]), false, true);
+    chat.set_history("10", &HistoryPage::Newest, page(&["9"]), true);
     assert_eq!(ids(&chat, "10"), ["9", "11"]);
 }
 
 #[test]
 fn a_reloaded_history_has_no_gap() {
     let mut chat = store();
-    chat.set_history("10", page(&["1", "2"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["1", "2"]), false);
     // Messages 3 to 6 were missed, so 1 and 2 cannot stay next to 7.
-    chat.set_history("10", page(&["7", "8"]), false, true);
+    chat.set_history("10", &HistoryPage::Newest, page(&["7", "8"]), true);
     assert_eq!(ids(&chat, "10"), ["7", "8"]);
     assert!(chat.history("10").has_more_before);
 }
@@ -863,7 +863,7 @@ fn a_reloaded_history_has_no_gap() {
 #[test]
 fn a_late_message_goes_where_it_belongs() {
     let mut chat = store();
-    chat.set_history("10", page(&["5"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5"]), false);
     chat.add_outgoing(own("n1", "n1"));
     let changes = create(&mut chat, message("9"));
     assert_eq!(upserted(&changes).1, Some("5"));
@@ -875,7 +875,7 @@ fn a_late_message_goes_where_it_belongs() {
 #[test]
 fn updates_and_deletes_touch_only_known_messages() {
     let mut chat = store();
-    chat.set_history("10", page(&["5", "6"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5", "6"]), false);
 
     let edited = message_with("6", json!({"content": "edited"}));
     let changes = apply(&mut chat, GatewayEvent::MessageUpdate(Box::new(edited)));
@@ -912,8 +912,8 @@ fn reactions_and_votes_change_a_message_in_place() {
     });
     chat.set_history(
         "10",
+        &HistoryPage::Newest,
         vec![message("5"), message_with("6", poll)],
-        false,
         false,
     );
     let react = |user: &str, name: &str, added| GatewayEvent::Reaction {
@@ -989,7 +989,7 @@ fn a_full_history_drops_the_oldest_and_allows_paging() {
         ..Limits::default()
     };
     let mut chat = store_limited(limits);
-    chat.set_history("10", page(&["1", "2"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["1", "2"]), false);
     create(&mut chat, message("3"));
     create(&mut chat, message("4"));
     assert_eq!(ids(&chat, "10"), ["2", "3", "4"]);
@@ -1004,8 +1004,8 @@ fn a_full_history_drops_the_oldest_and_allows_paging() {
 #[test]
 fn an_older_page_goes_first_without_duplicates() {
     let mut chat = store();
-    chat.set_history("10", page(&["5", "6"]), false, true);
-    chat.set_history("10", page(&["4", "5"]), true, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5", "6"]), true);
+    chat.set_history("10", &HistoryPage::Older, page(&["4", "5"]), false);
     assert_eq!(ids(&chat, "10"), ["4", "5", "6"]);
     assert!(!chat.history("10").has_more_before);
 }
@@ -1020,7 +1020,7 @@ fn the_history_on_screen_is_never_evicted() {
     chat.set_active(Some("10".into()));
     for (channel_id, id) in [("10", "5"), ("11", "2"), ("20", "7")] {
         let message = message_with(id, json!({"channel_id": channel_id}));
-        chat.set_history(channel_id, vec![message], false, false);
+        chat.set_history(channel_id, &HistoryPage::Newest, vec![message], false);
     }
     assert!(chat.history("10").loaded);
     assert!(!chat.history("11").loaded);
@@ -1052,7 +1052,7 @@ fn typing_expires_and_ends_with_a_message() {
 #[test]
 fn a_message_carries_the_names_it_mentions() {
     let mut chat = store();
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     apply(&mut chat, members(vec![member("2", &[MODS])]));
     let content = "<@1> <@&7> <#11> <@404>";
     let mentions = json!([{"id": ME, "username": "me", "global_name": "Me Myself"}]);
@@ -1081,7 +1081,7 @@ fn a_message_carries_the_names_it_mentions() {
 #[test]
 fn names_come_from_embeds_and_forwards_too() {
     let mut chat = store();
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     let changes = create(
         &mut chat,
         message_with(
@@ -1103,7 +1103,7 @@ fn names_come_from_embeds_and_forwards_too() {
 #[test]
 fn clearing_forgets_everything() {
     let mut chat = store();
-    chat.set_history("10", page(&["5"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5"]), false);
     chat.add_outgoing(own("n1", "n1"));
     let changes = apply(&mut chat, GatewayEvent::SessionInvalidated);
     assert_eq!(changes, [Change::SessionEnded]);
@@ -1216,7 +1216,7 @@ fn a_channel_says_whether_it_is_writable() {
 #[test]
 fn the_highest_coloured_role_colours_the_author() {
     let mut chat = store_with(vec![text("10", json!([]))], vec![]);
-    chat.set_history("10", page(&["5"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["5"]), false);
     let color = |chat: &ChatStore| chat.history("10").messages[0].author_color;
     assert_eq!(color(&chat), None);
     apply(&mut chat, members(vec![member("2", &[VIP, MODS])]));
@@ -1236,7 +1236,7 @@ fn message_members_are_cached_and_asked_for_once() {
     let mut chat = store_with(vec![text("10", json!([]))], vec![]);
     let with_member = json!({"guild_id": GUILD, "member": {"nick": "Pal", "roles": [VIP]}});
     create(&mut chat, message_with("50", with_member));
-    chat.set_history("10", page(&["50"]), false, false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["50"]), false);
     assert_eq!(chat.history("10").messages[0].author_name, "Pal");
     assert_eq!(chat.missing_members(GUILD, ["2", "3", "3"]), ["3"]);
     assert!(chat.missing_members(GUILD, ["3"]).is_empty());
@@ -1387,7 +1387,7 @@ fn people_are_found_by_every_name_and_whoever_wrote_last_comes_first() {
     assert_eq!(found(&chat, "silva"), ["2"]);
     let mut late = message("50");
     late.author = User::from_value(&json!({"id": "4", "username": "joana"})).unwrap();
-    chat.begin_history("10");
+    chat.begin_history("10", &HistoryPage::Newest);
     create(&mut chat, late);
     assert_eq!(found(&chat, "joa")[0], "4");
 }
@@ -1492,4 +1492,92 @@ fn a_locked_thread_is_for_moderators() {
     assert_eq!(place(0), Some(Refusal::Permission));
     assert_eq!(place(write), Some(Refusal::Locked));
     assert_eq!(place(write | MANAGE_THREADS), None);
+}
+
+#[test]
+fn a_part_of_the_history_grows_in_both_directions() {
+    let mut chat = store();
+    let numbered = |range: std::ops::Range<u32>| -> Vec<Message> {
+        range.map(|id| message(&id.to_string())).collect()
+    };
+    let around = HistoryPage::Around("150".into());
+    chat.begin_history("10", &HistoryPage::Newest);
+    chat.set_history("10", &around, numbered(125..175), false);
+    let view = chat.history("10");
+    assert!(view.loaded && view.has_more_before && view.has_more_after);
+
+    // What arrives now is far below, and so is what arrives while the next page is fetched.
+    assert!(
+        !create(&mut chat, message("300"))
+            .iter()
+            .any(|change| matches!(change, Change::MessageUpserted { .. }))
+    );
+    chat.begin_history("10", &HistoryPage::Newest);
+    create(&mut chat, message("301"));
+    chat.set_history("10", &HistoryPage::Newer, numbered(175..180), false);
+    let view = chat.history("10");
+    assert_eq!(view.messages.last().unwrap().message.id, "179");
+    assert!(view.has_more_after);
+
+    chat.begin_history("10", &HistoryPage::Newest);
+    chat.set_history(
+        "10",
+        &HistoryPage::Newer,
+        vec![message("300"), message("301")],
+        false,
+    );
+    assert!(!chat.history("10").has_more_after);
+    create(&mut chat, message("302"));
+    assert_eq!(ids(&chat, "10").last().unwrap(), "302");
+
+    // The newest page takes the place of an old part.
+    chat.set_history("10", &around, numbered(125..175), false);
+    chat.set_history("10", &HistoryPage::Newest, page(&["301", "302"]), true);
+    assert_eq!(ids(&chat, "10"), ["301", "302"]);
+    assert!(!chat.history("10").has_more_after);
+}
+
+#[test]
+fn the_beginning_and_the_end_are_noticed_around_a_message() {
+    let mut chat = store();
+    let around = HistoryPage::Around("5".into());
+    chat.set_history("10", &around, page(&["4", "5", "6"]), false);
+    let view = chat.history("10");
+    assert!(!view.has_more_before && !view.has_more_after);
+}
+
+#[test]
+fn pins_follow_what_happens_to_their_messages() {
+    let mut chat = store();
+    let time = |second| Timestamp::from_second(second).unwrap();
+    let pinned = vec![(time(9), message("4")), (time(8), message("5"))];
+    chat.set_pins("10", pinned, false, true);
+    chat.set_pins("10", vec![(time(7), message("3"))], true, false);
+    let ids = |chat: &ChatStore| -> Vec<String> {
+        let items = chat.pins("10").items;
+        items
+            .into_iter()
+            .map(|pin| pin.message.message.id)
+            .collect()
+    };
+    assert_eq!(ids(&chat), ["4", "5", "3"]);
+    assert!(!chat.pins("11").loaded);
+
+    let changed = Change::Pins {
+        channel_id: "10".into(),
+    };
+    let edited = message_with("5", json!({"content": "new"}));
+    let changes = apply(&mut chat, GatewayEvent::MessageUpdate(Box::new(edited)));
+    assert_eq!(changes, std::slice::from_ref(&changed));
+    assert_eq!(chat.pins("10").items[1].message.message.content, "new");
+    let changes = chat.set_pinned("10", "4", false);
+    assert_eq!(changes, std::slice::from_ref(&changed));
+    assert_eq!(ids(&chat), ["5", "3"]);
+
+    // Somebody pinned something: the list has to be fetched again.
+    let event = GatewayEvent::PinsChanged {
+        channel_id: "10".into(),
+    };
+    assert_eq!(apply(&mut chat, event), [changed]);
+    assert!(!chat.pins("10").loaded);
 }

@@ -19,6 +19,7 @@ interface RawMessage {
   author: object;
   content: string;
   attachments?: object[];
+  pinned?: boolean;
   timestamp: string;
   nonce?: string;
   mentions?: object[];
@@ -178,7 +179,7 @@ export class FakeDiscord implements World {
         {
           id: GUILD.id,
           properties: { name: GUILD.name },
-          roles: [{ id: GUILD.id, name: "@everyone", permissions: "35840" }],
+          roles: [{ id: GUILD.id, name: "@everyone", permissions: "2251799813721088" }],
           members: [{ user_id: ME.id, roles: [] }],
           emojis: [{ id: "77", name: "party_cat", roles: [], available: true }],
           channels: [
@@ -247,6 +248,21 @@ export class FakeDiscord implements World {
     if (!pathname.startsWith("/channels/") || !messages) {
       return Response.json({ code: 10_003, message: "Unknown Channel" }, { status: 404 });
     }
+    if (pathname.includes("/messages/pins")) {
+      const pinned = messages.find((known) => known.id === pathname.split("/")[5]);
+      if (request.method === "GET") {
+        const items = messages.filter((known) => known.pinned).toReversed();
+        const pinned_at = "2026-01-02T00:00:00+00:00";
+        return Response.json({
+          items: items.map((message) => ({ pinned_at, message })),
+          has_more: false,
+        });
+      }
+      if (!pinned) return Response.json({ code: 10_008 }, { status: 404 });
+      pinned.pinned = request.method === "PUT";
+      this.#dispatch("CHANNEL_PINS_UPDATE", { guild_id: GUILD.id, channel_id: channelId });
+      return new Response(null, { status: 204 });
+    }
     if (kind === "messages" && pathname.includes("/reactions/")) {
       const [name = "", emojiId = null] = decodeURIComponent(pathname.split("/")[6] ?? "").split(
         ":",
@@ -304,9 +320,21 @@ export class FakeDiscord implements World {
 
   /** Newest first, like Discord. */
   #page(messages: RawMessage[], query: URLSearchParams): RawMessage[] {
+    const limit = Number(query.get("limit") ?? 50);
+    const [after, around] = [query.get("after"), query.get("around")];
+    const until = (id: string): RawMessage[] =>
+      messages.filter((known) => Number(known.id) <= Number(id));
+    if (after !== null) {
+      const start = until(after).length;
+      return messages.slice(start, start + limit).reverse();
+    }
+    if (around !== null) {
+      const start = Math.max(0, until(around).length - limit / 2 - 1);
+      return messages.slice(start, until(around).length + limit / 2 - 1).reverse();
+    }
     const before = Number(query.get("before") ?? Infinity);
     const older = messages.filter((known) => Number(known.id) < before);
-    return older.slice(-Number(query.get("limit") ?? 50)).reverse();
+    return older.slice(-limit).reverse();
   }
 
   #post(

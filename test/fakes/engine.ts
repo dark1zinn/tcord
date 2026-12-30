@@ -14,11 +14,17 @@ import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
 import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
 import type { Mentionable } from "../../src/engine/generated/Mentionable.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
+import type { PinsView } from "../../src/engine/generated/PinsView.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
 import type { Unsent } from "../../src/engine/generated/Unsent.ts";
 import type { User } from "../../src/engine/generated/User.ts";
-import { EngineError, type EnginePort, type PreparedImage } from "../../src/engine/port.ts";
+import {
+  EngineError,
+  type EnginePort,
+  type HistoryPage,
+  type PreparedImage,
+} from "../../src/engine/port.ts";
 import { attachment, channel, message, user } from "./build.ts";
 import * as world from "./world.ts";
 
@@ -96,6 +102,8 @@ export class FakeEngine implements EnginePort, world.World {
   #upload: PromiseWithResolvers<void> | null = null;
   /** By the nonce of their message. */
   readonly #files = new Map<string, OutgoingFile[]>();
+  /** The channel whose pins were fetched. */
+  #pinsLoaded: string | null = null;
   /** What the desktop would show. */
   readonly notified: { key: string; title: string; body: string }[] = [];
   noDesktop = false;
@@ -124,7 +132,8 @@ export class FakeEngine implements EnginePort, world.World {
     const counts = known.guildId === null && !this.#seen(known).muted;
     if (mentionsMe || counts) known.mentions += 1;
     if (this.#typing.delete(channelId)) this.#emit({ type: "typing", channelId });
-    if (this.#histories.has(channelId)) this.#upsert(received);
+    const history = this.#histories.get(channelId);
+    if (history && !history.hasMoreAfter) this.#upsert(received);
     this.#emit({ type: "unread", channelIds: [channelId] });
     if (mentionsMe) this.#emit({ type: "mentions" });
     const channel = this.#seen(known);
@@ -418,6 +427,7 @@ export class FakeEngine implements EnginePort, world.World {
     return structuredClone({
       messages: loaded ? messages.slice(-this.#mentions) : [],
       hasMoreBefore: !loaded || messages.length > this.#mentions,
+      hasMoreAfter: false,
       loaded,
     });
   }
@@ -530,7 +540,9 @@ export class FakeEngine implements EnginePort, world.World {
 
   history(channelId: string): HistoryView {
     const known = this.#histories.get(channelId);
-    return structuredClone(known ?? { messages: [], hasMoreBefore: true, loaded: false });
+    return structuredClone(
+      known ?? { messages: [], hasMoreBefore: true, hasMoreAfter: false, loaded: false },
+    );
   }
 
   typingUsers(channelId: string): TypingUser[] {
@@ -543,7 +555,7 @@ export class FakeEngine implements EnginePort, world.World {
   #opened(channelId: string): HistoryView {
     let history = this.#histories.get(channelId);
     if (!history) {
-      history = { messages: [], hasMoreBefore: true, loaded: false };
+      history = { messages: [], hasMoreBefore: true, hasMoreAfter: false, loaded: false };
       this.#histories.set(channelId, history);
     }
     return history;
@@ -578,7 +590,7 @@ export class FakeEngine implements EnginePort, world.World {
     return messages;
   }
 
-  async loadHistory(channelId: string, older = false): Promise<void> {
+  async loadHistory(channelId: string, page: HistoryPage = "newest"): Promise<void> {
     this.calls.push(`loadHistory ${channelId}`);
     await this.#signedIn();
     if (this.#failNextLoad) {
@@ -587,15 +599,55 @@ export class FakeEngine implements EnginePort, world.World {
     }
     const remote = this.#known(channelId);
     const history = this.#opened(channelId);
-    const oldest = older ? history.messages.find((other) => other.state === "sent") : undefined;
-    const page = remote
-      .filter((other) => !oldest || Number(other.id) < Number(oldest.id))
-      .slice(-PAGE);
-    const kept = history.messages.filter((other) => older || other.state !== "sent");
-    history.messages = [...kept, ...page].sort(byId);
-    history.hasMoreBefore = page.length === PAGE;
+    const sent = history.messages.filter(({ state }) => state === "sent");
+    const unsent = history.messages.filter(({ state }) => state !== "sent");
+    const from =
+      page === "older"
+        ? remote.findIndex(({ id }) => id === sent[0]?.id) - PAGE
+        : page === "newer"
+          ? remote.findIndex(({ id }) => id === sent.at(-1)?.id) + 1
+          : page === "newest"
+            ? remote.length - PAGE
+            : remote.filter(({ id }) => Number(id) < Number(page.around)).length - PAGE / 2;
+    const start = Math.max(0, from);
+    const end = Math.max(0, from + PAGE);
+    const found = remote.slice(start, end);
+    const isMore = page === "older" || page === "newer";
+    history.messages = [...(isMore ? sent : []), ...found, ...unsent].sort(byId);
+    if (page !== "newer") history.hasMoreBefore = start > 0;
+    if (page !== "older") history.hasMoreAfter = end < remote.length;
     history.loaded = true;
     this.#emit({ type: "history", channelId });
+  }
+
+  pins(channelId: string): PinsView {
+    const messages = this.#pinsLoaded === channelId ? this.#pinned(channelId) : [];
+    return structuredClone({
+      items: messages.map((message) => ({ message, pinnedAt: message.timestamp })),
+      hasMore: false,
+      loaded: this.#pinsLoaded === channelId,
+    });
+  }
+
+  #pinned(channelId: string): ChatMessage[] {
+    return (this.#remote.get(channelId) ?? []).filter(({ pinned }) => pinned).toReversed();
+  }
+
+  async loadPins(channelId: string): Promise<void> {
+    await this.#signedIn();
+    this.#known(channelId);
+    this.#pinsLoaded = channelId;
+    this.#emit({ type: "pins", channelId });
+  }
+
+  async pin(channelId: string, messageId: string, pinned: boolean): Promise<void> {
+    await this.#signedIn();
+    const known = this.#known(channelId).find(({ id }) => id === messageId);
+    if (!known) throw fail("notFound");
+    known.pinned = pinned;
+    const shown = this.#histories.get(channelId)?.messages.some(({ id }) => id === messageId);
+    if (shown) this.#upsert({ ...known });
+    this.#emit({ type: "pins", channelId });
   }
 
   async loadThreads(channelId: string): Promise<ThreadsLoaded> {

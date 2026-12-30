@@ -12,6 +12,7 @@ mod live;
 mod mentions;
 mod people;
 mod permissions;
+mod pins;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -19,11 +20,12 @@ mod view;
 
 pub use changes::Change;
 pub use clean::{link, to_json};
+pub use history::HistoryPage;
 pub use live::{Chat, ThreadsLoaded};
 pub use store::ChatStore;
 pub use view::{
     ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
-    NameKind, NameRef, Refusal, SendState, TypingUser, Unsent,
+    NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser, Unsent,
 };
 
 /// Ids are snowflakes: larger means newer. Anything else sorts first.

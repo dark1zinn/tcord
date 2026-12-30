@@ -157,6 +157,10 @@ pub enum GatewayEvent {
         /// The accounts of those members, as far as Discord sent them.
         users: Vec<User>,
     },
+    /// A message was pinned or unpinned.
+    PinsChanged {
+        channel_id: String,
+    },
     /// All emoji a server has now.
     Emojis {
         guild_id: String,

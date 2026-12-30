@@ -115,7 +115,7 @@ export class Inbox implements Layer {
         if (item) muteChannel(this.#host, item);
         return;
       case "message.retry":
-        if (session.mentionsLoad?.failed) void session.loadMentions(session.mentionsLoad.older);
+        if (session.listLoad("mentions")?.failed) void session.loadList("mentions");
         return;
       case "item.back":
       case "app.inbox":
@@ -185,8 +185,8 @@ export class Inbox implements Layer {
     const { mentions } = session.view;
     const isMentions = this.#tab === "mentions";
     // Also after the engine started over.
-    if (isMentions && !mentions.loaded && !session.mentionsLoad) {
-      queueMicrotask(() => void session.loadMentions());
+    if (isMentions && !mentions.loaded && !session.listLoad("mentions")) {
+      queueMicrotask(() => void session.loadList("mentions"));
     }
     const entries = this.#entries;
     if (entries.length === 0) return this.#paintNothing(canvas, list);
@@ -197,8 +197,8 @@ export class Inbox implements Layer {
     this.#cursor = entries[at]?.id ?? null;
     this.#top = scrollTo(this.#top, at, entries.length, this.#page);
     const isNearEnd = this.#top + 2 * this.#page > entries.length;
-    if (isMentions && mentions.hasMoreBefore && isNearEnd && !session.mentionsLoad) {
-      queueMicrotask(() => void session.loadMentions(true));
+    if (isMentions && mentions.hasMoreBefore && isNearEnd && !session.listLoad("mentions")) {
+      queueMicrotask(() => void session.loadList("mentions", "older"));
     }
     canvas.clip(list, () => {
       entries.slice(this.#top, this.#top + this.#page).forEach((entry, index) => {
@@ -231,10 +231,11 @@ export class Inbox implements Layer {
   }
 
   #paintNothing(canvas: Canvas, list: Rect): void {
-    const { mentionsLoad, view } = this.#host.session;
+    const { session } = this.#host;
+    const { view } = session;
     const isMentions = this.#tab === "mentions";
     const [x, y] = [list.x + 3, list.y + 1];
-    if (isMentions && mentionsLoad?.failed) return this.#paintFailure(canvas, x, y);
+    if (isMentions && session.listLoad("mentions")?.failed) return this.#paintFailure(canvas, x, y);
     const isLoading = isMentions && !view.mentions.loaded;
     const nothing: Record<Tab, string> = {
       mentions: t("Nobody mentioned you in the last 7 days."),
@@ -245,7 +246,7 @@ export class Inbox implements Layer {
   }
 
   #paintFailure(canvas: Canvas, x: number, y: number): void {
-    const reason = this.#host.session.mentionsLoad?.failed ?? "";
+    const reason = this.#host.session.listLoad("mentions")?.failed ?? "";
     const key = this.#host.keys.keymap.hint("message.retry", "messages");
     const text = t("Could not load messages: {reason} {key} tries again.", { reason, key });
     canvas.text(x, y, `${canvas.glyphs.warning} ${text}`, "error");

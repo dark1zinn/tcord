@@ -88,6 +88,7 @@ preset = "vim"
 | `focus.channels` | Channels | everywhere | `alt+c`, `f7`, `alt+2` | same | same |
 | `focus.messages` | Messages | everywhere | `alt+3` | same | same |
 | `focus.composer` | Write a message | everywhere | `i`, `alt+4` | `i`, `a`, `alt+4` | `i`, `a`, `alt+4` |
+| `channel.pins` | Pinned messages | not while writing | `p` | same | same |
 | `attach.file` | Attach a file | everywhere | `ctrl+o` | same | same |
 | `attach.paste` | Paste a picture or files from the clipboard | everywhere | `ctrl+v` | same | same |
 | `attach.list` | Files of the message | everywhere | `alt+o` | same | same |
@@ -109,6 +110,7 @@ preset = "vim"
 | `guild.mark_read` | Mark the server as read | not while writing | `M` | same | same |
 | `channels.filter` | Filter the channels | channel list | `/` | same | same |
 | `message.reply` | Reply | messages | `r` | same | same |
+| `message.pin` | Pin the message, or unpin it | messages | `P` | same | same |
 | `message.react` | Add a reaction | messages | `+` | same | same |
 | `message.thread` | Open the thread | messages | `t` | same | same |
 | `message.edit` | Edit your message | messages | `e` | same | `c` |

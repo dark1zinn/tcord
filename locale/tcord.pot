@@ -571,6 +571,9 @@ msgstr ""
 msgid "Not sent."
 msgstr ""
 
+msgid "Nothing is pinned here."
+msgstr ""
+
 msgid "Nothing matches."
 msgstr ""
 
@@ -623,6 +626,18 @@ msgid "Password"
 msgstr ""
 
 msgid "Paste a picture or files from the clipboard"
+msgstr ""
+
+msgid "Pin"
+msgstr ""
+
+msgid "Pin the message, or unpin it"
+msgstr ""
+
+msgid "Pin this message?"
+msgstr ""
+
+msgid "Pinned messages"
 msgstr ""
 
 msgid "Plain symbols"
@@ -793,9 +808,6 @@ msgstr ""
 msgid "That message is no longer there."
 msgstr ""
 
-msgid "That message is too far up to go there."
-msgstr ""
-
 msgid "That no longer exists."
 msgstr ""
 
@@ -908,6 +920,12 @@ msgid "Unknown settings ignored: {keys}"
 msgstr ""
 
 msgid "Unnamed conversation"
+msgstr ""
+
+msgid "Unpin"
+msgstr ""
+
+msgid "Unpin this message?"
 msgstr ""
 
 msgid "Unread"
@@ -1108,6 +1126,9 @@ msgstr ""
 msgid "go to a channel, person or server"
 msgstr ""
 
+msgid "go to the message"
+msgstr ""
+
 msgid "h j k l and the arrow keys move everywhere."
 msgstr ""
 
@@ -1306,6 +1327,9 @@ msgid "unavailable"
 msgstr ""
 
 msgid "undo"
+msgstr ""
+
+msgid "unpin"
 msgstr ""
 
 msgid "use a QR code"

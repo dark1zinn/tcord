@@ -22,6 +22,8 @@ import { Confirm, Menu, type MenuItem } from "../menu.ts";
 import { Channels } from "../panes/channels.ts";
 import { Composer } from "../panes/composer.ts";
 import { Messages, type Tool } from "../panes/messages.ts";
+import type { Panel } from "../panes/panel.ts";
+import { Pins } from "../panes/pins.ts";
 import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
 import { EmojiPicker } from "./emoji.ts";
@@ -32,7 +34,7 @@ import { Welcome } from "./welcome.ts";
 const LONG_LINES = 20;
 /** Emoji offered beside a message under the mouse. */
 const MAX_QUICK = 3;
-const ORDER: readonly Pane[] = ["servers", "channels", "messages", "composer"];
+const ORDER: readonly Pane[] = ["servers", "channels", "messages", "composer", "panel"];
 
 export class Chat implements Layer {
   readonly #host: Host;
@@ -42,6 +44,8 @@ export class Chat implements Layer {
   readonly #composer: Composer;
   readonly #welcome: Welcome;
   focus: Pane = "messages";
+  /** What stands beside the messages. */
+  #panel: Panel | null = null;
   #zoomed = false;
   /** The channel that is on screen, to notice when it changes. */
   #channelId: string | null = null;
@@ -84,6 +88,7 @@ export class Chat implements Layer {
     this.#channels.reset();
     this.#servers.cursor = null;
     this.#channelId = null;
+    this.#panel = null;
     this.focus = "messages";
   }
 
@@ -96,7 +101,13 @@ export class Chat implements Layer {
   // ----- panes -------------------------------------------------------------------------------
 
   get #layout(): Layout {
-    return layoutFor(this.#area, this.focus, this.#host.settings.layout, this.#zoomed);
+    return layoutFor(
+      this.#area,
+      this.focus,
+      this.#host.settings.layout,
+      this.#zoomed,
+      this.#panel !== null,
+    );
   }
 
   /** Give a pane the keyboard; the layout then shows it. */
@@ -117,6 +128,7 @@ export class Chat implements Layer {
       channels: layout.channels !== null,
       messages: true,
       composer: this.#session.view.channel !== null,
+      panel: this.#panel !== null,
     };
     const panes = ORDER.filter((pane) => isThere[pane]);
     const next = panes.at((panes.indexOf(this.focus) + direction) % panes.length);
@@ -136,7 +148,57 @@ export class Chat implements Layer {
     if ((channel?.id ?? null) === this.#channelId) return;
     this.#channelId = channel?.id ?? null;
     if (channel) this.#channels.show(channel.guildId, channel.id);
-    else if (this.focus === "composer") this.focus = "messages";
+    else {
+      this.#panel = null;
+      if (this.focus === "composer" || this.focus === "panel") this.focus = "messages";
+    }
+  }
+
+  // ----- the panel beside the messages -------------------------------------------------------
+
+  #closePanel(): void {
+    this.#panel = null;
+    if (this.focus === "panel") this.#setFocus("messages");
+  }
+
+  /** Show a panel, give it the keyboard, or close the one that has it. */
+  #togglePanel(kind: Panel["kind"], create: () => Panel): void {
+    if (this.#panel?.kind === kind && this.focus === "panel") return this.#closePanel();
+    if (!this.#session.view.channel) {
+      return this.#host.notify(t("Open a channel first."), "info");
+    }
+    if (this.#panel?.kind !== kind) this.#panel = create();
+    this.#setFocus("panel");
+  }
+
+  #showPins(): void {
+    this.#togglePanel(
+      "pins",
+      () =>
+        new Pins(this.#host, {
+          focus: () => this.#setFocus("panel"),
+          close: () => this.#closePanel(),
+          goTo: (message, reply) => this.goTo(message.channelId, message.id, reply),
+          unpin: (message) => this.#askToPin(message),
+        }),
+    );
+  }
+
+  /** Everybody in the channel sees that something was pinned. */
+  #askToPin(message: ChatMessage): void {
+    if (!this.#session.view.channel?.pinnable) {
+      return this.#host.notify(t("You don't have permission to do that."), "warning");
+    }
+    const { pinned } = message;
+    const quote = quoteOf(message, this.#markdown(message)) || t("(no text)");
+    this.#host.push(
+      new Confirm(this.#host, {
+        title: pinned ? t("Unpin this message?") : t("Pin this message?"),
+        text: `${message.authorName}: ${truncate(quote, 200)}`,
+        yes: pinned ? t("Unpin") : t("Pin"),
+        run: () => this.#session.pin(message),
+      }),
+    );
   }
 
   // ----- opening -----------------------------------------------------------------------------
@@ -215,6 +277,7 @@ export class Chat implements Layer {
       channels: this.#channels.place,
       messages: view.channel ? view.channel.guildId : this.#channels.place,
       composer: this.#channels.place,
+      panel: this.#channels.place,
     };
     markRead(this.#host, view.channels(places[this.focus]));
   }
@@ -226,8 +289,12 @@ export class Chat implements Layer {
     const { keys } = this.#host;
     if (this.focus === "channels" && this.#channels.filter) return this.#filterKey(key);
     if (this.focus === "composer" && this.#composer.choose(key)) return;
-    const action = keys.read(key, this.focus);
+    // Panels hold messages too, so the same keys work.
+    const action = keys.read(key, this.focus === "panel" ? "messages" : this.focus);
     if (action === "more") return;
+    if (this.focus === "panel" && action !== null) {
+      if (this.#panel?.run(action) || action.startsWith("message.")) return;
+    }
     if (this.focus === "composer") {
       const editsLast = action === "composer.edit_last" && this.#composer.isEmpty;
       if (action === null || (action === "composer.edit_last" && !editsLast)) {
@@ -378,6 +445,8 @@ export class Chat implements Layer {
       case "channels.filter":
         this.#setFocus("channels");
         return this.#channels.startFilter();
+      case "channel.pins":
+        return this.#showPins();
       case "attach.file":
         return this.#chooseFile();
       case "attach.paste":
@@ -412,6 +481,7 @@ export class Chat implements Layer {
 
   /** One step back; what was typed is never lost. */
   #back(): void {
+    if (this.focus === "panel") return this.#closePanel();
     if (this.focus !== "messages") return this.#setFocus("messages");
     if (!this.#session.cancel() && !this.#layout.channels) this.#setFocus("channels");
   }
@@ -419,7 +489,8 @@ export class Chat implements Layer {
   /** The keys for moving, in the pane that has the keyboard. */
   #move(action: ActionId): void {
     const pane = { servers: this.#servers, channels: this.#channels, messages: this.#messages };
-    if (this.focus === "composer") return;
+    if (this.focus === "panel" && action === "cursor.left") return this.#setFocus("messages");
+    if (this.focus === "composer" || this.focus === "panel") return;
     const list = pane[this.focus];
     const messages = this.focus === "messages" ? this.#messages : null;
     if (messages && !this.#session.view.channel) {
@@ -455,6 +526,7 @@ export class Chat implements Layer {
       case "item.open":
         if (this.focus === "servers") this.showServer(this.#servers.cursor);
         else if (this.focus === "channels") this.#channels.activate();
+        else if (action === "cursor.right" && this.#panel) this.#setFocus("panel");
         else if (action === "item.open" && !this.#messages.reload()) this.#showActions();
         return;
       default:
@@ -539,6 +611,12 @@ export class Chat implements Layer {
         run: () => {
           if (referenced) this.#messages.seek(referenced.id);
         },
+      },
+      {
+        text: message.pinned ? t("Unpin") : t("Pin"),
+        action: "message.pin",
+        blocked: channel?.pinnable ? null : t("You don't have permission to do that."),
+        run: () => this.#askToPin(message),
       },
       {
         text: t("Mark as unread from here"),
@@ -815,9 +893,10 @@ export class Chat implements Layer {
 
   hints(): Hint[] {
     const { focus } = this;
+    if (focus === "panel" && this.#panel) return this.#panel.hints();
     const { keymap } = this.#host.keys;
     const key = (action: ActionId, text: string): Hint => ({
-      keys: keymap.hint(action, focus),
+      keys: keymap.hint(action, focus === "panel" ? "messages" : focus),
       text,
     });
     const { channel } = this.#session.view;
@@ -890,6 +969,8 @@ export class Chat implements Layer {
     if (layout.channels) {
       this.#channels.paint(canvas, layout.channels, focus === "channels", layout.isLow);
     }
+    const { panel } = layout;
+    if (panel) canvas.clip(panel, () => this.#panel?.paint(canvas, panel, focus === "panel"));
     if (!layout.main) return;
     canvas.clip(layout.main, () => this.#paintMain(canvas, layout, layout.main!));
   }

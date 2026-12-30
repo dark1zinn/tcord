@@ -9,15 +9,16 @@ use url::form_urlencoded;
 use super::array;
 use super::uploads::{MAX_FILES, UploadedFile};
 use crate::error::{EngineError, Result};
-use crate::model::{Emoji, Message, MessageReference};
+use crate::model::{Emoji, Message, MessageReference, Timestamp};
 use crate::session::Session;
 
 impl Session {
-    /// Fetch a page of history in chronological order (oldest first).
+    /// Fetch a page of history in chronological order (oldest first): the newest one, or one
+    /// `before`, `after` or `around` a message.
     pub async fn fetch_messages(
         &self,
         channel_id: &str,
-        before: Option<&str>,
+        from: Option<(&str, &str)>,
         limit: u32,
     ) -> Result<Vec<Message>> {
         if !(1..=100).contains(&limit) {
@@ -26,8 +27,8 @@ impl Session {
             ));
         }
         let mut query = vec![("limit", limit.to_string())];
-        if let Some(before) = before {
-            query.push(("before", before.to_owned()));
+        if let Some((direction, message_id)) = from {
+            query.push((direction, message_id.to_owned()));
         }
         let value = self
             .call(
@@ -109,6 +110,38 @@ impl Session {
             )
             .await?;
         Message::from_value(&value)
+    }
+
+    /// Pin a message (`pinned`), or take it off.
+    pub async fn pin_message(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        pinned: bool,
+    ) -> Result<()> {
+        let method = if pinned { Method::PUT } else { Method::DELETE };
+        let path = format!("/channels/{channel_id}/messages/pins/{message_id}");
+        self.call(method, &path, &[], None).await.map(drop)
+    }
+
+    /// A page of pinned messages with the time they were pinned, the last one first, and whether
+    /// there are more.
+    pub async fn fetch_pins(
+        &self,
+        channel_id: &str,
+        before: Option<Timestamp>,
+    ) -> Result<(Vec<(Timestamp, Message)>, bool)> {
+        let mut query = vec![("limit", "50".to_owned())];
+        query.extend(before.map(|before| ("before", before.to_string())));
+        let path = format!("/channels/{channel_id}/messages/pins");
+        let value = self.call(Method::GET, &path, &query, None).await?;
+        let pins = value.get("items").map(array).into_iter().flatten();
+        let pins = pins.filter_map(|pin| {
+            let time = pin.get("pinned_at")?.as_str()?.parse().ok()?;
+            Some((time, Message::from_value(pin.get("message")?).ok()?))
+        });
+        let has_more = value.get("has_more").and_then(Value::as_bool);
+        Ok((pins.collect(), has_more.unwrap_or(false)))
     }
 
     pub async fn delete_message(&self, channel_id: &str, message_id: &str) -> Result<()> {

@@ -61,9 +61,8 @@ describe("the inbox", () => {
     await tcord.shows("you, back then");
     tcord.press("G", "enter");
     expect(openChannel(tcord)).toBe("600");
-    // The first page has 50 of the 60 messages.
+    // The first page has 50 of the 60 messages, and this one is before them.
     await tcord.shows("▌@ you, back then");
-    expect(tcord.app.session.view.history.messages).toHaveLength(60);
   });
 
   test("answers a mention", async () => {
@@ -173,6 +172,8 @@ test("the answered message is found further up, or it is said that it is gone", 
   await tcord.shows("answer 3001");
   tcord.press("k", "s");
   await tcord.shows(`▌  old ${MESSAGE_IDS[3]}`);
-  tcord.press("G", "s");
+  tcord.press("G");
+  await tcord.shows("answer 3001");
+  tcord.press("s");
   await tcord.shows("That message is no longer there.");
 });
