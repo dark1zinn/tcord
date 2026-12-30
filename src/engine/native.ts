@@ -36,6 +36,8 @@ export interface NativeEngine {
   edit(channelId: string, messageId: string, content: string): Promise<void>;
   delete(channelId: string, messageId: string): Promise<void>;
   markRead(channelId: string, messageId: string): Promise<void>;
+  muteGuild(guildId: string, seconds: number | null): Promise<void>;
+  muteChannel(channelId: string, seconds: number | null): Promise<void>;
   typing(channelId: string): Promise<void>;
   prepareImage(request: string): Promise<PreparedImage>;
 }

@@ -345,6 +345,18 @@ impl Engine {
             .await
     }
 
+    /// `seconds` is -1 for a mute without an end and `null` to end one.
+    #[napi]
+    pub async fn mute_guild(&self, guild_id: String, seconds: Option<i64>) -> napi::Result<()> {
+        self.run(self.chat.mute_guild(&guild_id, seconds)).await
+    }
+
+    /// Like `mute_guild`, for a channel, category, conversation or thread.
+    #[napi]
+    pub async fn mute_channel(&self, channel_id: String, seconds: Option<i64>) -> napi::Result<()> {
+        self.run(self.chat.mute_channel(&channel_id, seconds)).await
+    }
+
     /// Tell others that the user is typing.
     #[napi]
     pub async fn typing(&self, channel_id: String) -> napi::Result<()> {

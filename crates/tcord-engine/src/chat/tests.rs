@@ -10,8 +10,10 @@ use super::permissions::{
 use super::store::{ChatStore, Limits};
 use super::view::{NameKind, NameRef, SendState};
 use super::{Change, ChatMessage};
-use crate::gateway::{GatewayEvent, ReadState, Ready};
-use crate::model::{Channel, Guild, Member, Message, Role, User};
+use crate::gateway::{GatewayEvent, Preferences, ReadState, Ready};
+use crate::model::{
+    Channel, Guild, Member, Message, PlaceSettings, Role, ThreadMember, Timestamp, User,
+};
 
 const ME: &str = "1";
 const GUILD: &str = "100";
@@ -96,6 +98,7 @@ fn ready_with(guild: Guild) -> Ready {
         private_channels: Vec::new(),
         read_states: Vec::new(),
         users: Vec::new(),
+        preferences: Preferences::default(),
     }
 }
 
@@ -191,6 +194,7 @@ fn membership(id: &str, joined: bool) -> GatewayEvent {
         thread_id: id.into(),
         guild_id: Some(GUILD.into()),
         joined,
+        member: None,
     }
 }
 
@@ -307,6 +311,192 @@ fn unread_channels_leave_out_what_does_not_concern_the_user() {
     assert_eq!(ids.remove(0), "20");
     ids.sort();
     assert_eq!(ids, ["10", "13"]);
+}
+
+/// The settings of a server, or of the direct messages (`null`).
+fn settings(guild_id: Value, more: Value) -> GatewayEvent {
+    let mut value = json!({"guild_id": guild_id, "message_notifications": 3});
+    let fields = value.as_object_mut().unwrap();
+    fields.extend(more.as_object().unwrap().clone());
+    GatewayEvent::PlaceSettings(Box::new(PlaceSettings::from_value(&value).unwrap()))
+}
+
+fn mute_of(channel_id: &str) -> Value {
+    json!({"channel_overrides": [{"channel_id": channel_id, "muted": true}]})
+}
+
+fn news(chat: &ChatStore) -> Vec<String> {
+    let items = chat.unread_channels();
+    let mut ids: Vec<_> = items.into_iter().map(|item| item.channel.id).collect();
+    ids.sort();
+    ids
+}
+
+fn to_me(id: &str, channel_id: &str) -> Message {
+    let mentions = json!([{"id": ME, "username": "me"}]);
+    message_with(id, json!({"channel_id": channel_id, "mentions": mentions}))
+}
+
+#[test]
+fn a_muted_channel_is_news_only_when_it_mentions_the_user() {
+    let mut chat = store();
+    assert_eq!(news(&chat), ["11"]);
+    let changes = apply(&mut chat, settings(json!(GUILD), mute_of("11")));
+    assert_eq!(changes, [channels_changed()]);
+    assert!(news(&chat).is_empty());
+    assert_eq!(chat.guild_badge(GUILD), (false, 0));
+    let item = chat.channel("11").unwrap();
+    // It can still be marked as read.
+    assert!(item.unread && item.quiet && item.muted && item.muted_here);
+    create(&mut chat, message_with("8", json!({"channel_id": "11"})));
+    assert!(news(&chat).is_empty());
+    create(&mut chat, to_me("9", "11"));
+    assert_eq!(news(&chat), ["11"]);
+    assert_eq!(chat.guild_badge(GUILD), (false, 1));
+}
+
+#[test]
+fn mutes_reach_down_from_server_and_category_to_threads() {
+    let last = json!({"last_message_id": "5", "parent_id": "9"});
+    let mut post = joined(thread("12", 11));
+    post.last_message_id = Some("6".into());
+    let mut chat = store_with(
+        vec![channel("9", 4, json!({})), channel("10", 0, last)],
+        vec![post],
+    );
+    assert_eq!(news(&chat), ["10", "12"]);
+    for muted in [json!({"muted": true}), mute_of("9"), mute_of("10")] {
+        apply(&mut chat, settings(json!(GUILD), muted));
+        assert!(news(&chat).is_empty());
+        assert!(chat.channel("12").unwrap().muted);
+        assert!(!chat.channel("12").unwrap().muted_here);
+    }
+    apply(&mut chat, settings(json!(GUILD), json!({"muted": true})));
+    assert!(chat.guilds()[0].muted);
+    // What was chosen for direct messages is about nothing else.
+    apply(&mut chat, settings(json!(GUILD), json!({})));
+    apply(&mut chat, settings(Value::Null, json!({"muted": true})));
+    assert_eq!(news(&chat), ["10", "12"]);
+}
+
+#[test]
+fn a_thread_has_a_mute_of_its_own() {
+    let mut post = joined(thread("12", 11));
+    post.last_message_id = Some("6".into());
+    let mut chat = store_with(vec![text("10", json!([]))], vec![post.clone()]);
+    let muted = json!({"muted": true, "flags": 1});
+    let member = Some(ThreadMember::from_value(&muted).unwrap());
+    let change = GatewayEvent::ThreadMembership {
+        thread_id: "12".into(),
+        guild_id: Some(GUILD.into()),
+        joined: true,
+        member,
+    };
+    assert_eq!(apply(&mut chat, change), [channels_changed()]);
+    assert!(chat.channel("12").unwrap().muted_here);
+    // Updates leave the membership out.
+    apply(&mut chat, GatewayEvent::ThreadUpsert(Box::new(post)));
+    assert!(news(&chat).is_empty());
+}
+
+#[test]
+fn a_mute_ends_when_its_time_is_over() {
+    let mut chat = store();
+    let config = json!({"end_time": "2026-01-01T01:00:00+00:00", "selected_time_window": 3600});
+    let until = json!({"channel_overrides": [
+        {"channel_id": "11", "muted": true, "mute_config": config}]});
+    apply(&mut chat, settings(json!(GUILD), until));
+    let end: Timestamp = "2026-01-01T01:00:00Z".parse().unwrap();
+    assert_eq!(chat.channel("11").unwrap().muted_until, Some(end));
+    let before = Timestamp::from_second(end.as_second() - 1).unwrap();
+    assert!(chat.expire_mutes(before).is_empty());
+    assert!(news(&chat).is_empty());
+    assert_eq!(chat.expire_mutes(end), [channels_changed()]);
+    assert_eq!(news(&chat), ["11"]);
+    assert!(chat.expire_mutes(end).is_empty());
+}
+
+#[test]
+fn a_muted_conversation_counts_only_mentions() {
+    let mut chat = store();
+    apply(&mut chat, settings(Value::Null, mute_of("20")));
+    create(&mut chat, message_with("8", json!({"channel_id": "20"})));
+    assert_eq!(chat.private_badge(), (false, 0));
+    create(&mut chat, to_me("9", "20"));
+    assert_eq!(chat.private_badge(), (false, 1));
+}
+
+#[test]
+fn suppressed_mentions_neither_count_nor_stand_out() {
+    let mut chat = store();
+    chat.begin_history("10");
+    apply(
+        &mut chat,
+        settings(json!(GUILD), json!({"suppress_everyone": true})),
+    );
+    let changes = create(
+        &mut chat,
+        message_with("6", json!({"mention_everyone": true})),
+    );
+    assert!(!upserted(&changes).0.mentions_me);
+    create(
+        &mut chat,
+        message_with("7", json!({"mention_roles": [MODS]})),
+    );
+    assert_eq!(chat.mention_count("10"), 1);
+    apply(
+        &mut chat,
+        settings(json!(GUILD), json!({"suppress_roles": true})),
+    );
+    create(
+        &mut chat,
+        message_with("8", json!({"mention_roles": [MODS]})),
+    );
+    create(&mut chat, to_me("9", "10"));
+    assert_eq!(chat.mention_count("10"), 2);
+}
+
+#[test]
+fn people_the_user_ignores_do_not_count() {
+    let mut chat = store();
+    let ignore = |ignored| GatewayEvent::Ignored {
+        user_id: "2".into(),
+        ignored,
+    };
+    apply(&mut chat, ignore(true));
+    create(&mut chat, to_me("8", "20"));
+    assert_eq!(chat.private_badge().1, 0);
+    apply(&mut chat, ignore(false));
+    create(&mut chat, to_me("9", "20"));
+    assert_eq!(chat.private_badge().1, 1);
+}
+
+#[test]
+fn being_unread_can_be_chosen_apart_from_notifications() {
+    let mut chat = store();
+    let only_mentions = json!({"flags": 1 << 12, "channel_overrides": [
+        {"channel_id": "10", "flags": 1 << 10}]});
+    apply(&mut chat, settings(json!(GUILD), only_mentions));
+    create(&mut chat, message("8"));
+    // Accounts that never made this choice see everything.
+    assert_eq!(news(&chat), ["10", "11"]);
+    apply(&mut chat, GatewayEvent::NotificationFlags(1 << 4));
+    assert_eq!(news(&chat), ["10"]);
+    assert!(!chat.channel("11").unwrap().muted);
+}
+
+#[test]
+fn every_message_counts_if_the_account_wants_that() {
+    let mut chat = store();
+    apply(&mut chat, GatewayEvent::NotificationFlags(1 << 5));
+    create(&mut chat, message("8"));
+    assert_eq!(chat.mention_count("10"), 1);
+    apply(
+        &mut chat,
+        settings(json!(GUILD), json!({"message_notifications": 1})),
+    );
+    create(&mut chat, message("9"));
+    assert_eq!(chat.mention_count("10"), 1);
 }
 
 #[test]

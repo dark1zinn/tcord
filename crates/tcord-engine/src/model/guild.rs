@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Channel, Member, de};
+use super::{Channel, Level, Member, de};
 use crate::error::Result;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -74,6 +74,8 @@ pub struct Guild {
     /// The signed-in user's membership, when the payload carries it.
     pub me: Option<Member>,
     pub unavailable: bool,
+    /// Which messages notify members who chose nothing themselves.
+    pub default_level: Option<Level>,
 }
 
 /// A REST partial guild or a gateway guild, whose texts may sit in `properties`.
@@ -105,6 +107,12 @@ struct GuildTexts {
     icon: Option<String>,
     #[serde(default, deserialize_with = "de::text")]
     owner_id: Option<String>,
+    #[serde(
+        rename = "default_message_notifications",
+        default,
+        deserialize_with = "Level::read"
+    )]
+    default_level: Option<Level>,
 }
 
 impl RawGuild {
@@ -122,6 +130,7 @@ impl RawGuild {
             name: properties.name.or(self.texts.name).unwrap_or_default(),
             icon: properties.icon.or(self.texts.icon),
             owner_id: properties.owner_id.or(self.texts.owner_id),
+            default_level: properties.default_level.or(self.texts.default_level),
             channels: self.channels.map(own),
             threads: self.threads.map(own),
             roles: self.roles,

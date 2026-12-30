@@ -3,6 +3,7 @@
 //! [`ChatStore`] is the pure model and does no I/O. [`Chat`] keeps it current from the gateway,
 //! performs actions, and tells the interface what changed.
 
+mod attention;
 mod changes;
 mod clean;
 mod history;

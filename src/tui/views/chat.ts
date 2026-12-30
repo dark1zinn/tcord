@@ -13,6 +13,7 @@ import { isTyped, type Key } from "../keymap/keys.ts";
 import type { Hint, Host, Layer } from "../layer.ts";
 import { type Layout, layoutFor, type Pane } from "../layout.ts";
 import { Confirm, Menu, type MenuItem } from "../menu.ts";
+import { muteMenu } from "../mute.ts";
 import { Channels } from "../panes/channels.ts";
 import { Composer } from "../panes/composer.ts";
 import { Messages } from "../panes/messages.ts";
@@ -140,6 +141,22 @@ export class Chat implements Layer {
     if (next) this.#session.open(next.id);
   }
 
+  /** Mute what is marked in a list, or the open channel. */
+  #mute(): void {
+    const { view } = this.#session;
+    if (this.focus === "servers") {
+      const guild = view.guilds.find(({ id }) => id === this.#servers.cursor);
+      if (!guild) return this.#host.notify(t("Conversations are muted one by one."), "info");
+      const { id, name, muted, mutedUntil: until } = guild;
+      return this.#host.push(muteMenu(this.#host, { kind: "server", id, name, muted, until }));
+    }
+    const item = this.focus === "channels" ? this.#channels.marked : view.channel;
+    if (!item) return;
+    const { id, mutedHere: muted, mutedUntil: until } = item;
+    const name = item.kind === "category" ? item.title : channelLabel(item);
+    this.#host.push(muteMenu(this.#host, { kind: "channel", id, name, muted, until }));
+  }
+
   // ----- keys --------------------------------------------------------------------------------
 
   key(key: Key): void {
@@ -240,6 +257,8 @@ export class Chat implements Layer {
         return this.#editLast();
       case "channel.mark_read":
         return session.markRead();
+      case "channel.mute":
+        return this.#mute();
       case "message.retry":
         return this.#retry();
       case "item.back":
@@ -551,6 +570,7 @@ export class Chat implements Layer {
       return [
         key("item.open", t("open")),
         key("channels.filter", t("filter")),
+        key("channel.mute", t("mute")),
         key("focus.servers", t("servers")),
         key("item.back", t("messages")),
         ...common,

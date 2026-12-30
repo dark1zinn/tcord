@@ -168,3 +168,44 @@ async fn ack_sends_previous_token_back() {
     assert_eq!(sent[0]["token"], Value::Null);
     assert_eq!(sent[1]["token"], "ack-1");
 }
+
+#[tokio::test]
+async fn mutes_are_written_the_way_discord_expects() {
+    let (server, session) = session().await;
+    let settings = json!({"guild_id": "7", "muted": true, "channel_overrides": []});
+    let guild = "/users/@me/guilds/7/settings";
+    let direct = "/users/@me/guilds/@me/settings";
+    let thread = "/channels/12/thread-members/@me/settings";
+    for route in [guild, direct] {
+        Mock::given(method("PATCH"))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&settings))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("PATCH"))
+        .and(path(thread))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+
+    let place = session.mute_guild("7", Some(-1)).await.unwrap();
+    assert!(place.mute.is_some());
+    session.mute_guild("7", None).await.unwrap();
+    session.mute_channel(None, "20", Some(900)).await.unwrap();
+    assert_eq!(session.mute_thread("12", Some(60)).await, Ok(None));
+    assert!(session.mute_guild("7", Some(0)).await.is_err());
+
+    let sent = bodies(&server, guild).await;
+    let forever = json!({"selected_time_window": -1, "end_time": null});
+    assert_eq!(sent[0], json!({"muted": true, "mute_config": forever}));
+    assert_eq!(sent[1], json!({"muted": false, "mute_config": null}));
+    assert_eq!(sent.len(), 2);
+    let own = &bodies(&server, direct).await[0]["channel_overrides"]["20"];
+    assert_eq!(own["mute_config"]["selected_time_window"], 900);
+    let end = own["mute_config"]["end_time"].as_str().unwrap();
+    let end: jiff::Timestamp = end.parse().unwrap();
+    let left = end.as_second() - jiff::Timestamp::now().as_second();
+    assert!((890..=900).contains(&left), "{left}");
+    assert_eq!(bodies(&server, thread).await[0]["muted"], true);
+}

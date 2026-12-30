@@ -41,6 +41,7 @@ export class FakeDiscord implements World {
     [QUIET, []],
     [DIRECT, [message("900", DIRECT, FRIEND, "hello")]],
   ]);
+  readonly #settings = new Map<string, { own: object; channels: Record<string, object> }>();
   readonly requests: string[] = [];
   #sequence = 0;
   #nextId = 5000;
@@ -161,6 +162,9 @@ export class FakeDiscord implements World {
     }
     if (pathname === "/auth/logout") return new Response(null, { status: 204 });
     if (pathname === "/users/@me") return Response.json(ME);
+    if (/^\/users\/@me\/guilds\/[^/]+\/settings$/.test(pathname)) {
+      return Response.json(this.#changeSettings(pathname.split("/")[4] ?? "", body));
+    }
     const [, , channelId = "", kind, id] = pathname.split("/");
     const messages = this.#messages.get(channelId);
     if (!pathname.startsWith("/channels/") || !messages) {
@@ -179,6 +183,29 @@ export class FakeDiscord implements World {
     messages.splice(messages.indexOf(known), 1);
     this.#dispatch("MESSAGE_DELETE", { id, channel_id: channelId });
     return new Response(null, { status: 204 });
+  }
+
+  /** Mutes of a server, or of the direct messages (`@me`), with those of its channels. */
+  #changeSettings(place: string, body: Record<string, unknown>): object {
+    const { channel_overrides: changed = {}, ...own } = body;
+    const known = this.#settings.get(place) ?? { own: {}, channels: {} };
+    const settings = {
+      own: { ...known.own, ...own },
+      channels: { ...known.channels, ...(changed as Record<string, object>) },
+    };
+    this.#settings.set(place, settings);
+    const answer = {
+      guild_id: place === "@me" ? null : place,
+      message_notifications: 3,
+      ...settings.own,
+      channel_overrides: Object.entries(settings.channels).map(([channel_id, fields]) => ({
+        channel_id,
+        message_notifications: 3,
+        ...fields,
+      })),
+    };
+    this.#dispatch("USER_GUILD_SETTINGS_UPDATE", answer);
+    return answer;
   }
 
   /** Newest first, like Discord. */

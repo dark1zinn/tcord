@@ -73,6 +73,7 @@ preset = "vim"
 | `page.up` | Page up | not while writing | `pageup` | same | same |
 | `item.open` | Open | not while writing | `enter` | same | same |
 | `item.back` | Back one step | not while writing | `escape` | same | same |
+| `channel.mute` | Mute the marked channel or server | not while writing | `z` | same | same |
 | `channels.filter` | Filter the channels | channel list | `/` | same | same |
 | `message.reply` | Reply | messages | `r` | same | same |
 | `message.thread` | Open the thread | messages | `t` | same | same |

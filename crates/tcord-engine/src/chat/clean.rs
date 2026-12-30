@@ -78,7 +78,7 @@ mod tests {
 
     use super::*;
     use crate::chat::ChatStore;
-    use crate::gateway::{GatewayEvent, Ready};
+    use crate::gateway::{GatewayEvent, Preferences, Ready};
     use crate::model::{Channel, Guild, Message, User};
 
     /// Repeatable random numbers (xorshift).
@@ -192,6 +192,7 @@ mod tests {
                 private_channels: vec![Channel::from_value(&private, None, &[]).unwrap()],
                 read_states: vec![],
                 users: vec![],
+                preferences: Preferences::default(),
             });
             chat.begin_history("10");
             let mut message = random_message(random);

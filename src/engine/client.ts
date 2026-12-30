@@ -69,6 +69,9 @@ async function later<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Discord writes a mute without an end as -1. */
+const toWindow = (seconds: number | null): number | null => (seconds === Infinity ? -1 : seconds);
+
 class Client implements EnginePort {
   readonly #native: NativeEngine;
   readonly #listeners = new Set<(changes: Change[]) => void>();
@@ -217,6 +220,14 @@ class Client implements EnginePort {
 
   markRead(channelId: string, messageId: string): Promise<void> {
     return later(() => this.#native.markRead(channelId, messageId));
+  }
+
+  muteGuild(guildId: string, seconds: number | null): Promise<void> {
+    return later(() => this.#native.muteGuild(guildId, toWindow(seconds)));
+  }
+
+  muteChannel(channelId: string, seconds: number | null): Promise<void> {
+    return later(() => this.#native.muteChannel(channelId, toWindow(seconds)));
   }
 
   typing(channelId: string): Promise<void> {

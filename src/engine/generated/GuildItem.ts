@@ -4,4 +4,8 @@ export type GuildItem = { id: string, name: string, icon: string | null,
 /**
  * Discord has an outage for this server.
  */
-unavailable: boolean, unread: boolean, mentions: number, };
+unavailable: boolean, unread: boolean, mentions: number, muted: boolean, 
+/**
+ * When the mute ends by itself.
+ */
+mutedUntil: number | null, };

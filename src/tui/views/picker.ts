@@ -2,7 +2,7 @@
 import { t } from "../../core/i18n.ts";
 import { fold, fuzzy, truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
-import { inOrder } from "../../session/places.ts";
+import { hasNews, inOrder } from "../../session/places.ts";
 import type { Canvas } from "../canvas.ts";
 import { TextInput } from "../input.ts";
 import { ACTION_IDS, ACTIONS, type ActionId } from "../keymap/actions.ts";
@@ -77,7 +77,7 @@ export class Picker implements Layer {
             kind: item.guildId === null ? "@" : "#",
             label: item.guildId === null ? `@${channelLabel(item)}` : channelLabel(item),
             note: guilds.get(item.guildId ?? "") ?? t("direct message"),
-            unread: item.unread,
+            unread: hasNews(item),
             mentions: item.mentions,
             run: () => destination.open(item),
           }),
