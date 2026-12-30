@@ -185,6 +185,25 @@ describe("channels", () => {
     expect(session.view.channel?.id).toBe(QUIET);
   });
 
+  test("recent channels are remembered, and going back leads to them", async () => {
+    await signIn();
+    for (const id of [GENERAL, DIRECT, QUIET]) await open(id);
+    await session.close();
+    start();
+    await signIn();
+    await until("the last channel", () => session.view.channel?.id === QUIET);
+    expect(session.recent).toEqual([DIRECT, GENERAL]);
+    expect(session.step(-1)).toBe(true);
+    expect(session.view.channel?.id).toBe(DIRECT);
+    // Written by an older version, or by hand.
+    await session.close();
+    state.text = JSON.stringify({ userId: "1", channelId: QUIET, recent: "x" });
+    start();
+    await signIn();
+    await until("the last channel", () => session.view.channel?.id === QUIET);
+    expect(session.recent).toEqual([]);
+  });
+
   test("the last channel opens again after a restart, for the same account only", async () => {
     await open(QUIET);
     await session.close();

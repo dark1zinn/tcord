@@ -45,9 +45,9 @@ reacting and pressing buttons come later. When Discord sends something Tcord doe
 says so: nothing stays blank.
 
 Mentions and direct messages raise a notification on your desktop, with the sender and the text of the
-message. The settings can hide the text, ring the terminal's bell instead, or turn both off. Muted
-places stay quiet, and so does the channel you are looking at. For that, Tcord has to know whether
-its window has the keyboard: tmux says so only with `set -g focus-events on`.
+message. The settings can hide the text, ring the terminal's bell instead, or turn both off. Tcord
+respects the mutes of your account: [docs/notifications.md](docs/notifications.md) says what counts
+as unread, as a mention and as an alert. `Alt+I` opens the inbox with everything that waits.
 
 Pictures need a terminal with kitty graphics, such as kitty or Ghostty, also inside tmux. Other
 terminals show coarse ones or their names.

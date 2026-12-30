@@ -31,7 +31,8 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Mute settings: respected everywhere, and changed from Tcord
 - [x] Inbox with mentions, unread channels and threads; mark as unread
 - [x] Desktop notifications, or the terminal's bell
-- [ ] Better quick switcher, and a checklist against the official app
+- [x] Better quick switcher
+- [x] [What counts as news](docs/notifications.md), to compare with the official app
 
 ## Next
 

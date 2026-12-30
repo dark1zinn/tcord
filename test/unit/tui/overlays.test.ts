@@ -78,6 +78,41 @@ describe("go to", () => {
     expect(openId(tcord)).toBe(GENERAL);
   });
 
+  test("finds people by their username, and tells namesakes apart", async () => {
+    await using tcord = await TestApp.online({
+      engine: (engine) => {
+        const guildId = GUILD.id;
+        const ana = user({ id: "8", username: "sunny_ana", global_name: "Ana" });
+        engine.addChannel(channel("202", { kind: "dm", title: "Ana", recipients: [ana] }));
+        for (const [id, name] of [
+          ["310", "ART"],
+          ["320", "MUSIC"],
+        ] as const) {
+          engine.addChannel(channel(id, { kind: "category", name, guildId }));
+          engine.addChannel(channel(`${id}1`, { name: "showcase", guildId, parentId: id }));
+        }
+        const thread = { kind: "publicThread", guildId, joined: true } as const;
+        engine.addChannel(channel("330", { ...thread, name: "vim keys", parentId: GENERAL }));
+      },
+    });
+    const search = (text: string): string[] => {
+      tcord.press("ctrl+k");
+      tcord.type(text);
+      const rows = popup(tcord).slice(2, 4);
+      tcord.press("escape");
+      return rows;
+    };
+    expect(search("sunny")[0]).toBe("▌  @Ana  direct message");
+    const twins = ["▌  #showcase  ART · Workshop", "#showcase  MUSIC · Workshop"];
+    expect(search("showcase")).toEqual(twins);
+    expect(search("vim")[0]).toBe("▌  vim keys  #general · Workshop");
+    expect(search("quiet")[0]).toBe("▌  #quiet  Workshop");
+    // The one that was open lately comes first.
+    tcord.app.session.open("3201");
+    tcord.app.session.open(GENERAL);
+    expect(search("showcase")[0]).toBe("▌  #showcase  MUSIC · Workshop");
+  });
+
   test("a character in front asks for one kind only", async () => {
     await using tcord = await start();
     const first = (prefix: string): string => {
