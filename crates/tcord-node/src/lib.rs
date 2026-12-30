@@ -14,7 +14,7 @@ use napi::bindgen_prelude::{Buffer, spawn};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 use tcord_engine::chat::{ChatStore, to_json};
-use tcord_engine::{Chat, EngineError, ImageRequest, MfaMethod, Session, SessionConfig};
+use tcord_engine::{Chat, EngineError, ImageRequest, MfaMethod, Notifier, Session, SessionConfig};
 use tokio_util::sync::CancellationToken;
 use tracing::level_filters::LevelFilter;
 
@@ -54,6 +54,7 @@ pub struct Image {
 #[napi]
 pub struct Engine {
     chat: Arc<Chat>,
+    notifier: Notifier,
     /// Ends every running call.
     closed: CancellationToken,
 }
@@ -85,6 +86,7 @@ impl Engine {
         })?;
         Ok(Self {
             chat: Arc::new(Chat::new(Arc::new(session))),
+            notifier: Notifier::default(),
             closed: CancellationToken::new(),
         })
     }
@@ -384,6 +386,12 @@ impl Engine {
     pub async fn typing(&self, channel_id: String) -> napi::Result<()> {
         self.run(self.chat.session().trigger_typing(&channel_id))
             .await
+    }
+
+    /// Show a notification on the desktop, instead of the last one with the same `key`.
+    #[napi]
+    pub async fn notify(&self, key: String, title: String, body: String) -> napi::Result<()> {
+        self.run(self.notifier.show(key, title, body)).await
     }
 
     /// `request` is an `ImageRequest` as JSON.

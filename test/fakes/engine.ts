@@ -76,6 +76,9 @@ export class FakeEngine implements EnginePort, world.World {
   /** Channels and servers besides those of the world; add them before connecting. */
   readonly #more: ChannelItem[] = [];
   readonly #servers = [world.GUILD];
+  /** What the desktop would show. */
+  readonly notified: { key: string; title: string; body: string }[] = [];
+  noDesktop = false;
   /** Every address has a grey picture. */
   pictures = false;
   /** Posts that the next page of a forum brings. */
@@ -104,6 +107,10 @@ export class FakeEngine implements EnginePort, world.World {
     if (this.#histories.has(channelId)) this.#upsert(received);
     this.#emit({ type: "unread", channelIds: [channelId] });
     if (mentionsMe) this.#emit({ type: "mentions" });
+    const channel = this.#seen(known);
+    if ((mentionsMe || known.guildId === null) && !channel.muted) {
+      this.#emit({ type: "alert", message: structuredClone(received), channel });
+    }
   }
 
   friendReacts(channelId: string, messageId: string, name: string, added: boolean): void {
@@ -612,6 +619,11 @@ export class FakeEngine implements EnginePort, world.World {
     this.calls.push(`typing ${channelId}`);
     await this.#signedIn();
     this.#known(channelId);
+  }
+
+  async notify(key: string, title: string, body: string): Promise<void> {
+    if (this.noDesktop) throw fail("desktop");
+    this.notified.push({ key, title, body });
   }
 
   async prepareImage({ url, width, height }: ImageRequest): Promise<PreparedImage> {

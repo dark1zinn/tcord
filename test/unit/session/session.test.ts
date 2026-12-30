@@ -27,6 +27,7 @@ function start(options: Partial<SessionOptions> = {}): void {
     saveDrafts: true,
     remember: true,
     notify: (text) => notices.push(text),
+    alert: () => {},
     changed: () => {},
     log: (event, error) => {
       throw new Error(event, { cause: error });

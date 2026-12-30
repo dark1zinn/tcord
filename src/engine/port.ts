@@ -116,5 +116,10 @@ export interface EnginePort {
   muteChannel(channelId: string, seconds: number | null): Promise<void>;
   /** Tell others that the user is typing. */
   typing(channelId: string): Promise<void>;
+  /**
+   * Show a notification on the desktop, instead of the last one with the same `key`. Rejects with
+   * `desktop` when there is no desktop to show it.
+   */
+  notify(key: string, title: string, body: string): Promise<void>;
   prepareImage(request: ImageRequest): Promise<PreparedImage>;
 }

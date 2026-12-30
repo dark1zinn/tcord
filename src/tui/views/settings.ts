@@ -30,6 +30,8 @@ const NAMES: Record<SettingKey, string> = {
   "appearance.show_images": msg("Show images, stickers and emoji"),
   "appearance.animate_media": msg("Animate the highlighted message"),
   "appearance.tmux_passthrough": msg("Let kitty images through tmux"),
+  "notifications.alerts": msg("Mentions and direct messages"),
+  "notifications.show_text": msg("Show the text of the message"),
   "layout.show_server_rail": msg("Show the server list"),
   "layout.show_channel_list": msg("Show the channel list"),
   "layout.channel_list_width": msg("Width of the channel list"),
@@ -41,6 +43,7 @@ const NAMES: Record<SettingKey, string> = {
 const SECTIONS: Record<string, string> = {
   general: msg("General"),
   appearance: msg("Appearance"),
+  notifications: msg("Notifications"),
   layout: msg("Layout"),
   navigation: msg("Navigation"),
 };
@@ -57,6 +60,8 @@ const VALUES: Record<string, string> = {
   "12h": msg("12-hour"),
   kitty: msg("Kitty graphics"),
   halfblock: msg("Half blocks"),
+  bell: msg("Bell"),
+  desktop: msg("Desktop"),
   standard: msg("Standard"),
   messages: msg("Messages"),
   composer: msg("Text box"),
@@ -75,6 +80,8 @@ const NOTES: Partial<Record<SettingKey, string>> = {
   "appearance.image_protocol": msg("`tcord doctor` says what your terminal can do."),
   "appearance.show_avatars": msg("Needs kitty graphics."),
   "appearance.tmux_passthrough": msg("Applies after a restart."),
+  "notifications.alerts": msg("Not from muted places, nor for the channel you are looking at."),
+  "notifications.show_text": msg("Without it, others who see your screen learn only who wrote."),
   "navigation.preset": msg("Single keys can be changed under [keymap] in the file."),
 };
 

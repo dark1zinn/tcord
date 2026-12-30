@@ -8,12 +8,14 @@ import {
 } from "../core/config/settings.ts";
 import { textFile } from "../core/files.ts";
 import { drawsNerdIcons, type Glyphs, GLYPHS } from "../core/glyphs.ts";
-import { t } from "../core/i18n.ts";
+import { t, tn } from "../core/i18n.ts";
 import { useLanguage } from "../core/languages.ts";
 import type { Log } from "../core/log.ts";
 import type { Paths } from "../core/paths.ts";
 import { wrapWords } from "../core/text.ts";
-import type { EnginePort } from "../engine/port.ts";
+import { EngineError, type EnginePort } from "../engine/port.ts";
+import { alertText } from "../render/alert.ts";
+import type { Alert } from "../session/alerts.ts";
 import type { Level } from "../session/errors.ts";
 import { Session } from "../session/session.ts";
 import type { Canvas } from "./canvas.ts";
@@ -67,6 +69,9 @@ interface Toast {
 
 const TOAST_MS: Record<Level, number> = { info: 4000, warning: 8000, error: 10_000 };
 const MAX_TOASTS = 3;
+/** More notifications at once become a single one. */
+const MAX_ALERTS = 3;
+const BELL = Uint8Array.of(7);
 const TOAST_WIDTH = 50;
 /** Below this nothing useful fits. */
 const SMALLEST = { width: 30, height: 10 };
@@ -87,6 +92,8 @@ export class App implements ScreenApp, Host {
   /** The terminal window has the keyboard, as far as it says. */
   #present = true;
   #title = "";
+  /** The desktop refused a notification, so asking again for every message is pointless. */
+  #desktopFailed = false;
   /** Whether an account is logged in, to notice when that ends. */
   #wasOnline = false;
   /** What lies over the screen; the last one has the keyboard. */
@@ -113,6 +120,7 @@ export class App implements ScreenApp, Host {
       saveDrafts: settings.general.save_drafts,
       remember: settings.general.remember_session,
       notify: (text, level) => this.notify(text, level),
+      alert: (alerts) => void this.#alert(alerts),
       changed: redraw,
       log,
     });
@@ -181,6 +189,10 @@ export class App implements ScreenApp, Host {
       case "general.remember_session":
         void this.session.connection.remember(value === true);
         break;
+      case "notifications.alerts":
+        // Whoever changes this wants another try.
+        this.#desktopFailed = false;
+        break;
       case "general.language":
         useLanguage(this.settings.general.language, this.#options.env);
         break;
@@ -216,6 +228,48 @@ export class App implements ScreenApp, Host {
     this.#toasts.splice(0, this.#toasts.length - MAX_TOASTS);
     this.redraw();
   };
+
+  /** Tell the user about messages, the way the settings say. */
+  async #alert(alerts: Alert[]): Promise<void> {
+    const { notifications, appearance } = this.settings;
+    if (notifications.alerts === "off") return;
+    if (notifications.alerts === "bell" || this.#desktopFailed) return this.#ring();
+    const options = {
+      glyphs: this.glyphs,
+      clock: appearance.time_format,
+      now: Date.now(),
+      showText: notifications.show_text,
+    };
+    const { guilds } = this.session.view;
+    const texts = alerts.map(({ message, channel }) => {
+      const guild = guilds.find(({ id }) => id === channel.guildId)?.name ?? null;
+      return { key: channel.id, ...alertText(message, channel, { ...options, guild }) };
+    });
+    if (texts.length > MAX_ALERTS) {
+      const body = tn(
+        "New messages for you in {n} channel",
+        "New messages for you in {n} channels",
+        texts.length,
+      );
+      texts.splice(0, Infinity, { key: "tcord", title: "Tcord", body });
+    }
+    try {
+      for (const { key, title, body } of texts) await this.#options.engine.notify(key, title, body);
+    } catch (error) {
+      if (error instanceof EngineError && error.code === "cancelled") return;
+      this.log("notification", error);
+      this.#desktopFailed = true;
+      this.#ring();
+      this.notify(
+        t("Desktop notifications do not work here, so Tcord rings the bell instead."),
+        "warning",
+      );
+    }
+  }
+
+  #ring(): void {
+    this.#options.write(BELL);
+  }
 
   /** Something painted now looks different after `milliseconds`. */
   wake(milliseconds: number): void {
@@ -255,6 +309,7 @@ export class App implements ScreenApp, Host {
       this.pictures.clear(this.#options.write);
     }
     if (isOnline) this.#wasOnline = true;
+    session.present = this.#present;
     session.reading =
       isOnline && this.#present && this.#layers.length === 0 && this.#chat.showsNewest;
     const mentions = isOnline

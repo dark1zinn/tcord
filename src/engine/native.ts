@@ -43,6 +43,7 @@ export interface NativeEngine {
   muteGuild(guildId: string, seconds: number | null): Promise<void>;
   muteChannel(channelId: string, seconds: number | null): Promise<void>;
   typing(channelId: string): Promise<void>;
+  notify(key: string, title: string, body: string): Promise<void>;
   prepareImage(request: string): Promise<PreparedImage>;
 }
 

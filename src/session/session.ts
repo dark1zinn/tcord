@@ -4,6 +4,7 @@ import type { Change } from "../engine/generated/Change.ts";
 import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
+import { type Alert, Alerts } from "./alerts.ts";
 import { Connection } from "./connection.ts";
 import { Drafts, type TextStore } from "./drafts.ts";
 import { describeError, type Notify } from "./errors.ts";
@@ -18,6 +19,8 @@ export interface SessionOptions {
   saveDrafts: boolean;
   remember: boolean;
   notify: Notify;
+  /** The user should hear about these right away. */
+  alert(alerts: Alert[]): void;
   /** The screen has to be drawn again. */
   changed(): void;
   /** Something failed that the user cannot do anything about. */
@@ -50,6 +53,9 @@ export class Session {
   readonly view: View;
   readonly drafts: Drafts;
   readonly #places = new Places();
+  readonly #alerts: Alerts;
+  /** The window has the keyboard, as far as the terminal says. */
+  present = true;
   readonly #loads = new Map<string, Load>();
   /** The request for mentions that is running or failed. */
   mentionsLoad: Readonly<Load> | null = null;
@@ -77,6 +83,10 @@ export class Session {
     this.drafts = new Drafts(options.drafts, options.saveDrafts, (error) => {
       options.log("drafts", error);
     });
+    this.#alerts = new Alerts((alerts) => {
+      const unseen = alerts.filter(({ channel }) => !this.#isWatched(channel.id));
+      if (unseen.length > 0) options.alert(unseen);
+    });
     this.#unsubscribe = engine.subscribe((changes) => {
       for (const change of changes) this.#apply(change);
       changed();
@@ -90,6 +100,7 @@ export class Session {
   /** Save what is unsaved and end the connection. */
   async close(): Promise<void> {
     clearTimeout(this.#readTimer);
+    this.#alerts.clear();
     this.#unsubscribe();
     this.#engine.close();
     await this.drafts.flush();
@@ -111,11 +122,15 @@ export class Session {
         this.view.clear();
         this.#places.clear();
         this.#loads.clear();
+        this.#alerts.clear();
         this.mentionsLoad = null;
         this.#reopened = false;
         break;
       case "unread":
         this.#watchNews();
+        break;
+      case "alert":
+        this.#alerts.add(change);
         break;
       case "channels":
       case "guilds":
@@ -284,6 +299,11 @@ export class Session {
   }
 
   // ----- reading -----------------------------------------------------------------------------
+
+  /** The user sees what arrives there. */
+  #isWatched(channelId: string): boolean {
+    return this.present && this.view.channel?.id === channelId;
+  }
 
   /** The user can see the newest message: the window has the keyboard and nothing covers it. */
   set reading(reading: boolean) {

@@ -56,6 +56,10 @@ export const SETTINGS = {
     animate_media: flag(true),
     tmux_passthrough: flag(true),
   },
+  notifications: {
+    alerts: choice("desktop", ["off", "bell", "desktop"]),
+    show_text: flag(true),
+  },
   layout: {
     show_server_rail: flag(true),
     show_channel_list: flag(true),

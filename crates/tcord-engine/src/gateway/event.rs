@@ -31,6 +31,8 @@ pub struct Preferences {
     pub flags: u64,
     /// People the user blocked or ignores.
     pub ignored: Vec<String>,
+    /// Their status asks for silence.
+    pub do_not_disturb: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -140,6 +142,8 @@ pub enum GatewayEvent {
         user_id: String,
         ignored: bool,
     },
+    /// The user's status began or stopped to ask for silence.
+    DoNotDisturb(bool),
     /// Replaces the known active threads of the listed parents (or the whole guild).
     ThreadListSync {
         guild_id: String,

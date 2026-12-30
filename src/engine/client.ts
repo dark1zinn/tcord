@@ -250,6 +250,10 @@ class Client implements EnginePort {
     return later(() => this.#native.typing(channelId));
   }
 
+  notify(key: string, title: string, body: string): Promise<void> {
+    return later(() => this.#native.notify(key, title, body));
+  }
+
   prepareImage(request: ImageRequest): Promise<PreparedImage> {
     return later(() => this.#native.prepareImage(JSON.stringify(request)));
   }

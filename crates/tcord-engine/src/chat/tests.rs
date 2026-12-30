@@ -576,6 +576,65 @@ fn many_channels_can_be_read_at_once() {
     assert!(chat.mark_all_read(&all).0.is_empty());
 }
 
+fn alerted(changes: &[Change]) -> bool {
+    let is_alert = |change: &Change| matches!(change, Change::Alert { .. });
+    changes.iter().any(is_alert)
+}
+
+#[test]
+fn only_messages_to_the_user_raise_an_alert() {
+    let direct = |id: &str, more: Value| {
+        let mut fields = json!({"channel_id": "20"});
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        message_with(id, fields)
+    };
+    let mut chat = store();
+    assert!(!alerted(&create(&mut chat, message("30"))));
+    assert!(alerted(&create(&mut chat, to_me("31", "10"))));
+    assert!(alerted(&create(&mut chat, direct("32", json!({})))));
+    // Sent with @silent, or somebody left the group.
+    assert!(!alerted(&create(
+        &mut chat,
+        direct("33", json!({"flags": 1 << 12}))
+    )));
+    assert!(!alerted(&create(
+        &mut chat,
+        direct("34", json!({"type": 2}))
+    )));
+    let mut mine = own("35", "n");
+    mine.channel_id = "20".into();
+    assert!(!alerted(&create(&mut chat, mine)));
+
+    // A mention in a muted place counts, but nobody hears it. The same goes for "nothing".
+    for quiet in [
+        json!({"muted": true}),
+        mute_of("10"),
+        json!({"message_notifications": 2}),
+        json!({"channel_overrides": [{"channel_id": "10", "message_notifications": 2}]}),
+    ] {
+        apply(&mut chat, settings(json!(GUILD), quiet));
+        assert!(!alerted(&create(&mut chat, to_me("40", "10"))));
+    }
+    assert_eq!(chat.mention_count("10"), 5);
+    let loud = json!({"message_notifications": 2, "channel_overrides": [
+        {"channel_id": "10", "message_notifications": 1}]});
+    apply(&mut chat, settings(json!(GUILD), loud));
+    assert!(alerted(&create(&mut chat, to_me("41", "10"))));
+
+    apply(&mut chat, GatewayEvent::DoNotDisturb(true));
+    assert!(!alerted(&create(&mut chat, to_me("42", "20"))));
+    apply(&mut chat, GatewayEvent::DoNotDisturb(false));
+    let ignored = GatewayEvent::Ignored {
+        user_id: "2".into(),
+        ignored: true,
+    };
+    apply(&mut chat, ignored);
+    assert!(!alerted(&create(&mut chat, to_me("43", "20"))));
+}
+
 #[test]
 fn an_own_message_clears_unread() {
     let mut chat = store();

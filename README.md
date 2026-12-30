@@ -44,6 +44,11 @@ Tcord shows embeds, forwards, polls, reactions, system messages and the layouts 
 reacting and pressing buttons come later. When Discord sends something Tcord does not know, a label
 says so: nothing stays blank.
 
+Mentions and direct messages raise a notification on your desktop, with the sender and the text of the
+message. The settings can hide the text, ring the terminal's bell instead, or turn both off. Muted
+places stay quiet, and so does the channel you are looking at. For that, Tcord has to know whether
+its window has the keyboard: tmux says so only with `set -g focus-events on`.
+
 Pictures need a terminal with kitty graphics, such as kitty or Ghostty, also inside tmux. Other
 terminals show coarse ones or their names.
 

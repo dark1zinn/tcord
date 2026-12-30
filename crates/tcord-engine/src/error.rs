@@ -16,6 +16,8 @@ pub enum ErrorCode {
     Http,
     Protocol,
     CredentialStore,
+    /// The desktop did not show a notification.
+    Desktop,
     Cancelled,
     /// A bug in the engine.
     Internal,
@@ -68,6 +70,8 @@ pub enum EngineError {
     Protocol(String),
     #[error("credential store error: {0}")]
     CredentialStore(String),
+    #[error("no desktop notifications: {0}")]
+    Desktop(String),
     #[error("cancelled")]
     Cancelled,
 }
@@ -104,6 +108,7 @@ impl EngineError {
             }
             Self::Protocol(_) => ErrorCode::Protocol,
             Self::CredentialStore(_) => ErrorCode::CredentialStore,
+            Self::Desktop(_) => ErrorCode::Desktop,
             Self::Cancelled => ErrorCode::Cancelled,
         };
         report

@@ -29,6 +29,8 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 url = "2"
+# Older on purpose: 4.19 brings a second copy of zbus, which the keyring uses too.
+notify-rust =  { version = "~4.18", default-features = false, features = ["z"] }
 
 [features]
 # Lets integration tests fetch media from local servers. Never enabled by tcord-core.
