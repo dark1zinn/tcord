@@ -29,6 +29,8 @@ export interface NativeEngine {
   typingUsers(channelId: string): Json;
   mentions(): Json;
   emojis(channelId: string): Json;
+  mentionables(channelId: string, query: string): Json;
+  findMembers(channelId: string, query: string): void;
   open(channelId: string | null): void;
   loadHistory(channelId: string, older: boolean): Promise<void>;
   loadMentions(older: boolean): Promise<void>;

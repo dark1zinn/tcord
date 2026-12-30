@@ -44,6 +44,9 @@ Tcord shows embeds, forwards, polls, reactions, system messages and the layouts 
 pressing buttons come later. When Discord sends something Tcord does not know, a label
 says so: nothing stays blank.
 
+While you write, `@`, `#` and `:` complete people, roles, channels and emoji. The mouse works everywhere:
+hover a message to react or reply. [docs/keymaps.md](docs/keymaps.md) has the details.
+
 Mentions and direct messages raise a notification on your desktop, with the sender and the text of the
 message. The settings can hide the text, ring the terminal's bell instead, or turn both off. Tcord
 respects the mutes of your account: [docs/notifications.md](docs/notifications.md) says what counts

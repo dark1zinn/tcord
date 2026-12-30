@@ -9,6 +9,7 @@ import type { ErrorReport } from "./generated/ErrorReport.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
+import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
@@ -87,6 +88,10 @@ export interface EnginePort {
   typingUsers(channelId: string): TypingUser[];
   /** The servers' emoji the user may use in a channel, its own server first. */
   emojis(channelId: string): EmojiGroup[];
+  /** Whom a message in a channel can mention, by a part of the name; the best match first. */
+  mentionables(channelId: string, query: string): Mentionable[];
+  /** Ask Discord for more members whose name starts like that. They arrive as `members` changes. */
+  findMembers(channelId: string, query: string): void;
   /** What mentioned the user in servers in the last days; empty before `loadMentions`. */
   mentions(): HistoryView;
 

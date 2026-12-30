@@ -3,6 +3,11 @@
 export const LOGIN = { login: "me@example.test", password: "correct horse" };
 export const ME = { id: "1", username: "me" };
 export const FRIEND = { id: "2", username: "friend", global_name: "A Friend" };
+/** In the server, but not known before somebody looks for them. */
+export const MEMBERS = [
+  { id: "3", username: "bia", global_name: "Beatriz" },
+  { id: "4", username: "bento", global_name: "Bento" },
+];
 export const GUILD = { id: "100", name: "Workshop" };
 /** The channel with a history of `HISTORY` messages. */
 export const GENERAL = "101";

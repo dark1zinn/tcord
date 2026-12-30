@@ -67,6 +67,10 @@ enum Command {
         guild_id: String,
         user_ids: Vec<String>,
     },
+    SearchMembers {
+        guild_id: String,
+        query: String,
+    },
     /// Start a new session to get a fresh READY.
     Reidentify,
 }
@@ -153,6 +157,14 @@ impl GatewayHandle {
                 .commands
                 .send(Command::RequestMembers { guild_id, user_ids });
         }
+    }
+
+    /// Ask for the members whose name starts with `query` (op 8); they arrive as
+    /// [`GatewayEvent::Members`].
+    pub fn search_members(&self, guild_id: String, query: String) {
+        let _ = self
+            .commands
+            .send(Command::SearchMembers { guild_id, query });
     }
 
     pub fn disconnect(&self) {

@@ -129,6 +129,29 @@ pub struct EmojiGroup {
     pub emojis: Vec<Emoji>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub enum MentionableKind {
+    User,
+    Role,
+    /// Everybody in the channel, or with the id `here` those who are online.
+    Everyone,
+}
+
+/// Whom a message can notify by name.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct Mentionable {
+    pub kind: MentionableKind,
+    pub id: String,
+    pub name: String,
+    /// The account's name, for people.
+    pub username: Option<String>,
+    pub color: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]

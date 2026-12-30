@@ -2358,6 +2358,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
+ "icu_normalizer",
  "image",
  "jiff",
  "keyring",

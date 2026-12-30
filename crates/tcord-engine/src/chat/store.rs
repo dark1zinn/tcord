@@ -8,20 +8,23 @@ use super::attention::{Attention, Rules, end_mute};
 use super::changes::Change;
 use super::history::{Entry, History};
 use super::mentions::mentioned;
+use super::people::{fit, fold, last_authors};
 use super::permissions::{
-    self, ADD_REACTIONS, MANAGE_THREADS, READ_MESSAGE_HISTORY, SEND_MESSAGES,
+    self, ADD_REACTIONS, MANAGE_THREADS, MENTION_EVERYONE, READ_MESSAGE_HISTORY, SEND_MESSAGES,
     SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
 };
 use super::snowflake;
 use super::view::{
-    ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, NameKind, NameRef, SendState,
-    TypingUser,
+    ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
+    NameKind, NameRef, SendState, TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
     Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Role, Timestamp, User, react,
 };
 
+/// Most people and roles offered at once.
+const MENTIONABLES: usize = 25;
 /// Discord's number for the message "… left the group".
 const LEFT_GROUP: u8 = 2;
 /// Flag of messages sent with `@silent`.
@@ -526,6 +529,102 @@ impl ChatStore {
                 })
             })
             .collect()
+    }
+
+    /// Whom a message in a channel can mention, by a part of the name. The best match comes first,
+    /// and among equals who wrote there last. Of a server only the members known so far are found.
+    pub fn mentionables(&self, channel_id: &str, query: &str) -> Vec<Mentionable> {
+        let Some(channel) = self.channels.get(channel_id) else {
+            return Vec::new();
+        };
+        let query = fold(query);
+        let history = self.histories.get(channel_id);
+        let authors = last_authors(
+            history
+                .into_iter()
+                .flat_map(|history| history.entries.iter().rev())
+                .map(|entry| entry.message.author.id.as_str()),
+        );
+        let guild_id = channel.guild_id.as_deref();
+        let person = |user: &User, member: Option<&Member>| {
+            let name = display_name(user, member);
+            let own = user.global_name.as_deref().unwrap_or_default();
+            let fits = [name.as_str(), own, user.username.as_str()];
+            let fit = fits
+                .into_iter()
+                .filter_map(|name| fit(&query, name))
+                .min()?;
+            let last = authors.get(user.id.as_str()).copied().unwrap_or(usize::MAX);
+            let found = Mentionable {
+                kind: MentionableKind::User,
+                id: user.id.clone(),
+                name,
+                username: Some(user.username.clone()),
+                color: self.color(guild_id, member),
+            };
+            Some(((fit, 0, last), found))
+        };
+        let mut found: Vec<_> = if let Some(guild) = guild_id.and_then(|id| self.guilds.get(id)) {
+            // Threads have the permissions of their channel.
+            let place = channel
+                .parent_id
+                .as_deref()
+                .filter(|_| channel.kind.is_thread())
+                .and_then(|id| self.channels.get(id))
+                .unwrap_or(channel);
+            let sees = |member: &Member| {
+                let id = &member.user_id;
+                permissions::in_channel(guild, place, id, &member.roles) & VIEW_CHANNEL != 0
+            };
+            let people = self
+                .members
+                .get(&guild.id)
+                .into_iter()
+                .flat_map(HashMap::values)
+                .filter(|member| !self.is_me(&member.user_id))
+                .filter_map(|member| {
+                    let user = self.users.get(&member.user_id)?;
+                    person(user, Some(member)).filter(|_| sees(member))
+                });
+            let everyone = self
+                .permissions(channel)
+                .is_none_or(|permissions| permissions & MENTION_EVERYONE != 0);
+            let roles = guild
+                .roles
+                .iter()
+                .filter(|role| role.id != guild.id && (role.mentionable || everyone))
+                .map(|role| Mentionable {
+                    kind: MentionableKind::Role,
+                    id: role.id.clone(),
+                    name: role.name.clone(),
+                    username: None,
+                    color: (role.color != 0).then_some(role.color),
+                });
+            let all = ["everyone", "here"]
+                .into_iter()
+                .filter(|_| everyone)
+                .map(|name| Mentionable {
+                    kind: MentionableKind::Everyone,
+                    id: name.to_owned(),
+                    name: name.to_owned(),
+                    username: None,
+                    color: None,
+                });
+            let named = roles
+                .chain(all)
+                .filter_map(|one| Some(((fit(&query, &one.name)?, 1, usize::MAX), one)));
+            people.chain(named).collect()
+        } else {
+            let people = channel.recipients.iter();
+            people.filter_map(|user| person(user, None)).collect()
+        };
+        found.sort_by(|(one, a), (other, b)| {
+            one.cmp(other)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        found.truncate(MENTIONABLES);
+        found.into_iter().map(|(_, one)| one).collect()
     }
 
     /// Everything unread or with mentions, direct messages first, then server by server.
@@ -1271,7 +1370,14 @@ impl ChatStore {
                     guild_id: Some(guild_id),
                 }]
             }
-            GatewayEvent::Members { guild_id, members } => {
+            GatewayEvent::Members {
+                guild_id,
+                members,
+                users,
+            } => {
+                for user in users {
+                    self.users.insert(user.id.clone(), user);
+                }
                 let mut own_changed = false;
                 for member in members {
                     own_changed |= self.put_member(&guild_id, member);

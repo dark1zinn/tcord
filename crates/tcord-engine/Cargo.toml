@@ -15,6 +15,8 @@ jiff = "1.1"
 flate2 = "1"
 futures-util = "0.3"
 getrandom = { version = "0.4", features = ["sys_rng"] }
+# Finds names whatever their accents.
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 # Keychain, Credential Manager, or the Secret Service over a pure-Rust D-Bus client.
 keyring = "4.2"

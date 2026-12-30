@@ -106,6 +106,24 @@ describe.each(engines)("%s engine", (_, start) => {
     );
   });
 
+  test("people are found by name, also those nobody saw yet", async () => {
+    await signIn();
+    await engine.loadHistory(GENERAL);
+    const names = (query: string) => engine.mentionables(GENERAL, query).map(({ name }) => name);
+    await until("the friend", () => names("frie").length > 0);
+    expect(engine.mentionables(GENERAL, "frie")).toEqual([
+      { kind: "user", id: FRIEND.id, name: "A Friend", username: "friend", color: null },
+    ]);
+    expect(names("be")).toEqual([]);
+    changes = [];
+    engine.findMembers(GENERAL, "be");
+    await until("the members", () => seen("members") && names("be").length > 0);
+    expect(names("be")).toEqual(["Beatriz", "Bento"]);
+    expect(names("bia")).toEqual(["Beatriz"]);
+    // Only the other one is in a conversation.
+    expect(engine.mentionables(DIRECT, "").map(({ name }) => name)).toEqual(["A Friend"]);
+  });
+
   test("connecting fills the lists", async () => {
     expect(engine.guilds()).toEqual([]);
     expect(engine.me()).toBeNull();

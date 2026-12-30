@@ -257,6 +257,7 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
             GatewayEvent::Members {
                 guild_id: guild.guild_id,
                 members: vec![read::<Member>(data).filter(Member::is_known)?],
+                users: read::<WithUser>(data)?.user.into_iter().collect(),
             }
         }
         "GUILD_MEMBERS_CHUNK" => {
@@ -265,6 +266,11 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
             GatewayEvent::Members {
                 guild_id: chunk.guild_id,
                 members: chunk.members,
+                users: read::<ChunkUsers>(data)?
+                    .members
+                    .into_iter()
+                    .filter_map(|member| member.user)
+                    .collect(),
             }
         }
         "GUILD_EMOJIS_UPDATE" => {
@@ -499,6 +505,19 @@ struct MembersChunk {
     guild_id: String,
     #[serde(default, deserialize_with = "de::list")]
     members: Vec<Member>,
+}
+
+/// The account inside of a member.
+#[derive(Deserialize)]
+struct WithUser {
+    #[serde(default, deserialize_with = "de::optional")]
+    user: Option<User>,
+}
+
+#[derive(Deserialize)]
+struct ChunkUsers {
+    #[serde(default, deserialize_with = "de::list")]
+    members: Vec<WithUser>,
 }
 
 #[derive(Deserialize)]

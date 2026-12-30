@@ -51,6 +51,8 @@ export class TextInput {
   text = "";
   /** Where typing goes, between two characters. */
   cursor = 0;
+  /** Parts that stand for something, such as a person. */
+  marks: readonly { at: number; text: string }[] = [];
   readonly #multiline: boolean;
   readonly #secret: boolean;
   /** The width it was drawn with, for moving up and down. */
@@ -229,6 +231,12 @@ export class TextInput {
         const area = { ...rect, w: rect.w + 1 };
         canvas.clip(area, () => {
           canvas.text(rect.x - left, rect.y + index, takeCells(shown, left + rect.w), "text");
+          for (const mark of this.marks) {
+            const from = Math.max(start, mark.at);
+            const part = this.text.slice(from, Math.min(end, mark.at + mark.text.length));
+            const x = rect.x - left + width(this.text.slice(start, from));
+            if (part && from < end) canvas.text(x, rect.y + index, part, "accent");
+          }
         });
       });
     });

@@ -24,6 +24,8 @@ use crate::limits::heartbeat_interval;
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
 /// A write that takes longer means the connection is dead.
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+/// Most members a search returns.
+const MEMBERS_FOUND: u32 = 25;
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -88,6 +90,18 @@ impl Runner {
                 Some(command) = self.commands.recv(), if self.live => match command {
                     Command::Subscribe(guild_id) => {
                         if self.send(&mut socket, 37, subscription(&[guild_id])).await.is_err() {
+                            return Outcome::Resume;
+                        }
+                    }
+                    Command::SearchMembers { guild_id, query } => {
+                        let request = json!({
+                            "guild_id": [guild_id],
+                            "query": query,
+                            "limit": MEMBERS_FOUND,
+                            "presences": false,
+                        });
+                        // Not repeated after a failure: by then something else was typed.
+                        if self.send(&mut socket, 8, request).await.is_err() {
                             return Outcome::Resume;
                         }
                     }

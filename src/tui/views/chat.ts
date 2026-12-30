@@ -215,6 +215,7 @@ export class Chat implements Layer {
     this.#keepUp();
     const { keys } = this.#host;
     if (this.focus === "channels" && this.#channels.filter) return this.#filterKey(key);
+    if (this.focus === "composer" && this.#composer.choose(key)) return;
     const action = keys.read(key, this.focus);
     if (action === "more") return;
     if (this.focus === "composer") {
@@ -627,7 +628,7 @@ export class Chat implements Layer {
   }
 
   #edit(message: ChatMessage): void {
-    this.#session.drafts.startEdit(message.channelId, message.id, message.content);
+    this.#session.edit(message);
     this.#setFocus("composer");
   }
 
@@ -738,6 +739,13 @@ export class Chat implements Layer {
         key("focus.servers", t("servers")),
         key("item.back", t("messages")),
         ...common,
+      ];
+    }
+    if (focus === "composer" && this.#composer.isChoosing) {
+      return [
+        { keys: "Enter", text: t("insert") },
+        { keys: "Up/Down", text: t("move") },
+        { keys: "Esc", text: t("close") },
       ];
     }
     if (focus === "composer") {

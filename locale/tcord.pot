@@ -976,6 +976,12 @@ msgstr ""
 msgid "ends {time}"
 msgstr ""
 
+msgid "everybody here"
+msgstr ""
+
+msgid "everybody online"
+msgstr ""
+
 msgid "file"
 msgstr ""
 
@@ -1029,6 +1035,9 @@ msgid "in {n} year"
 msgid_plural "in {n} years"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "insert"
+msgstr ""
 
 msgid "log in"
 msgstr ""
@@ -1114,6 +1123,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "reply"
+msgstr ""
+
+msgid "role"
 msgstr ""
 
 msgid "run"

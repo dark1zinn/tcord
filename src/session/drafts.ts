@@ -3,6 +3,8 @@
  * saved or given up. Everything survives a restart, unless the user turned that off.
  */
 
+import { type Mark, type Marked, moveMarks } from "./marks.ts";
+
 /** Where drafts are kept between runs. */
 export interface TextStore {
   read(): Promise<string | null>;
@@ -17,8 +19,7 @@ export interface Reply {
   preview: string;
 }
 
-export interface Typed {
-  text: string;
+export interface Typed extends Marked {
   /** Position in `text`. */
   cursor: number;
 }
@@ -29,7 +30,7 @@ export interface Draft extends Typed {
 
 export interface Edit extends Typed {
   messageId: string;
-  /** The text before the edit. */
+  /** The message before the edit, as Discord has it. */
   original: string;
 }
 
@@ -46,7 +47,7 @@ interface Saved {
 }
 
 const SAVE_AFTER_MS = 500;
-const NOTHING: Draft = { text: "", cursor: 0, reply: null };
+const NOTHING: Draft = { text: "", marks: [], cursor: 0, reply: null };
 
 export class Drafts {
   readonly #store: TextStore;
@@ -76,7 +77,13 @@ export class Drafts {
       const saved = JSON.parse((await this.#store.read()) ?? "null") as Saved | null;
       if (saved?.version !== 1 || saved.userId !== userId || this.#userId !== userId) return;
       for (const [channelId, entry] of Object.entries(saved.channels)) {
-        if (!this.#entries.has(channelId)) this.#entries.set(channelId, entry);
+        if (this.#entries.has(channelId)) continue;
+        // Older versions did not have marks.
+        const { draft, edit } = entry;
+        this.#entries.set(channelId, {
+          draft: { ...NOTHING, ...draft },
+          edit: edit && { ...edit, marks: edit.marks ?? [] },
+        });
       }
     } catch (error) {
       this.#failed(error);
@@ -114,10 +121,29 @@ export class Drafts {
 
   /** The text box changed. */
   type(channelId: string, text: string, cursor: number): void {
+    const before = this.current(channelId);
+    const marks = text === before.text ? before.marks : moveMarks(before, text, cursor);
+    this.#put(channelId, { text, cursor, marks });
+  }
+
+  #put(channelId: string, typed: Typed): void {
     this.#change(channelId, (entry) => {
-      if (entry.edit) entry.edit = { ...entry.edit, text, cursor };
-      else entry.draft = { ...entry.draft, text, cursor };
+      if (entry.edit) entry.edit = { ...entry.edit, ...typed };
+      else entry.draft = { ...entry.draft, ...typed };
     });
+  }
+
+  /** Put `text` in the place of what stands between `from` and the cursor; it means `value`. */
+  complete(channelId: string, from: number, text: string, value: string | null): void {
+    const before = this.current(channelId);
+    const rest = before.text.slice(before.cursor);
+    const gap = rest.startsWith(" ") ? "" : " ";
+    const cursor = from + text.length + 1;
+    const whole = before.text.slice(0, from) + text + gap + rest;
+    const marks: Mark[] = moveMarks(before, whole, from + text.length + gap.length);
+    if (value !== null) marks.push({ at: from, text, value });
+    marks.sort((one, other) => one.at - other.at);
+    this.#put(channelId, { text: whole, cursor, marks });
   }
 
   /** Answer a message; the text already typed stays. Null takes it back. */
@@ -130,13 +156,21 @@ export class Drafts {
     this.#change(channelId, (entry) => {
       const { draft } = entry;
       const text = draft.text ? `${lost.text}\n${draft.text}` : lost.text;
-      entry.draft = { text, cursor: text.length, reply: draft.reply ?? lost.reply };
+      const moved = draft.marks.map((mark) => ({ ...mark, at: mark.at + lost.text.length + 1 }));
+      entry.draft = {
+        text,
+        marks: [...lost.marks, ...moved],
+        cursor: text.length,
+        reply: draft.reply ?? lost.reply,
+      };
     });
   }
 
-  startEdit(channelId: string, messageId: string, original: string, text = original): void {
+  /** Change a message; `typed` is what the box shows. */
+  startEdit(channelId: string, messageId: string, original: string, typed: Marked): void {
+    const { text, marks } = typed;
     this.#change(channelId, (entry) => {
-      entry.edit = { messageId, original, text, cursor: text.length };
+      entry.edit = { messageId, original, text, marks, cursor: text.length };
     });
   }
 

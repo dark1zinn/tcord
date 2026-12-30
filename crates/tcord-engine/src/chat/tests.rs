@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::permissions::{
-    ADMINISTRATOR, ALL, MANAGE_THREADS, SEND_MESSAGES, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
-    in_channel,
+    ADMINISTRATOR, ALL, MANAGE_THREADS, MENTION_EVERYONE, SEND_MESSAGES, USE_EXTERNAL_EMOJIS,
+    VIEW_CHANNEL, in_channel,
 };
 use super::store::{ChatStore, Limits};
 use super::view::{NameKind, NameRef, SendState};
@@ -178,6 +178,7 @@ fn members(members: Vec<Member>) -> GatewayEvent {
     GatewayEvent::Members {
         guild_id: GUILD.into(),
         members,
+        users: Vec::new(),
     }
 }
 
@@ -1346,4 +1347,66 @@ fn a_server_goes_away_or_has_an_outage() {
     assert!(chat.guilds().is_empty());
     assert!(chat.channel("10").is_none());
     assert!(chat.channel("20").is_some());
+}
+
+/// Ids of who can be mentioned in channel 10.
+fn found(chat: &ChatStore, query: &str) -> Vec<String> {
+    let all = chat.mentionables("10", query);
+    all.into_iter().map(|one| one.id).collect()
+}
+
+#[test]
+fn people_are_found_by_every_name_and_whoever_wrote_last_comes_first() {
+    let mut chat = store_with(
+        vec![text(
+            "10",
+            json!([hidden(), overwrite(MODS, 0, VIEW_CHANNEL, 0)]),
+        )],
+        vec![],
+    );
+    let people = [
+        ("2", "joao", "João Silva", &[MODS][..]),
+        ("3", "mj", "Maria João", &[MODS]),
+        ("4", "joana", "𝓙𝓸𝓪𝓷𝓪", &[MODS]),
+        ("5", "jo", "Outsider", &[]),
+    ];
+    let users = people.map(|(id, username, name, _)| {
+        let value = json!({"id": id, "username": username, "global_name": name});
+        User::from_value(&value).unwrap()
+    });
+    let members = people.map(|(id, _, _, roles)| member(id, roles));
+    let chunk = GatewayEvent::Members {
+        guild_id: GUILD.into(),
+        members: members.into(),
+        users: users.into(),
+    };
+    apply(&mut chat, chunk);
+    // The outsider cannot see the channel, and a later word counts less than the first.
+    assert_eq!(found(&chat, "joa"), ["2", "4", "3"]);
+    assert_eq!(found(&chat, "JOÃO"), ["2", "3"]);
+    assert_eq!(found(&chat, "silva"), ["2"]);
+    let mut late = message("50");
+    late.author = User::from_value(&json!({"id": "4", "username": "joana"})).unwrap();
+    chat.begin_history("10");
+    create(&mut chat, late);
+    assert_eq!(found(&chat, "joa")[0], "4");
+}
+
+#[test]
+fn roles_and_everyone_are_offered_to_those_who_may_mention_them() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![]);
+    assert!(found(&chat, "r").is_empty());
+    assert!(found(&chat, "every").is_empty());
+    let mut open = role(VIP, 0, 2, 0);
+    open.mentionable = true;
+    let upsert = |role| GatewayEvent::RoleUpsert {
+        guild_id: GUILD.into(),
+        role,
+    };
+    apply(&mut chat, upsert(open));
+    assert_eq!(found(&chat, "r"), [VIP]);
+    apply(&mut chat, upsert(role(MODS, 0, 5, MENTION_EVERYONE)));
+    assert_eq!(found(&chat, "r7"), [MODS]);
+    assert_eq!(found(&chat, "every"), ["everyone"]);
+    assert_eq!(found(&chat, "here"), ["here"]);
 }
