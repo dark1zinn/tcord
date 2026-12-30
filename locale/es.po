@@ -41,6 +41,9 @@ msgstr "@usuario-desconocido"
 msgid "ASCII-only symbols"
 msgstr "Símbolos solo ASCII"
 
+msgid "Add a reaction"
+msgstr "Añadir una reacción"
+
 msgid "After opening a channel, go to"
 msgstr "Al abrir un canal, ir a"
 
@@ -934,6 +937,9 @@ msgstr "cambiar"
 msgid "channels"
 msgstr "canales"
 
+msgid "choose"
+msgstr "elegir"
+
 msgid "clear"
 msgstr "borrar"
 
@@ -1164,6 +1170,9 @@ msgstr "verificar"
 msgid "write"
 msgstr "escribir"
 
+msgid "yours, takes it back"
+msgstr "tuya, la quita"
+
 msgid "{answer} won with {votes} of {total} votes."
 msgstr "{answer} ganó con {votes} de {total} votos."
 
@@ -1332,6 +1341,11 @@ msgid "{n} new since {time}"
 msgid_plural "{n} new since {time}"
 msgstr[0] "{n} nuevo desde las {time}"
 msgstr[1] "{n} nuevos desde las {time}"
+
+msgid "{n} person"
+msgid_plural "{n} people"
+msgstr[0] "{n} persona"
+msgstr[1] "{n} personas"
 
 msgid "{n} second ago"
 msgid_plural "{n} seconds ago"

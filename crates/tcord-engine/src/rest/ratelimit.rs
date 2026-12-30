@@ -108,6 +108,8 @@ pub(super) fn route_key(method: &Method, path: &str) -> String {
         let major = index == 2 && matches!(previous, "channels" | "guilds");
         if !major && !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit()) {
             key.push_str(":id");
+        } else if previous == "reactions" {
+            key.push_str(":emoji");
         } else {
             key.push_str(segment);
         }
@@ -127,5 +129,9 @@ mod tests {
             "GET//channels/123/messages/:id"
         );
         assert_eq!(route_key(&Method::GET, "/users/@me"), "GET//users/@me");
+        assert_eq!(
+            route_key(&Method::PUT, "/channels/1/messages/2/reactions/a%3A3/@me"),
+            "PUT//channels/1/messages/:id/reactions/:emoji/@me"
+        );
     }
 }

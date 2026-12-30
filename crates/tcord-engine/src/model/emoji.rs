@@ -16,6 +16,19 @@ pub struct Emoji {
     pub animated: bool,
 }
 
+/// An emoji the way its server lists it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct GuildEmoji {
+    #[serde(flatten)]
+    pub emoji: Emoji,
+    /// Only members with one of these roles may use it; everybody when empty.
+    #[serde(default, deserialize_with = "de::list")]
+    pub roles: Vec<String>,
+    /// `false` when the server lost the boosts for it.
+    #[serde(default, deserialize_with = "de::optional")]
+    pub available: Option<bool>,
+}
+
 impl Emoji {
     /// Whether both are the same emoji. The name of a server's emoji can change.
     pub fn is(&self, other: &Self) -> bool {

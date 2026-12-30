@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::model::{Channel, Message, Timestamp, de};
+use crate::model::{Channel, Emoji, Message, Timestamp, de};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +115,18 @@ pub struct ChannelItem {
     pub accessible: bool,
     /// Whether the signed-in user may write in it.
     pub writable: bool,
+    /// Whether the signed-in user may react with something new to its messages.
+    pub reactable: bool,
+}
+
+/// The emoji of one server that the user may use somewhere.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct EmojiGroup {
+    pub guild_id: String,
+    pub guild_name: String,
+    pub emojis: Vec<Emoji>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

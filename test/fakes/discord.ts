@@ -134,6 +134,7 @@ export class FakeDiscord implements World {
           properties: { name: GUILD.name },
           roles: [{ id: GUILD.id, name: "@everyone", permissions: "3072" }],
           members: [{ user_id: ME.id, roles: [] }],
+          emojis: [{ id: "77", name: "party_cat", roles: [], available: true }],
           channels: [
             { id: QUIET, type: 0, name: "quiet", position: 1, last_message_id: last(QUIET) },
             { id: GENERAL, type: 0, name: "general", position: 0, last_message_id: last(GENERAL) },
@@ -174,6 +175,22 @@ export class FakeDiscord implements World {
     const messages = this.#messages.get(channelId);
     if (!pathname.startsWith("/channels/") || !messages) {
       return Response.json({ code: 10_003, message: "Unknown Channel" }, { status: 404 });
+    }
+    if (kind === "messages" && pathname.includes("/reactions/")) {
+      const [name = "", emojiId = null] = decodeURIComponent(pathname.split("/")[6] ?? "").split(
+        ":",
+      );
+      const added = request.method === "PUT";
+      if (!messages.some((known) => known.id === id)) {
+        return Response.json({ code: 10_008 }, { status: 404 });
+      }
+      this.#dispatch(added ? "MESSAGE_REACTION_ADD" : "MESSAGE_REACTION_REMOVE", {
+        channel_id: channelId,
+        message_id: id,
+        user_id: ME.id,
+        emoji: { id: emojiId, name },
+      });
+      return new Response(null, { status: 204 });
     }
     if (kind === "typing" || pathname.endsWith("/ack")) return Response.json({ token: null });
     if (request.method === "GET") return Response.json(this.#page(messages, url.searchParams));

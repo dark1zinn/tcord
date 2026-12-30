@@ -19,7 +19,7 @@ use crate::error::{EngineError, Result};
 
 pub use channel::{Channel, ChannelKind, PermissionOverwrite, ThreadMetadata};
 pub use component::Component;
-pub use emoji::Emoji;
+pub use emoji::{Emoji, GuildEmoji};
 pub(crate) use guild::RawGuild;
 pub use guild::{Guild, Role};
 pub use message::{

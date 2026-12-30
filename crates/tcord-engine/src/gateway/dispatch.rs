@@ -11,7 +11,8 @@ use super::supervisor::Runner;
 use crate::error::{EngineError, Result};
 use crate::limits::resume_allowed;
 use crate::model::{
-    Channel, Emoji, Member, Message, PlaceSettings, RawGuild, Role, ThreadMember, User, de,
+    Channel, Emoji, GuildEmoji, Member, Message, PlaceSettings, RawGuild, Role, ThreadMember, User,
+    de,
 };
 
 impl Runner {
@@ -266,6 +267,13 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                 members: chunk.members,
             }
         }
+        "GUILD_EMOJIS_UPDATE" => {
+            let changed: EmojisChanged = read(data)?;
+            GatewayEvent::Emojis {
+                guild_id: changed.guild_id,
+                emojis: changed.emojis,
+            }
+        }
         "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => {
             let changed: RoleChanged = read(data)?;
             GatewayEvent::RoleUpsert {
@@ -491,6 +499,14 @@ struct MembersChunk {
     guild_id: String,
     #[serde(default, deserialize_with = "de::list")]
     members: Vec<Member>,
+}
+
+#[derive(Deserialize)]
+struct EmojisChanged {
+    #[serde(deserialize_with = "de::id")]
+    guild_id: String,
+    #[serde(default, deserialize_with = "de::list")]
+    emojis: Vec<GuildEmoji>,
 }
 
 #[derive(Deserialize)]

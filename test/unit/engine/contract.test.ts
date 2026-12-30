@@ -359,6 +359,27 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(reactions()).toEqual(["🎉 1 false"]);
   });
 
+  test("an own reaction shows at once, counts once, and goes when it is refused", async () => {
+    await signIn();
+    await engine.loadHistory(DIRECT);
+    const thumb = { id: null, name: "👍", animated: false };
+    const reactions = () => engine.history(DIRECT).messages[0]?.reactions;
+    discord.friendReacts(DIRECT, "900", "👍", true);
+    await until("the friend's", () => reactions()?.length === 1);
+    await engine.react(DIRECT, "900", thumb, true);
+    // Discord repeats it, too.
+    await Bun.sleep(20);
+    expect(reactions()).toEqual([{ emoji: thumb, count: 2, me: true }]);
+    await engine.react(DIRECT, "900", thumb, false);
+    await Bun.sleep(20);
+    expect(reactions()).toEqual([{ emoji: thumb, count: 1, me: false }]);
+    discord.hang();
+    const waiting = failure(engine.react(DIRECT, "900", thumb, true));
+    await until("the new one", () => reactions()?.[0]?.me === true);
+    engine.close();
+    expect(await waiting).toBe("cancelled");
+  });
+
   test("typing is shown until the message arrives", async () => {
     await signIn();
     await engine.typing(GENERAL);

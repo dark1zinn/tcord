@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Channel, Level, Member, de};
+use super::{Channel, GuildEmoji, Level, Member, de};
 use crate::error::Result;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -74,6 +74,8 @@ pub struct Guild {
     /// The signed-in user's membership, when the payload carries it.
     pub me: Option<Member>,
     pub unavailable: bool,
+    /// `None` when the payload omits them.
+    pub emojis: Option<Vec<GuildEmoji>>,
     /// Which messages notify members who chose nothing themselves.
     pub default_level: Option<Level>,
 }
@@ -95,6 +97,8 @@ pub(crate) struct RawGuild {
     roles: Vec<Role>,
     #[serde(default, deserialize_with = "de::list")]
     members: Vec<Member>,
+    #[serde(default, deserialize_with = "de::optional_list")]
+    emojis: Option<Vec<GuildEmoji>>,
     #[serde(default, deserialize_with = "de::or_default")]
     unavailable: bool,
 }
@@ -133,6 +137,7 @@ impl RawGuild {
             default_level: properties.default_level.or(self.texts.default_level),
             channels: self.channels.map(own),
             threads: self.threads.map(own),
+            emojis: self.emojis,
             roles: self.roles,
             me: self
                 .members

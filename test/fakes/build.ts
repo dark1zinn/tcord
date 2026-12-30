@@ -41,6 +41,7 @@ export const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem =
   mutedUntil: null,
   accessible: true,
   writable: true,
+  reactable: true,
   ...fields,
 });
 

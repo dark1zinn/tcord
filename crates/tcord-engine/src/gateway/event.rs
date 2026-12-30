@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::model::{
-    Channel, Emoji, Guild, Member, Message, PlaceSettings, Role, ThreadMember, User,
+    Channel, Emoji, Guild, GuildEmoji, Member, Message, PlaceSettings, Role, ThreadMember, User,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -154,6 +154,11 @@ pub enum GatewayEvent {
     Members {
         guild_id: String,
         members: Vec<Member>,
+    },
+    /// All emoji a server has now.
+    Emojis {
+        guild_id: String,
+        emojis: Vec<GuildEmoji>,
     },
     RoleUpsert {
         guild_id: String,

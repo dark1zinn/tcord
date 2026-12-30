@@ -2,6 +2,8 @@
 import type { AuthSnapshot } from "./generated/AuthSnapshot.ts";
 import type { Change } from "./generated/Change.ts";
 import type { ChannelItem } from "./generated/ChannelItem.ts";
+import type { Emoji } from "./generated/Emoji.ts";
+import type { EmojiGroup } from "./generated/EmojiGroup.ts";
 import type { ErrorReport } from "./generated/ErrorReport.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
@@ -190,6 +192,10 @@ class Client implements EnginePort {
     return this.#read(() => this.#native.mentions());
   }
 
+  emojis(channelId: string): EmojiGroup[] {
+    return this.#read(() => this.#native.emojis(channelId));
+  }
+
   open(channelId: string | null): void {
     now(() => this.#native.open(channelId));
   }
@@ -224,6 +230,10 @@ class Client implements EnginePort {
 
   delete(channelId: string, messageId: string): Promise<void> {
     return later(() => this.#native.delete(channelId, messageId));
+  }
+
+  react(channelId: string, messageId: string, emoji: Emoji, added: boolean): Promise<void> {
+    return later(() => this.#native.react(channelId, messageId, JSON.stringify(emoji), added));
   }
 
   markRead(channelId: string, messageId: string): Promise<void> {

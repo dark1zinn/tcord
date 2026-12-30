@@ -3,11 +3,14 @@ import { t } from "../core/i18n.ts";
 import type { Change } from "../engine/generated/Change.ts";
 import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
+import type { Emoji } from "../engine/generated/Emoji.ts";
+import type { EmojiGroup } from "../engine/generated/EmojiGroup.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { type Alert, Alerts } from "./alerts.ts";
 import { Connection } from "./connection.ts";
 import { Drafts, type TextStore } from "./drafts.ts";
 import { describeError, type Notify } from "./errors.ts";
+import { Memory, sameEmoji } from "./memory.ts";
 import { inOrder, Places } from "./places.ts";
 import { View } from "./view.ts";
 
@@ -54,6 +57,7 @@ export class Session {
   readonly connection: Connection;
   readonly view: View;
   readonly drafts: Drafts;
+  readonly #memory: Memory;
   readonly #places = new Places();
   readonly #alerts: Alerts;
   /** The window has the keyboard, as far as the terminal says. */
@@ -85,6 +89,7 @@ export class Session {
     this.drafts = new Drafts(options.drafts, options.saveDrafts, (error) => {
       options.log("drafts", error);
     });
+    this.#memory = new Memory(options.state, (error) => options.log("state", error));
     this.#alerts = new Alerts((alerts) => {
       const unseen = alerts.filter(({ channel }) => !this.#isWatched(channel.id));
       if (unseen.length > 0) options.alert(unseen);
@@ -150,12 +155,12 @@ export class Session {
     const me = this.#engine.me();
     if (!me) return;
     void this.drafts.load(me.id).then(() => this.#options.changed());
+    if (!this.#reopened) void this.#recall(me.id);
     const open = this.view.channel;
     if (open) {
       this.#engine.open(open.id);
       void this.load(open.id);
     } else if (this.#places.current !== undefined) this.#lost();
-    else if (!this.#reopened) void this.#reopen(me.id);
   }
 
   /** The open channel was deleted or cannot be seen any more. */
@@ -166,21 +171,13 @@ export class Session {
     this.#options.notify(t("The channel you were in is no longer available."), "warning");
   }
 
-  async #reopen(userId: string): Promise<void> {
+  /** Continue where the last run ended. */
+  async #recall(userId: string): Promise<void> {
     this.#reopened = true;
-    try {
-      const saved = JSON.parse((await this.#options.state.read()) ?? "null") as {
-        userId?: unknown;
-        channelId?: unknown;
-        recent?: unknown;
-      } | null;
-      if (saved?.userId !== userId || typeof saved.channelId !== "string") return;
-      const recent = Array.isArray(saved.recent) ? saved.recent : [];
-      this.#places.restore(recent.filter((id) => typeof id === "string"));
-      if (!this.view.channel) this.open(saved.channelId);
-    } catch (error) {
-      this.#options.log("last channel", error);
-    }
+    await this.#memory.load(userId);
+    const { channelId, recent } = this.#memory;
+    this.#places.restore(recent);
+    if (channelId !== null && !this.view.channel) this.open(channelId);
   }
 
   // ----- channels ----------------------------------------------------------------------------
@@ -198,11 +195,7 @@ export class Session {
     if (item.id === this.view.channel?.id) return true;
     this.#places.visit(channelId);
     this.#show(item);
-    const userId = this.#engine.me()?.id;
-    const recent = this.recent.slice(0, RECENT_KEPT);
-    this.#options.state
-      .write(JSON.stringify({ userId, channelId, recent }))
-      .catch(this.#log("last channel"));
+    this.#memory.opened(channelId, this.recent.slice(0, RECENT_KEPT));
     return true;
   }
 
@@ -488,6 +481,27 @@ export class Session {
     return true;
   }
 
+  /** The emoji used last. */
+  get recentEmoji(): readonly Emoji[] {
+    return this.#memory.emoji;
+  }
+
+  /** React to a message, or take that back. */
+  react(message: ChatMessage, emoji: Emoji): void {
+    const known = message.reactions.find((other) => sameEmoji(other.emoji, emoji));
+    const added = !known?.me;
+    if (added) this.#memory.used(emoji);
+    this.#engine
+      .react(message.channelId, message.id, emoji, added)
+      .catch((error: unknown) => this.#tell(error));
+  }
+
+  /** The servers' emoji the user may use in the open channel. */
+  emojis(): EmojiGroup[] {
+    const { channel } = this.view;
+    return channel ? this.#engine.emojis(channel.id) : [];
+  }
+
   retry(message: ChatMessage): void {
     this.#engine.retry(message.id).catch((error: unknown) => this.#tell(error));
   }
@@ -506,9 +520,7 @@ export class Session {
   }
 
   async logout(): Promise<void> {
-    await Promise.all([this.drafts.clear(), this.#options.state.write(null)]).catch(
-      this.#log("logout"),
-    );
+    await Promise.all([this.drafts.clear(), this.#memory.clear()]).catch(this.#log("logout"));
     await this.connection.logout();
   }
 }

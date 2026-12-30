@@ -4,10 +4,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use reqwest::Method;
 use serde_json::{Value, json};
+use url::form_urlencoded;
 
 use super::array;
 use crate::error::{EngineError, Result};
-use crate::model::{Message, MessageReference};
+use crate::model::{Emoji, Message, MessageReference};
 use crate::session::Session;
 
 impl Session {
@@ -107,6 +108,29 @@ impl Session {
         )
         .await
         .map(drop)
+    }
+
+    /// React to a message (`added`), or take that back.
+    pub async fn react(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        emoji: &Emoji,
+        added: bool,
+    ) -> Result<()> {
+        let name = match &emoji.id {
+            Some(id) => format!("{}:{id}", emoji.name),
+            None => emoji.name.clone(),
+        };
+        let name: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
+        let reactions = format!("/channels/{channel_id}/messages/{message_id}/reactions/{name}");
+        // Ordinary reactions are of type 0; the others cost money.
+        let (method, path) = if added {
+            (Method::PUT, format!("{reactions}/@me"))
+        } else {
+            (Method::DELETE, format!("{reactions}/0/@me"))
+        };
+        self.call(method, &path, &[], None).await.map(drop)
     }
 
     pub async fn trigger_typing(&self, channel_id: &str) -> Result<()> {

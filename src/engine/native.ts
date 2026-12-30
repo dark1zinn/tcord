@@ -28,6 +28,7 @@ export interface NativeEngine {
   history(channelId: string): Json;
   typingUsers(channelId: string): Json;
   mentions(): Json;
+  emojis(channelId: string): Json;
   open(channelId: string | null): void;
   loadHistory(channelId: string, older: boolean): Promise<void>;
   loadMentions(older: boolean): Promise<void>;
@@ -37,6 +38,7 @@ export interface NativeEngine {
   discard(nonce: string): void;
   edit(channelId: string, messageId: string, content: string): Promise<void>;
   delete(channelId: string, messageId: string): Promise<void>;
+  react(channelId: string, messageId: string, emoji: string, added: boolean): Promise<void>;
   markRead(channelId: string, messageId: string): Promise<void>;
   markAllRead(channelIds: string[]): Promise<void>;
   markUnread(channelId: string, messageId: string): Promise<void>;

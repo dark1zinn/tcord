@@ -27,6 +27,10 @@ pub struct User {
     pub avatar_decoration: Option<String>,
     #[serde(default, deserialize_with = "de::or_default")]
     pub bot: bool,
+    /// Kind of Nitro, 0 for none. Only known for the signed-in user.
+    #[serde(default, deserialize_with = "de::or_default", skip_serializing)]
+    #[cfg_attr(test, ts(skip))]
+    pub premium_type: u8,
 }
 
 fn decoration<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {

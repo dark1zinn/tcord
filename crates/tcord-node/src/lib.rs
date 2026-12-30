@@ -14,6 +14,7 @@ use napi::bindgen_prelude::{Buffer, spawn};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 use tcord_engine::chat::{ChatStore, to_json};
+use tcord_engine::model::Emoji;
 use tcord_engine::{Chat, EngineError, ImageRequest, MfaMethod, Notifier, Session, SessionConfig};
 use tokio_util::sync::CancellationToken;
 use tracing::level_filters::LevelFilter;
@@ -260,6 +261,12 @@ impl Engine {
         self.read(|store| store.history(&channel_id))
     }
 
+    /// The servers' emoji that may be used in a channel.
+    #[napi]
+    pub fn emojis(&self, channel_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.emojis(&channel_id))
+    }
+
     /// The messages of the last days that mention the user.
     #[napi]
     pub fn mentions(&self) -> napi::Result<Buffer> {
@@ -350,6 +357,25 @@ impl Engine {
     #[napi]
     pub async fn delete(&self, channel_id: String, message_id: String) -> napi::Result<()> {
         self.run(self.chat.delete(&channel_id, &message_id)).await
+    }
+
+    /// React to a message (`added`), or take that back. `emoji` is an `Emoji` as JSON.
+    #[napi]
+    pub async fn react(
+        &self,
+        channel_id: String,
+        message_id: String,
+        emoji: String,
+        added: bool,
+    ) -> napi::Result<()> {
+        self.run(async {
+            let emoji: Emoji = serde_json::from_str(&emoji)
+                .map_err(|error| EngineError::InvalidInput(format!("emoji: {error}")))?;
+            self.chat
+                .react(&channel_id, &message_id, emoji, added)
+                .await
+        })
+        .await
     }
 
     #[napi]

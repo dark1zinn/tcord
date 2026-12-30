@@ -3,6 +3,8 @@ import type { AuthSnapshot } from "../../src/engine/generated/AuthSnapshot.ts";
 import type { Change } from "../../src/engine/generated/Change.ts";
 import type { ChannelItem } from "../../src/engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
+import type { Emoji } from "../../src/engine/generated/Emoji.ts";
+import type { EmojiGroup } from "../../src/engine/generated/EmojiGroup.ts";
 import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
@@ -76,6 +78,8 @@ export class FakeEngine implements EnginePort, world.World {
   /** Channels and servers besides those of the world; add them before connecting. */
   readonly #more: ChannelItem[] = [];
   readonly #servers = [world.GUILD];
+  serverEmoji: EmojiGroup[] = [];
+  failReactions = false;
   /** What the desktop would show. */
   readonly notified: { key: string; title: string; body: string }[] = [];
   noDesktop = false;
@@ -114,15 +118,21 @@ export class FakeEngine implements EnginePort, world.World {
   }
 
   friendReacts(channelId: string, messageId: string, name: string, added: boolean): void {
+    this.#count(channelId, messageId, { id: null, name, animated: false }, added, false);
+  }
+
+  #count(channelId: string, messageId: string, emoji: Emoji, added: boolean, own: boolean): void {
     const messages = this.#histories.get(channelId)?.messages;
     const reacted = messages?.find(({ id }) => id === messageId);
     if (!reacted) return;
-    const others = reacted.reactions.filter(({ emoji }) => emoji.name !== name);
-    const known = reacted.reactions.find(({ emoji }) => emoji.name === name);
-    const count = (known?.count ?? 0) + (added ? 1 : -1);
-    const emoji = { id: null, name, animated: false };
-    const changed = count > 0 ? [{ emoji, count, me: known?.me ?? false }] : [];
-    this.#upsert({ ...reacted, reactions: [...others, ...changed] });
+    const reactions = structuredClone(reacted.reactions);
+    const isThis = (other: Emoji): boolean => other.id === emoji.id && other.name === emoji.name;
+    let known = reactions.find((other) => isThis(other.emoji));
+    if (!known) reactions.push((known = { emoji, count: 0, me: false }));
+    if (own && known.me === added) return;
+    known.count += added ? 1 : -1;
+    if (own) known.me = added;
+    this.#upsert({ ...reacted, reactions: reactions.filter(({ count }) => count > 0) });
   }
 
   addServer(id: string, name: string): void {
@@ -328,6 +338,22 @@ export class FakeEngine implements EnginePort, world.World {
     this.#histories.clear();
     this.#emit({ type: "connection", status: "connected", retryIn: null });
     this.#emit({ type: "reset" });
+  }
+
+  emojis(): EmojiGroup[] {
+    return this.serverEmoji;
+  }
+
+  async react(channelId: string, messageId: string, emoji: Emoji, added: boolean): Promise<void> {
+    this.calls.push(`react ${messageId} ${emoji.name} ${added}`);
+    this.#count(channelId, messageId, emoji, added, true);
+    try {
+      await this.#signedIn();
+      if (this.failReactions) throw fail("forbidden");
+    } catch (error) {
+      this.#count(channelId, messageId, emoji, !added, true);
+      throw error;
+    }
   }
 
   mentions(): HistoryView {

@@ -15,7 +15,7 @@ use crate::auth::AuthKind;
 use crate::error::{EngineError, Result};
 use crate::gateway::outbox::{Next, Outbox};
 use crate::gateway::{ConnectionStatus, GatewayEvent};
-use crate::model::{Message, MessageReference, Timestamp};
+use crate::model::{Emoji, Message, MessageReference, Timestamp};
 use crate::rest::{generate_nonce, validate_content};
 use crate::session::Session;
 
@@ -391,6 +391,34 @@ impl Chat {
         self.shared
             .update(|store| store.deleted(channel_id, message_id));
         Ok(())
+    }
+
+    /// React to a message (`added`), or take that back. It shows at once, until Discord refuses.
+    pub async fn react(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        emoji: Emoji,
+        added: bool,
+    ) -> Result<()> {
+        let me = self.read(|store| store.me().map(|me| me.id.clone()));
+        let user_id = me.ok_or(EngineError::Unauthorized)?;
+        let reaction = |added| GatewayEvent::Reaction {
+            channel_id: channel_id.to_owned(),
+            message_id: message_id.to_owned(),
+            user_id: user_id.clone(),
+            emoji: emoji.clone(),
+            added,
+        };
+        self.apply(reaction(added));
+        let answer = self
+            .session()
+            .react(channel_id, message_id, &emoji, added)
+            .await;
+        if answer.is_err() {
+            self.apply(reaction(!added));
+        }
+        answer
     }
 
     /// Everything up to `message_id` was seen. Tells Discord only when that is news.

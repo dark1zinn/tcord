@@ -41,6 +41,9 @@ msgstr ""
 msgid "ASCII-only symbols"
 msgstr ""
 
+msgid "Add a reaction"
+msgstr ""
+
 msgid "After opening a channel, go to"
 msgstr ""
 
@@ -934,6 +937,9 @@ msgstr ""
 msgid "channels"
 msgstr ""
 
+msgid "choose"
+msgstr ""
+
 msgid "clear"
 msgstr ""
 
@@ -1164,6 +1170,9 @@ msgstr ""
 msgid "write"
 msgstr ""
 
+msgid "yours, takes it back"
+msgstr ""
+
 msgid "{answer} won with {votes} of {total} votes."
 msgstr ""
 
@@ -1330,6 +1339,11 @@ msgstr[1] ""
 
 msgid "{n} new since {time}"
 msgid_plural "{n} new since {time}"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} person"
+msgid_plural "{n} people"
 msgstr[0] ""
 msgstr[1] ""
 

@@ -9,15 +9,17 @@ use super::changes::Change;
 use super::history::{Entry, History};
 use super::mentions::mentioned;
 use super::permissions::{
-    self, MANAGE_THREADS, SEND_MESSAGES, SEND_MESSAGES_IN_THREADS, VIEW_CHANNEL,
+    self, ADD_REACTIONS, MANAGE_THREADS, READ_MESSAGE_HISTORY, SEND_MESSAGES,
+    SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
 };
 use super::snowflake;
 use super::view::{
-    ChannelItem, ChatMessage, GuildItem, HistoryView, NameKind, NameRef, SendState, TypingUser,
+    ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, NameKind, NameRef, SendState,
+    TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
-    Channel, ChannelKind, Guild, Level, Member, Message, Role, Timestamp, User, react,
+    Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Role, Timestamp, User, react,
 };
 
 /// Discord's number for the message "… left the group".
@@ -167,6 +169,7 @@ impl ChatStore {
                 }
                 guild.me = guild.me.or(previous.me);
                 guild.default_level = guild.default_level.or(previous.default_level);
+                guild.emojis = guild.emojis.or(previous.emojis);
             }
             None => self.guild_order.push(id.clone()),
         }
@@ -410,6 +413,7 @@ impl ChatStore {
             readable: channel.kind.is_readable(),
             accessible: allowed(VIEW_CHANNEL),
             writable: channel.kind.is_readable() && allowed(send),
+            reactable: allowed(ADD_REACTIONS) && allowed(READ_MESSAGE_HISTORY),
             channel: channel.clone(),
         }
     }
@@ -483,6 +487,45 @@ impl ChatStore {
     /// Unread state and mentions of the direct messages.
     pub fn private_badge(&self) -> (bool, u32) {
         self.badge(self.private_refs())
+    }
+
+    /// The servers' emoji that the user may use in a channel, its own server first. Those of other
+    /// servers and animated ones need Nitro.
+    pub fn emojis(&self, channel_id: &str) -> Vec<EmojiGroup> {
+        let Some(channel) = self.channels.get(channel_id) else {
+            return Vec::new();
+        };
+        let premium = self.me.as_ref().is_some_and(|me| me.premium_type > 0);
+        let external = premium
+            && self
+                .permissions(channel)
+                .is_none_or(|permissions| permissions & USE_EXTERNAL_EMOJIS != 0);
+        let here = channel.guild_id.as_ref();
+        let others = self.guild_order.iter().filter(|id| Some(*id) != here);
+        here.into_iter()
+            .chain(others.filter(|_| external))
+            .filter_map(|id| self.guilds.get(id))
+            .filter_map(|guild| {
+                let may_use = |roles: &[String]| {
+                    let mine = guild.me.as_ref().map(|me| &me.roles);
+                    roles.is_empty()
+                        || mine.is_some_and(|mine| roles.iter().any(|role| mine.contains(role)))
+                };
+                let emojis: Vec<Emoji> = guild
+                    .emojis
+                    .iter()
+                    .flatten()
+                    .filter(|own| own.available != Some(false) && may_use(&own.roles))
+                    .filter(|own| premium || !own.emoji.animated)
+                    .map(|own| own.emoji.clone())
+                    .collect();
+                (!emojis.is_empty()).then(|| EmojiGroup {
+                    guild_id: guild.id.clone(),
+                    guild_name: guild.name.clone(),
+                    emojis,
+                })
+            })
+            .collect()
     }
 
     /// Everything unread or with mentions, direct messages first, then server by server.
@@ -1242,6 +1285,12 @@ impl ChatStore {
                 }
                 changes.push(Change::Members { guild_id });
                 changes
+            }
+            GatewayEvent::Emojis { guild_id, emojis } => {
+                if let Some(guild) = self.guilds.get_mut(&guild_id) {
+                    guild.emojis = Some(emojis);
+                }
+                Vec::new()
             }
             GatewayEvent::RoleUpsert { guild_id, role } => self.change_roles(guild_id, |roles| {
                 roles.retain(|other| other.id != role.id);

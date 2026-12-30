@@ -35,9 +35,13 @@ impl<'de> Deserialize<'de> for Reaction {
     }
 }
 
-/// Add a reaction to a message's list, or take one away.
+/// Add a reaction to a message's list, or take one away. What the user did themselves counts once,
+/// however often it is reported.
 pub(crate) fn react(reactions: &mut Vec<Reaction>, emoji: Emoji, added: bool, own: bool) {
     let known = reactions.iter().position(|other| other.emoji.is(&emoji));
+    if own && known.is_some_and(|at| reactions[at].me) == added {
+        return;
+    }
     match (known, added) {
         (Some(at), true) => {
             reactions[at].count = reactions[at].count.saturating_add(1);
