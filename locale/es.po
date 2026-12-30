@@ -50,6 +50,9 @@ msgstr "Un texto largo"
 msgid "A message can have at most {limit} files."
 msgstr "Un mensaje puede tener como máximo {limit} archivos."
 
+msgid "A message was not sent, and the settings say not to keep it."
+msgstr "Un mensaje no se envió, y los ajustes indican no guardarlo."
+
 msgid "ASCII-only symbols"
 msgstr "Símbolos solo ASCII"
 
@@ -494,6 +497,9 @@ msgstr "Los mensajes pueden tener como máximo {limit} caracteres."
 msgid "Messages in full width"
 msgstr "Mensajes a todo el ancho"
 
+msgid "Messages written while offline"
+msgstr "Mensajes sin conexión"
+
 msgid "Move down"
 msgstr "Bajar"
 
@@ -580,6 +586,9 @@ msgstr "SIN CONEXIÓN"
 msgid "Off"
 msgstr "Desactivado"
 
+msgid "Older ones wait for you, so that nothing outdated is sent."
+msgstr "Los más antiguos te esperan, para no enviar nada desactualizado."
+
 msgid "Only you can see this."
 msgstr "Solo tú puedes ver esto."
 
@@ -649,6 +658,9 @@ msgstr "Se canceló el inicio de sesión con QR."
 msgid "Quit"
 msgstr "Salir"
 
+msgid "Quit?"
+msgstr "¿Salir?"
+
 msgid "Reconnecting in {seconds}s…"
 msgstr "Reconectando en {seconds} s…"
 
@@ -693,6 +705,12 @@ msgstr "Enviar como archivo"
 
 msgid "Send as text?"
 msgstr "¿Enviar como texto?"
+
+msgid "Send them only within (minutes)"
+msgstr "Enviar solo antes de (minutos)"
+
+msgid "Send when online"
+msgstr "Enviar al conectar"
 
 msgid "Servers"
 msgstr "Servidores"
@@ -741,6 +759,9 @@ msgstr "Las teclas sueltas se cambian en [keymap] en el archivo."
 
 msgid "Slow down — try again in {seconds}s"
 msgstr "Ve más despacio — inténtalo de nuevo en {seconds} s"
+
+msgid "Slow mode: you can write again in {time}."
+msgstr "Modo lento: puedes escribir de nuevo en {time}."
 
 msgid "Something went wrong: {message}"
 msgstr "Algo salió mal: {message}"
@@ -847,6 +868,12 @@ msgstr "Este servidor fue retirado de Descubrir servidores."
 msgid "This terminal does not let Tcord copy."
 msgstr "Este terminal no permite que Tcord copie."
 
+msgid "This thread is locked."
+msgstr "Este hilo está bloqueado."
+
+msgid "Those that were not sent stay in the channel, and you can send them."
+msgstr "Los que no se enviaron quedan en el canal, y puedes enviarlos."
+
 msgid "Thread"
 msgstr "Hilo"
 
@@ -855,6 +882,9 @@ msgstr "Hilos"
 
 msgid "Time format"
 msgstr "Formato de hora"
+
+msgid "Timed out until {time}. You can still read."
+msgstr "Estás aislado hasta {time}. Aún puedes leer."
 
 msgid "Today"
 msgstr "Hoy"
@@ -904,6 +934,12 @@ msgstr "Mensaje de voz"
 msgid "Vote"
 msgstr "Votar"
 
+msgid "Wait for me"
+msgstr "Esperarme"
+
+msgid "Waiting for the connection. It is sent by itself until {time}."
+msgstr "Esperando la conexión. Se enviará solo hasta las {time}."
+
 msgid "Welcome"
 msgstr "Te damos la bienvenida"
 
@@ -951,6 +987,9 @@ msgstr "Perdiste una llamada de {author} que duró {length}."
 
 msgid "You were mentioned"
 msgstr "Te mencionaron"
+
+msgid "You were offline for long, so a message waits for you to send it."
+msgstr "Estuviste mucho tiempo sin conexión; un mensaje espera a que lo envíes."
 
 msgid "Your draft is safe."
 msgstr "Tu borrador está a salvo."
@@ -1238,6 +1277,12 @@ msgstr "ajustes"
 
 msgid "several answers possible"
 msgstr "se permiten varias respuestas"
+
+msgid "slow mode {time}"
+msgstr "modo lento {time}"
+
+msgid "slow mode, again in {time}"
+msgstr "modo lento, de nuevo en {time}"
 
 msgid "somebody"
 msgstr "alguien"

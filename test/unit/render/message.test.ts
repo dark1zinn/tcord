@@ -24,6 +24,7 @@ const BRUNO = user({ id: "3", username: "bruno" });
 const OPTIONS: MessageOptions = {
   width: 40,
   glyphs: GLYPHS.unicode,
+  waitsUntil: null,
   density: "cozy",
   timestamps: true,
   clock: "24h",

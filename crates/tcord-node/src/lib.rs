@@ -282,6 +282,12 @@ impl Engine {
         self.chat.find_members(&channel_id, &query);
     }
 
+    /// The messages Discord does not have, with their files.
+    #[napi]
+    pub fn unsent(&self) -> napi::Result<Buffer> {
+        guard(|| json(&self.chat.unsent())).map_err(thrown)
+    }
+
     /// The messages of the last days that mention the user.
     #[napi]
     pub fn mentions(&self) -> napi::Result<Buffer> {

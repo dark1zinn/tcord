@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::de;
+use super::{Timestamp, de};
 use crate::error::Result;
 
 /// A Discord account.
@@ -59,6 +59,10 @@ pub struct Member {
     /// Avatar hash for this server.
     pub avatar: Option<String>,
     pub roles: Vec<String>,
+    /// A moderator took the right to write until then.
+    #[serde(skip_serializing)]
+    #[cfg_attr(test, ts(skip))]
+    pub timed_out_until: Option<Timestamp>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +78,8 @@ struct RawMember {
     avatar: Option<String>,
     #[serde(default, deserialize_with = "de::list")]
     roles: Vec<String>,
+    #[serde(default, deserialize_with = "de::optional_time")]
+    communication_disabled_until: Option<Timestamp>,
 }
 
 impl From<RawMember> for Member {
@@ -86,6 +92,7 @@ impl From<RawMember> for Member {
             nick: raw.nick,
             avatar: raw.avatar,
             roles: raw.roles,
+            timed_out_until: raw.communication_disabled_until,
         }
     }
 }

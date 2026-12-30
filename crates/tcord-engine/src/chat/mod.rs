@@ -23,7 +23,7 @@ pub use live::{Chat, ThreadsLoaded};
 pub use store::ChatStore;
 pub use view::{
     ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
-    NameKind, NameRef, SendState, TypingUser,
+    NameKind, NameRef, Refusal, SendState, TypingUser, Unsent,
 };
 
 /// Ids are snowflakes: larger means newer. Anything else sorts first.

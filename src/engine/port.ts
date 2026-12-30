@@ -15,6 +15,7 @@ import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
+import type { Unsent } from "./generated/Unsent.ts";
 import type { User } from "./generated/User.ts";
 
 /** The only error the engine's calls throw or reject with. */
@@ -114,6 +115,8 @@ export interface EnginePort {
     replyTo?: string,
     files?: readonly OutgoingFile[],
   ): Promise<void>;
+  /** The messages Discord does not have, oldest first: failed or on their way. */
+  unsent(): Unsent[];
   /** Send a failed message again. */
   retry(nonce: string): Promise<void>;
   /** Drop a failed message. One whose files are on their way stops and counts as failed. */

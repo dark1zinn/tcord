@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::permissions::{
-    ADMINISTRATOR, ALL, MANAGE_THREADS, MENTION_EVERYONE, SEND_MESSAGES, USE_EXTERNAL_EMOJIS,
-    VIEW_CHANNEL, in_channel,
+    ADMINISTRATOR, ALL, MANAGE_MESSAGES, MANAGE_THREADS, MENTION_EVERYONE, SEND_MESSAGES,
+    USE_EXTERNAL_EMOJIS, VIEW_CHANNEL, in_channel,
 };
 use super::store::{ChatStore, Limits};
-use super::view::{NameKind, NameRef, SendState};
+use super::view::{NameKind, NameRef, Refusal, SendState};
 use super::{Change, ChatMessage};
 use crate::gateway::{GatewayEvent, Preferences, ReadState, Ready};
 use crate::model::{
@@ -1409,4 +1409,87 @@ fn roles_and_everyone_are_offered_to_those_who_may_mention_them() {
     assert_eq!(found(&chat, "r7"), [MODS]);
     assert_eq!(found(&chat, "every"), ["everyone"]);
     assert_eq!(found(&chat, "here"), ["here"]);
+}
+
+fn slow(extra: Value) -> Channel {
+    let mut fields = json!({"rate_limit_per_user": 3600});
+    let all = fields.as_object_mut().unwrap();
+    all.extend(extra.as_object().unwrap().clone());
+    channel("10", 0, fields)
+}
+
+fn just_written(id: &str) -> Message {
+    let now = Timestamp::now().to_string();
+    message_with(
+        id,
+        json!({"author": {"id": ME, "username": "me"}, "timestamp": now}),
+    )
+}
+
+#[test]
+fn slow_mode_counts_from_the_last_message_of_the_user() {
+    let mut chat = store_with(vec![slow(json!({}))], vec![]);
+    let item = |chat: &ChatStore| chat.channel("10").unwrap();
+    assert_eq!(item(&chat).slowmode, 3600);
+    create(&mut chat, message("50"));
+    // Neither others nor old messages count.
+    create(&mut chat, own("51", "9"));
+    assert_eq!(item(&chat).next_message_at, None);
+    let changes = create(&mut chat, just_written("52"));
+    let changed = Change::Unread {
+        channel_ids: vec!["10".into()],
+    };
+    assert!(changes.contains(&changed));
+    let left = |chat: &ChatStore| {
+        let next = item(chat).next_message_at.unwrap();
+        next.duration_since(Timestamp::now()).as_secs()
+    };
+    assert!((3500..=3600).contains(&left(&chat)));
+
+    // Discord knows better, for example after a message from another device.
+    chat.slowed("10", Duration::from_secs(60));
+    assert!((50..=60).contains(&left(&chat)));
+}
+
+#[test]
+fn slow_mode_does_not_hold_up_moderators() {
+    let allowed = overwrite(MODS, 0, MANAGE_MESSAGES, 0);
+    let place = slow(json!({"permission_overwrites": [allowed]}));
+    let mut chat = store_with(vec![place], vec![]);
+    create(&mut chat, just_written("52"));
+    let item = chat.channel("10").unwrap();
+    assert_eq!((item.slowmode, item.next_message_at), (0, None));
+}
+
+#[test]
+fn a_timeout_leaves_only_reading_until_it_ends() {
+    let mut chat = store_with(vec![text("10", json!([]))], vec![]);
+    let time_out = |chat: &mut ChatStore, until: &str| {
+        let me = json!({"user": {"id": ME}, "communication_disabled_until": until});
+        apply(chat, members(vec![Member::from_value(&me).unwrap()]));
+        chat.channel("10").unwrap()
+    };
+    let item = time_out(&mut chat, "2999-01-01T00:00:00+00:00");
+    assert!(item.accessible && !item.writable && !item.attachable && !item.reactable);
+    assert_eq!(item.refusal, Some(Refusal::TimedOut));
+    assert_eq!(
+        item.refused_until,
+        Some("2999-01-01T00:00:00Z".parse().unwrap())
+    );
+    let item = time_out(&mut chat, "2020-01-01T00:00:00+00:00");
+    assert!(item.writable && item.refusal.is_none());
+}
+
+#[test]
+fn a_locked_thread_is_for_moderators() {
+    let locked = json!({"parent_id": "10", "thread_metadata": {"locked": true}});
+    let place = |rights: u64| {
+        let parent = text("10", json!([overwrite(MODS, 0, rights, 0)]));
+        let chat = store_with(vec![parent], vec![channel("30", 11, locked.clone())]);
+        chat.channel("30").unwrap().refusal
+    };
+    let write = super::permissions::SEND_MESSAGES_IN_THREADS;
+    assert_eq!(place(0), Some(Refusal::Permission));
+    assert_eq!(place(write), Some(Refusal::Locked));
+    assert_eq!(place(write | MANAGE_THREADS), None);
 }

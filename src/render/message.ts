@@ -355,8 +355,14 @@ class Renderer {
 
   #state(): Row[] {
     const { state, uploaded, timestamp, flags } = this.#message;
-    const { glyphs, now, retryHint } = this.#options;
+    const { glyphs, now, clock, retryHint, waitsUntil } = this.#options;
     if (state === "failed") {
+      if (waitsUntil !== null) {
+        const time = clockTime(waitsUntil, clock);
+        const waits = t("Waiting for the connection. It is sent by itself until {time}.", { time });
+        const line = [{ text: `${glyphs.waiting} ${waits}`, fg: "muted" as const }];
+        return wrap(line, this.#width).map((spans) => ({ spans }));
+      }
       const text = `${glyphs.warning} ${t("Not sent.")} ${retryHint}`;
       return wrap([{ text, fg: "error", bold: true }], this.#width).map((spans) => ({ spans }));
     }

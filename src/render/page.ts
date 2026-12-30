@@ -41,6 +41,8 @@ export interface MessageOptions {
   me: string | null;
   /** What to do about a message that was not sent. */
   retryHint: string;
+  /** Until when the message is sent by itself once that is possible; null if it is not. */
+  waitsUntil: number | null;
 }
 
 const INLINE_EMOJI = { cols: 2, rows: 1 };

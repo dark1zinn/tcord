@@ -14,7 +14,7 @@ import type { Notify } from "./errors.ts";
 import type { View } from "./view.ts";
 
 /** Discord's limit for one message. */
-const MAX_FILES = 10;
+export const MAX_FILES = 10;
 const SPOILER = "SPOILER_";
 /** Another window may still use what is younger. */
 const LEFT_BEHIND_MS = 24 * 60 * 60 * 1000;
@@ -194,11 +194,17 @@ export class Attachments {
     );
   }
 
+  /** Those of all drafts and of messages that are not sent yet. */
+  get #wanted(): OutgoingFile[] {
+    const { drafts, engine } = this.#options;
+    return [...drafts.files, ...engine.unsent().flatMap(({ files }) => files)];
+  }
+
   /** Delete pasted files that no draft has any more, such as after a crash. */
   async clean(): Promise<void> {
-    const { folder, drafts } = this.#options;
+    const { folder } = this.#options;
     const names = await readdir(folder).catch(() => []);
-    const kept = new Set(drafts.files.map(({ path }) => path));
+    const kept = new Set(this.#wanted.map(({ path }) => path));
     for (const path of names.map((name) => join(folder, name))) {
       const known = await stat(path).catch(() => null);
       const isOld = known !== null && Date.now() - known.mtimeMs > LEFT_BEHIND_MS;
@@ -210,7 +216,7 @@ export class Attachments {
   async close(): Promise<void> {
     const { drafts } = this.#options;
     if (drafts.isKept) return;
-    const made = drafts.files.filter(({ temporary }) => temporary);
+    const made = this.#wanted.filter(({ temporary }) => temporary);
     await Promise.all(made.map(({ path }) => rm(path, { force: true })));
   }
 

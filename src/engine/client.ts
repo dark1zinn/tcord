@@ -14,6 +14,7 @@ import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
+import type { Unsent } from "./generated/Unsent.ts";
 import type { User } from "./generated/User.ts";
 import { native, type NativeEngine } from "./native.ts";
 import { EngineError, type EnginePort, type PreparedImage } from "./port.ts";
@@ -235,6 +236,10 @@ class Client implements EnginePort {
 
   clipboard(picture: string): Promise<Clipboard> {
     return this.#ask(() => this.#native.clipboard(picture));
+  }
+
+  unsent(): Unsent[] {
+    return this.#read(() => this.#native.unsent());
   }
 
   retry(nonce: string): Promise<void> {

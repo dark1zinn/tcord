@@ -279,6 +279,7 @@ export class Messages {
       cell: pictures.cell,
       broken: pictures.broken,
       reveal: false,
+      waitsUntil: null,
       me: this.#host.session.connection.auth.user?.id ?? null,
       retryHint: t("{retry} tries again, {discard} discards it.", {
         retry: key("message.retry"),
@@ -295,10 +296,11 @@ export class Messages {
     // "5 minutes ago" changes without anybody doing something.
     const minute = content.includes("<t:") ? Math.floor(options.now / 60_000) : 0;
     const isOpen = poll !== null && !isOver(poll, options.now);
-    const key = `${base} ${grouped} ${reveal} ${isLate} ${minute} ${isOpen}`;
+    const waitsUntil = state === "failed" ? this.#host.session.outbox.waitsUntil(message.id) : null;
+    const key = `${base} ${grouped} ${reveal} ${isLate} ${minute} ${isOpen} ${waitsUntil}`;
     const known = this.#cache.get(message);
     if (known?.key === key) return known.rows;
-    const rows = renderMessage(message, grouped, { ...options, reveal });
+    const rows = renderMessage(message, grouped, { ...options, reveal, waitsUntil });
     this.#cache.set(message, { key, rows });
     return rows;
   }

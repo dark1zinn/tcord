@@ -18,6 +18,8 @@ const NAMES: Record<SettingKey, string> = {
   "general.language": msg("Language"),
   "general.remember_session": msg("Remember me on this device"),
   "general.save_drafts": msg("Keep unsent messages on disk"),
+  "general.resend": msg("Messages written while offline"),
+  "general.resend_minutes": msg("Send them only within (minutes)"),
   "appearance.theme": msg("Theme"),
   "appearance.icons": msg("Icons"),
   "appearance.time_format": msg("Time format"),
@@ -57,6 +59,8 @@ const VALUES: Record<string, string> = {
   off: msg("Off"),
   cozy: msg("Cozy"),
   compact: msg("Compact"),
+  automatic: msg("Send when online"),
+  manual: msg("Wait for me"),
   "24h": msg("24-hour"),
   "12h": msg("12-hour"),
   kitty: msg("Kitty graphics"),
@@ -76,6 +80,8 @@ const VALUES: Record<string, string> = {
 
 /** What needs an explanation. */
 const NOTES: Partial<Record<SettingKey, string>> = {
+  "general.resend": msg("Those that were not sent stay in the channel, and you can send them."),
+  "general.resend_minutes": msg("Older ones wait for you, so that nothing outdated is sent."),
   "general.save_drafts": msg("In a file that only you can read. Logging out deletes it."),
   "appearance.theme": msg("Automatic follows the background of your terminal."),
   "appearance.image_protocol": msg("`tcord doctor` says what your terminal can do."),

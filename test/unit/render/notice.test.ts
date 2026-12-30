@@ -13,6 +13,7 @@ const EVA = user({ id: "5", username: "eva" });
 const OPTIONS: MessageOptions = {
   width: 100,
   glyphs: GLYPHS.unicode,
+  waitsUntil: null,
   density: "cozy",
   timestamps: false,
   clock: "24h",

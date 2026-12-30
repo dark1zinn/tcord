@@ -1,10 +1,11 @@
 /** The text box. What it holds lives in the session's drafts, one for each channel. */
 import { t } from "../../core/i18n.ts";
 import { fromNumber, readable } from "../../core/color.ts";
+import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import { truncate, width } from "../../core/text.ts";
 import type { Color } from "../../render/line.ts";
-import { clockTime } from "../../render/time.ts";
-import { humanSize } from "../../render/files.ts";
+import { clockTime, dayLabel, sameDay } from "../../render/time.ts";
+import { duration, humanSize } from "../../render/files.ts";
 import type { Candidate } from "../../session/completer.ts";
 import type { DraftFile } from "../../session/drafts.ts";
 import { encode } from "../../session/marks.ts";
@@ -19,6 +20,7 @@ const MAX_ROWS = 10;
 const MAX_CANDIDATES = 8;
 const LIST_COLUMNS = 60;
 const MAX_FILE_ROWS = 4;
+const MAX_WAKE_MS = 60 * 60_000;
 const MAX_ROWS_LOW = 3;
 /** The length is shown from here on. */
 const COUNT_FROM = 1800;
@@ -267,8 +269,7 @@ export class Composer {
     canvas.box(box, focused, focused ? "accent" : "border");
     const inner = { x: rect.x + 2, y: y + 1, w: rect.w - 4, h: h - 2 };
     if (!this.isUsable) {
-      const text = t("You don't have permission to write here.");
-      canvas.text(inner.x, inner.y, truncate(text, inner.w), "muted");
+      canvas.text(inner.x, inner.y, truncate(this.#reasonFor(channel), inner.w), "muted");
       return;
     }
     const hint = truncate(t("Message {target}", { target: channelLabel(channel) }), inner.w);
@@ -278,10 +279,39 @@ export class Composer {
     });
     if (focused) this.#paintList(canvas, rect);
     const length = messageLength(encode(session.drafts.current(channel.id)));
+    let right = rect.x + rect.w - 2;
     if (length >= COUNT_FROM) {
       const text = ` ${length}/${MAX_MESSAGE} `;
       const color = length > MAX_MESSAGE ? "error" : "muted";
-      canvas.textRight(rect.x + rect.w - 2, y + h - 1, text, color, { bold: true });
+      right = canvas.textRight(right, y + h - 1, text, color, { bold: true });
     }
+    if (channel.slowmode > 0) this.#paintSlowmode(canvas, right, y + h - 1, channel);
+  }
+
+  /** Why the user cannot write. */
+  #reasonFor({ refusal, refusedUntil }: ChannelItem): string {
+    const { settings, session } = this.#host;
+    if (refusal === "locked") return t("This thread is locked.");
+    if (refusal !== "timedOut" || refusedUntil === null) {
+      return t("You don't have permission to write here.");
+    }
+    const now = Date.now();
+    if (refusedUntil > now) this.#host.wake(Math.min(refusedUntil - now + 1, MAX_WAKE_MS));
+    // Not while painting: it changes what is painted.
+    else queueMicrotask(() => session.recheck());
+    const time = clockTime(refusedUntil, settings.appearance.time_format);
+    const until = sameDay(refusedUntil, now) ? time : `${dayLabel(refusedUntil, now)} ${time}`;
+    return t("Timed out until {time}. You can still read.", { time: until });
+  }
+
+  /** How long to wait between two messages, or until the next one. */
+  #paintSlowmode(canvas: Canvas, right: number, y: number, channel: ChannelItem): void {
+    const left = (channel.nextMessageAt ?? 0) - Date.now();
+    if (left > 0) this.#host.wake(left % 1000 || 1000);
+    const text =
+      left > 0
+        ? t("slow mode, again in {time}", { time: duration(Math.ceil(left / 1000)) })
+        : t("slow mode {time}", { time: duration(channel.slowmode) });
+    canvas.textRight(right, y, ` ${text} `, left > 0 ? "mention" : "muted");
   }
 }

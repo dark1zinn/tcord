@@ -111,6 +111,8 @@ export class App implements ScreenApp, Host {
   /** When something on screen changes by itself. */
   #wakeAt = Infinity;
   #quitting = false;
+  /** Whether to quit although a message would be lost. */
+  #lastQuestion: Layer | null = null;
   #saving: Promise<void> = Promise.resolve();
 
   constructor(options: AppOptions) {
@@ -127,6 +129,7 @@ export class App implements ScreenApp, Host {
       files: paths.files,
       state: textFile(paths.state),
       saveDrafts: settings.general.save_drafts,
+      resend: () => settings.general,
       remember: settings.general.remember_session,
       notify: (text, level) => this.notify(text, level),
       alert: (alerts) => void this.#alert(alerts),
@@ -153,8 +156,20 @@ export class App implements ScreenApp, Host {
 
   quit(): void {
     if (this.#quitting) return;
-    this.#quitting = true;
-    this.#options.quit();
+    const leave = (): void => {
+      this.#quitting = true;
+      this.#options.quit();
+    };
+    const { drafts, hasUnsent } = this.session;
+    // Usually they are drafts the next time.
+    if (drafts.isKept || !hasUnsent || this.#top === this.#lastQuestion) return leave();
+    this.#lastQuestion = new Confirm(this, {
+      title: t("Quit?"),
+      text: t("A message was not sent, and the settings say not to keep it."),
+      yes: t("Quit"),
+      run: leave,
+    });
+    this.push(this.#lastQuestion);
   }
 
   // ----- settings ----------------------------------------------------------------------------
@@ -204,6 +219,10 @@ export class App implements ScreenApp, Host {
         break;
       case "general.language":
         useLanguage(this.settings.general.language, this.#options.env);
+        break;
+      case "general.resend":
+      case "general.resend_minutes":
+        this.session.outbox.policyChanged();
         break;
       case "general.save_drafts":
         void this.session.drafts.enable(value === true);

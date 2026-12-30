@@ -16,6 +16,7 @@ import type { Mentionable } from "../../src/engine/generated/Mentionable.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
+import type { Unsent } from "../../src/engine/generated/Unsent.ts";
 import type { User } from "../../src/engine/generated/User.ts";
 import { EngineError, type EnginePort, type PreparedImage } from "../../src/engine/port.ts";
 import { attachment, channel, message, user } from "./build.ts";
@@ -87,12 +88,14 @@ export class FakeEngine implements EnginePort, world.World {
   /** Members that were looked for. */
   readonly #found: User[] = [];
   failReactions = false;
+  /** Discord is out of reach. */
+  offline = false;
   /** Null when there is no desktop. */
   clipboardHolds: Clipboard | null = null;
   #holdUploads = false;
   #upload: PromiseWithResolvers<void> | null = null;
-  /** Temporary files of messages that are not sent yet. */
-  readonly #made = new Map<string, string[]>();
+  /** By the nonce of their message. */
+  readonly #files = new Map<string, OutgoingFile[]>();
   /** What the desktop would show. */
   readonly notified: { key: string; title: string; body: string }[] = [];
   noDesktop = false;
@@ -180,6 +183,12 @@ export class FakeEngine implements EnginePort, world.World {
     this.#failNextLoad = true;
   }
 
+  /** The same session goes on. */
+  reconnect(): void {
+    this.offline = false;
+    this.#emit({ type: "connection", status: "connected", retryIn: null });
+  }
+
   /** The connection drops. */
   drop(retryIn: number): void {
     this.#emit({ type: "connection", status: "reconnecting", retryIn });
@@ -198,6 +207,12 @@ export class FakeEngine implements EnginePort, world.World {
   /** The state of the login changes by itself, as it does for QR codes. */
   progress(fields: Partial<AuthSnapshot>): void {
     this.#setAuth(fields);
+  }
+
+  /** Something about a channel is different now. */
+  change(channelId: string, fields: Partial<ChannelItem>): void {
+    Object.assign(this.#channels.get(channelId) ?? {}, fields);
+    this.#emit({ type: "unread", channelIds: [channelId] });
   }
 
   /** Discord no longer accepts the login. */
@@ -232,6 +247,7 @@ export class FakeEngine implements EnginePort, world.World {
     if (this.#isClosed) throw fail("cancelled");
     const answer = this.#hanging ? new Promise<void>(() => {}) : Bun.sleep(1);
     await Promise.race([answer, this.#closed.promise]);
+    if (this.offline) throw fail("network");
   }
 
   async #signedIn(): Promise<void> {
@@ -621,13 +637,19 @@ export class FakeEngine implements EnginePort, world.World {
       if (!(await file.exists())) throw fail("file");
       attachments.push(attachment(name, { url: "", size: file.size }));
     }
-    this.#made.set(
-      nonce,
-      files.filter(({ temporary }) => temporary).map(({ path }) => path),
-    );
+    this.#files.set(nonce, [...files]);
     const kind = referenced ? 19 : 0;
-    const fields = { nonce, attachments, referenced: referenced ?? null, kind };
+    const timestamp = Date.now();
+    const fields = { nonce, attachments, timestamp, referenced: referenced ?? null, kind };
     await this.#deliver(message(nonce, channelId, ME, content, fields));
+  }
+
+  unsent(): Unsent[] {
+    return [...this.#histories.values()]
+      .flatMap(({ messages }) => messages)
+      .filter(({ state }) => state !== "sent")
+      .sort(byId)
+      .map((message) => ({ message, files: this.#files.get(message.id) ?? [] }));
   }
 
   async #deliver(outgoing: ChatMessage): Promise<void> {
@@ -681,7 +703,8 @@ export class FakeEngine implements EnginePort, world.World {
   }
 
   async #deleteMade(nonce: string): Promise<void> {
-    await Promise.all((this.#made.get(nonce) ?? []).map((path) => rm(path, { force: true })));
+    const made = (this.#files.get(nonce) ?? []).filter(({ temporary }) => temporary);
+    await Promise.all(made.map(({ path }) => rm(path, { force: true })));
   }
 
   holdUploads(): void {

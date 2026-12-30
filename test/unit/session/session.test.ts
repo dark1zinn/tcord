@@ -28,6 +28,7 @@ function start(options: Partial<SessionOptions> = {}): void {
     state,
     files: join(tmpdir(), "tcord-session-files"),
     saveDrafts: true,
+    resend: () => ({ resend: "automatic", resend_minutes: 10 }),
     remember: true,
     notify: (text) => notices.push(text),
     alert: () => {},

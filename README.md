@@ -50,6 +50,10 @@ hover a message to react or reply. [docs/keymaps.md](docs/keymaps.md) has the de
 `Ctrl+O` attaches files, `Ctrl+V` a picture from the clipboard, and a file can be dropped on the terminal.
 They are uploaded when you send the message. If that fails, neither the text nor the files are lost.
 
+What you write without a connection is sent once it is back, in order. After 10 minutes Tcord no longer
+does that by itself, and the message waits for you. The settings change the time, or leave every
+message to you. When Tcord ends, whatever was not sent is in the text box the next time.
+
 Mentions and direct messages raise a notification on your desktop, with the sender and the text of the
 message. The settings can hide the text, ring the terminal's bell instead, or turn both off. Tcord
 respects the mutes of your account: [docs/notifications.md](docs/notifications.md) says what counts

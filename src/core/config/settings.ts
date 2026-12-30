@@ -41,6 +41,8 @@ export const SETTINGS = {
     language: choice("auto", ["auto", "en", "pt_BR", "es"]),
     remember_session: flag(true),
     save_drafts: flag(true),
+    resend: choice("automatic", ["automatic", "manual"]),
+    resend_minutes: { kind: "range", initial: 10, min: 1, max: 1440 } as Range,
   },
   appearance: {
     theme: choice("auto", ["auto", ...THEME_NAMES]),

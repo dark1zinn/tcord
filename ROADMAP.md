@@ -40,7 +40,7 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Full mouse support, which can be turned off
 - [x] Completion of people, roles, channels and emoji
 - [x] Uploads, also of pictures from the clipboard
-- [ ] Slow mode and permissions in the text box, and sending after being offline
+- [x] Slow mode and permissions in the text box, and sending after being offline
 
 ## Next
 
