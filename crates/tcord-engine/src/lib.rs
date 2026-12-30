@@ -3,6 +3,7 @@
 
 pub mod auth;
 pub mod chat;
+mod clipboard;
 pub mod error;
 pub mod gateway;
 pub mod identity;
@@ -19,6 +20,7 @@ pub use auth::{
     MemoryStore, MfaMethod, QrUser,
 };
 pub use chat::{Change, Chat};
+pub use clipboard::{Clipboard, read_clipboard};
 pub use error::{EngineError, ErrorCode, ErrorReport, Result};
 pub use media::{HostPolicy, ImageFrame, ImageRequest, PreparedImage};
 pub use model::{
@@ -26,5 +28,8 @@ pub use model::{
     PermissionOverwrite, Role, Sticker, ThreadMetadata, Timestamp, User,
 };
 pub use notify::Notifier;
-pub use rest::{DiscordHttp, MAX_MESSAGE_CHARS, ThreadPage, generate_nonce};
+pub use rest::{
+    DiscordHttp, MAX_FILES, MAX_MESSAGE_CHARS, OutgoingFile, ThreadPage, UploadedFile,
+    generate_nonce,
+};
 pub use session::{Session, SessionConfig};

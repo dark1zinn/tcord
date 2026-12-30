@@ -6,6 +6,8 @@ export interface Paths {
   settings: string;
   /** Unsent texts. Private, and deleted on logout. */
   drafts: string;
+  /** Pictures and texts that were pasted, until they are sent. */
+  files: string;
   /** What to open again, such as the last channel. */
   state: string;
   /** Exists once the user has read about the risk for the account. */
@@ -35,6 +37,7 @@ export function resolvePaths(
   return {
     settings: join(env.TCORD_CONFIG_DIR || config, "settings.toml"),
     drafts: join(state, "drafts.json"),
+    files: join(state, "files"),
     state: join(state, "state.json"),
     riskSeen: join(state, "risk-notice-read"),
     log: join(state, "log", "tcord.log"),

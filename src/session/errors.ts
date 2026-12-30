@@ -39,6 +39,8 @@ export function describeError(error: unknown): string | null {
       return t("That no longer exists.");
     case "credentialStore":
       return t("The system keyring is unavailable.");
+    case "file":
+      return t("A file can't be read. It may have been moved or deleted.");
     default:
       return t("Something went wrong: {message}", { message: error.message });
   }

@@ -35,7 +35,8 @@ export interface NativeEngine {
   loadHistory(channelId: string, older: boolean): Promise<void>;
   loadMentions(older: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<Json>;
-  send(channelId: string, content: string, replyTo: string | null): Promise<void>;
+  send(channelId: string, content: string, replyTo: string | null, files: string): Promise<void>;
+  clipboard(picture: string): Promise<Json>;
   retry(nonce: string): Promise<void>;
   discard(nonce: string): void;
   edit(channelId: string, messageId: string, content: string): Promise<void>;

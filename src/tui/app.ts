@@ -124,6 +124,7 @@ export class App implements ScreenApp, Host {
     this.session = new Session({
       engine,
       drafts: textFile(paths.drafts),
+      files: paths.files,
       state: textFile(paths.state),
       saveDrafts: settings.general.save_drafts,
       remember: settings.general.remember_session,

@@ -78,6 +78,33 @@ test("people are found by name while writing", async () => {
   await tcord.until("the message", () => discord.sent.at(-1) === "<@4> ");
 }, 20_000);
 
+test("files are sent with a message, and nothing before that", async () => {
+  await using tcord = await start({ cols: 130, rows: 30 });
+  await tcord.shows("Workshop");
+  await tcord.press("Alt+S", "Down", "Enter", "Enter");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.write("i");
+  await tcord.shows("Enter send");
+  const contents = "0123456789".repeat(30_000);
+  await Bun.write(join(home, "notes.txt"), contents);
+  await tcord.press("Ctrl+O");
+  await tcord.shows("notes.txt");
+  tcord.write("notes");
+  await tcord.press("Enter");
+  await tcord.shows("▤ notes.txt  293.0 KB");
+  // A dropped file arrives as its path.
+  tcord.paste(join(home, "notes.txt"));
+  await tcord.shows("Attach the file");
+  await tcord.press("Enter");
+  await tcord.until("two files", () => tcord.text.split("▤ notes.txt").length === 3);
+  tcord.write("both");
+  await tcord.shows("┃ both");
+  expect(discord.requests.filter((request) => request.includes("attachments"))).toEqual([]);
+  await tcord.press("Enter");
+  await tcord.until("the message", () => discord.sent.at(-1) === "both");
+  expect([...discord.stored.values()]).toEqual([contents, contents]);
+}, 20_000);
+
 test("the mouse, and windows of another size", async () => {
   await using tcord = await start({ cols: 130, rows: 30 });
   await tcord.shows("Workshop");

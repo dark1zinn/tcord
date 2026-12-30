@@ -7,6 +7,7 @@ import type { Emoji } from "../engine/generated/Emoji.ts";
 import type { EmojiGroup } from "../engine/generated/EmojiGroup.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { type Alert, Alerts } from "./alerts.ts";
+import { Attachments } from "./attachments.ts";
 import { Completer } from "./completer.ts";
 import { Connection } from "./connection.ts";
 import { Drafts, type TextStore } from "./drafts.ts";
@@ -19,6 +20,8 @@ import { View } from "./view.ts";
 export interface SessionOptions {
   engine: EnginePort;
   drafts: TextStore;
+  /** The folder for pasted pictures and texts. */
+  files: string;
   /** The channel to open again next time. */
   state: TextStore;
   saveDrafts: boolean;
@@ -60,6 +63,7 @@ export class Session {
   readonly view: View;
   readonly drafts: Drafts;
   readonly completer: Completer;
+  readonly attachments: Attachments;
   readonly #memory: Memory;
   readonly #places = new Places();
   readonly #alerts: Alerts;
@@ -101,6 +105,14 @@ export class Session {
       used: (emoji) => this.#memory.used(emoji),
       changed,
     });
+    this.attachments = new Attachments({
+      engine,
+      view: this.view,
+      drafts: this.drafts,
+      folder: options.files,
+      notify,
+      changed,
+    });
     this.#alerts = new Alerts((alerts) => {
       const unseen = alerts.filter(({ channel }) => !this.#isWatched(channel.id));
       if (unseen.length > 0) options.alert(unseen);
@@ -122,7 +134,7 @@ export class Session {
     this.#alerts.clear();
     this.#unsubscribe();
     this.#engine.close();
-    await this.drafts.flush();
+    await Promise.all([this.drafts.flush(), this.attachments.close()]);
   }
 
   #apply(change: Change): void {
@@ -167,7 +179,10 @@ export class Session {
     this.connection.update(this.#engine.auth());
     const me = this.#engine.me();
     if (!me) return;
-    void this.drafts.load(me.id).then(() => this.#options.changed());
+    void this.drafts.load(me.id).then(() => {
+      this.#options.changed();
+      this.attachments.clean().catch(this.#log("clean files"));
+    });
     if (!this.#reopened) void this.#recall(me.id);
     const open = this.view.channel;
     if (open) {
@@ -427,7 +442,8 @@ export class Session {
     const { channel } = this.view;
     if (!channel) return "empty";
     const text = encode(this.drafts.current(channel.id));
-    if (!text.trim()) return "empty";
+    const files = this.drafts.edit(channel.id) ? [] : this.drafts.draft(channel.id).files;
+    if (!text.trim() && files.length === 0) return "empty";
     if (messageLength(text) > MAX_MESSAGE) return "tooLong";
     if (this.drafts.edit(channel.id)) return null;
     if (/^\/[\w-]+(\s|$)/.test(text)) return "command";
@@ -444,11 +460,12 @@ export class Session {
 
   async #send(channelId: string): Promise<void> {
     const draft = this.drafts.draft(channelId);
-    const text = encode(draft);
+    const text = draft.text.trim() ? encode(draft) : "";
+    const files = draft.files.map(({ path, name, temporary }) => ({ path, name, temporary }));
     this.drafts.sent(channelId);
     this.#typingSent.delete(channelId);
     try {
-      await this.#engine.send(channelId, text, draft.reply?.messageId);
+      await this.#engine.send(channelId, text, draft.reply?.messageId, files);
     } catch (error) {
       // Usually the message stays in the history, marked as failed. If it never got there, for
       // example because the message replied to is gone, the text goes back into the box.
@@ -475,7 +492,7 @@ export class Session {
     } catch (error) {
       if (this.drafts.edit(channelId)) {
         // Another edit began: keep this text as part of the draft.
-        this.drafts.restore(channelId, { ...edit, reply: null });
+        this.drafts.restore(channelId, { ...edit, reply: null, files: [] });
       } else this.drafts.startEdit(channelId, edit.messageId, edit.original, edit);
       this.#tell(error);
       this.#options.changed();
@@ -526,12 +543,12 @@ export class Session {
     this.#engine.retry(message.id).catch((error: unknown) => this.#tell(error));
   }
 
-  /** Delete a message, or drop one that was not sent. */
+  /** Delete a message, or drop one that was not sent. An upload that runs stops first. */
   remove(message: ChatMessage): void {
     if (this.drafts.edit(message.channelId)?.messageId === message.id) {
       this.drafts.endEdit(message.channelId);
     }
-    if (message.state === "failed") this.#engine.discard(message.id);
+    if (message.state !== "sent") this.#engine.discard(message.id);
     else {
       this.#engine
         .delete(message.channelId, message.id)
@@ -540,7 +557,9 @@ export class Session {
   }
 
   async logout(): Promise<void> {
-    await Promise.all([this.drafts.clear(), this.#memory.clear()]).catch(this.#log("logout"));
+    await Promise.all([this.drafts.clear(), this.#memory.clear(), this.attachments.clear()]).catch(
+      this.#log("logout"),
+    );
     await this.connection.logout();
   }
 }

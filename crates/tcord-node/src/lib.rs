@@ -15,7 +15,10 @@ use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 use tcord_engine::chat::{ChatStore, to_json};
 use tcord_engine::model::Emoji;
-use tcord_engine::{Chat, EngineError, ImageRequest, MfaMethod, Notifier, Session, SessionConfig};
+use tcord_engine::{
+    Chat, EngineError, ImageRequest, MfaMethod, Notifier, OutgoingFile, Session, SessionConfig,
+    read_clipboard,
+};
 use tokio_util::sync::CancellationToken;
 use tracing::level_filters::LevelFilter;
 
@@ -336,8 +339,22 @@ impl Engine {
         channel_id: String,
         content: String,
         reply_to: Option<String>,
+        files: String,
     ) -> napi::Result<()> {
-        self.run(self.chat.send(&channel_id, &content, reply_to.as_deref()))
+        self.run(async {
+            let files: Vec<OutgoingFile> = serde_json::from_str(&files)
+                .map_err(|error| EngineError::InvalidInput(format!("files: {error}")))?;
+            self.chat
+                .send(&channel_id, &content, reply_to.as_deref(), files)
+                .await
+        })
+        .await
+    }
+
+    /// What the desktop's clipboard holds. A picture is written to `picture`.
+    #[napi]
+    pub async fn clipboard(&self, picture: String) -> napi::Result<Buffer> {
+        self.run(async { json(&read_clipboard(picture.into()).await?) })
             .await
     }
 

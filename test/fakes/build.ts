@@ -42,6 +42,8 @@ export const channel = (id: string, fields: Partial<ChannelItem>): ChannelItem =
   accessible: true,
   writable: true,
   reactable: true,
+  attachable: true,
+  maxFileSize: 10 * 1024 * 1024,
   ...fields,
 });
 
@@ -128,5 +130,6 @@ export const message = (
   thread: null,
   nonce: null,
   state: "sent",
+  uploaded: null,
   ...fields,
 });

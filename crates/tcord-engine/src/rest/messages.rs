@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use url::form_urlencoded;
 
 use super::array;
+use super::uploads::{MAX_FILES, UploadedFile};
 use crate::error::{EngineError, Result};
 use crate::model::{Emoji, Message, MessageReference};
 use crate::session::Session;
@@ -43,16 +44,17 @@ impl Session {
         Ok(messages)
     }
 
-    /// Send a text message. A missing `nonce` is generated; `enforce_nonce` makes a retry with
-    /// the same nonce idempotent.
+    /// Send a message; with files, the text may be empty. A missing `nonce` is generated;
+    /// `enforce_nonce` makes a retry with the same nonce idempotent.
     pub async fn send_message(
         &self,
         channel_id: &str,
         content: &str,
         reply_to: Option<MessageReference>,
         nonce: Option<String>,
+        files: &[UploadedFile],
     ) -> Result<Message> {
-        validate_content(content)?;
+        validate_message(content, files.len())?;
         let mut body = json!({
             "content": content,
             "nonce": nonce.unwrap_or_else(generate_nonce),
@@ -62,6 +64,16 @@ impl Session {
                 "replied_user": true,
             },
         });
+        if !files.is_empty() {
+            let refer = |(index, file): (usize, &UploadedFile)| {
+                json!({
+                    "id": index.to_string(),
+                    "filename": file.name,
+                    "uploaded_filename": file.uploaded_as,
+                })
+            };
+            body["attachments"] = files.iter().enumerate().map(refer).collect();
+        }
         if let Some(reference) = reply_to {
             body["message_reference"] = json!({
                 "message_id": reference.message_id,
@@ -224,6 +236,18 @@ impl Session {
 const MAX_ACKS: usize = 100;
 /// Discord's message length limit.
 pub const MAX_MESSAGE_CHARS: usize = 2000;
+
+pub(crate) fn validate_message(content: &str, files: usize) -> Result<()> {
+    if files > MAX_FILES {
+        return Err(EngineError::InvalidInput(format!(
+            "a message can have at most {MAX_FILES} files"
+        )));
+    }
+    if files > 0 && content.is_empty() {
+        return Ok(());
+    }
+    validate_content(content)
+}
 
 pub(crate) fn validate_content(content: &str) -> Result<()> {
     if content.trim().is_empty() {

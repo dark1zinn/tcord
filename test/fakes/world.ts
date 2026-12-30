@@ -27,6 +27,8 @@ export interface World {
   friendTypes(channelId: string): void;
   /** Refuse the next message sent with HTTP 500. */
   failNextSend(): void;
+  /** Accept no more than a part of the next files, and wait. */
+  holdUploads(): void;
   /** Stop answering requests. */
   hang(): void;
 }

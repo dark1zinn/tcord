@@ -46,6 +46,8 @@ pub struct ChatMessage {
     #[cfg_attr(test, ts(flatten))]
     pub message: Message,
     pub state: SendState,
+    /// How much of its files is on its way, in percent. Only while it is pending.
+    pub uploaded: Option<u8>,
     /// Nickname, display name or username.
     pub author_name: String,
     /// RGB colour of the author's highest coloured role.
@@ -117,6 +119,11 @@ pub struct ChannelItem {
     pub writable: bool,
     /// Whether the signed-in user may react with something new to its messages.
     pub reactable: bool,
+    /// Whether the signed-in user may send files there.
+    pub attachable: bool,
+    /// The most bytes a file may have there.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub max_file_size: u64,
 }
 
 /// The emoji of one server that the user may use somewhere.

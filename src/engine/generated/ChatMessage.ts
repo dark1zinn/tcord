@@ -18,6 +18,10 @@ import type { User } from "./User";
 
 export type ChatMessage = { state: SendState, 
 /**
+ * How much of its files is on its way, in percent. Only while it is pending.
+ */
+uploaded: number | null, 
+/**
  * Nickname, display name or username.
  */
 authorName: string, 

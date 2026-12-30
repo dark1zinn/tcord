@@ -27,6 +27,7 @@ test("paths follow the system", () => {
   expect(linux).toEqual({
     settings: "/home/me/.config/tcord/settings.toml",
     drafts: "/home/me/.local/state/tcord/drafts.json",
+    files: "/home/me/.local/state/tcord/files",
     state: "/home/me/.local/state/tcord/state.json",
     riskSeen: "/home/me/.local/state/tcord/risk-notice-read",
     log: "/home/me/.local/state/tcord/log/tcord.log",

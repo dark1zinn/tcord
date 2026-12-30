@@ -168,6 +168,11 @@ export class TestApp implements AsyncDisposable {
     return found;
   }
 
+  paste(text: string): void {
+    void this.text;
+    this.app.paste(text);
+  }
+
   press(...keys: Key[]): void {
     for (const key of keys) {
       // People press keys for what they see.

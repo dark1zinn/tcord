@@ -37,6 +37,7 @@ export const KEYS = {
   "Ctrl+D": "\x04",
   "Ctrl+J": "\n",
   "Ctrl+K": "\x0b",
+  "Ctrl+O": "\x0f",
   "Ctrl+P": "\x10",
   "Ctrl+Q": "\x11",
 } as const;

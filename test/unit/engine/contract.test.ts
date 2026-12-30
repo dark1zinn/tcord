@@ -1,5 +1,9 @@
 /** What the app may expect of an engine. Runs against the fake and against Rust with a local Discord. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openEngine } from "../../../src/engine/client.ts";
 import type { Change } from "../../../src/engine/generated/Change.ts";
 import type { ErrorCode } from "../../../src/engine/generated/ErrorCode.ts";
@@ -104,6 +108,71 @@ describe.each(engines)("%s engine", (_, start) => {
     await until("the login change", () =>
       changes.some((change) => change.type === "auth" && change.snapshot.kind === "authenticated"),
     );
+  });
+
+  describe("files", () => {
+    let folder: string;
+    const contents = "what is in the file";
+    const file = (name: string, temporary = false) => ({
+      path: join(folder, name),
+      name,
+      temporary,
+    });
+    const last = () => engine.history(QUIET).messages.at(-1);
+    const files = () => last()?.attachments.map(({ filename, size }) => [filename, size]);
+
+    beforeEach(async () => {
+      folder = await mkdtemp(join(tmpdir(), "tcord-files-"));
+      await Bun.write(join(folder, "one.txt"), contents);
+      await Bun.write(join(folder, "two.txt"), "2");
+      await signIn();
+      await engine.loadHistory(QUIET);
+    });
+    afterEach(() => rm(folder, { recursive: true }));
+
+    test("are sent with a message or alone, and only what Tcord made is deleted", async () => {
+      const both = [file("one.txt"), file("two.txt", true)];
+      await engine.send(QUIET, "look", undefined, both);
+      expect(last()).toMatchObject({ content: "look", state: "sent", uploaded: null });
+      expect(files()).toEqual([
+        ["one.txt", contents.length],
+        ["two.txt", 1],
+      ]);
+      expect(await Bun.file(both[0]!.path).exists()).toBe(true);
+      await until("no copy", () => !existsSync(both[1]!.path));
+      await engine.send(QUIET, "", undefined, [file("one.txt")]);
+      expect(last()).toMatchObject({ content: "", state: "sent" });
+    });
+
+    test("that are not there stop the message before it shows up", async () => {
+      const sending = engine.send(QUIET, "precious", undefined, [file("three.txt")]);
+      expect(await failure(sending)).toBe("file");
+      expect(texts(QUIET)).toEqual([]);
+    });
+
+    test("stay with a message that failed, for another try", async () => {
+      discord.failNextSend();
+      const sending = engine.send(QUIET, "precious", undefined, [file("one.txt", true)]);
+      expect(await failure(sending)).toBe("http");
+      expect(last()).toMatchObject({ content: "precious", state: "failed", uploaded: null });
+      expect(files()).toEqual([["one.txt", contents.length]]);
+      await engine.retry(last()!.id);
+      expect(last()).toMatchObject({ content: "precious", state: "sent" });
+      expect(files()).toEqual([["one.txt", contents.length]]);
+    });
+
+    test("stop on request, and the message is not lost", async () => {
+      discord.holdUploads();
+      const sending = engine.send(QUIET, "too large", undefined, [file("one.txt")]);
+      const stopped = failure(sending);
+      await until("a pending message", () => last()?.uploaded != null);
+      engine.discard(last()!.id);
+      expect(await stopped).toBe("cancelled");
+      expect(last()).toMatchObject({ content: "too large", state: "failed", uploaded: null });
+      await engine.retry(last()!.id);
+      expect(last()?.state).toBe("sent");
+      expect(files()).toEqual([["one.txt", contents.length]]);
+    });
   });
 
   test("people are found by name, also those nobody saw yet", async () => {
@@ -452,4 +521,28 @@ describe.each(engines)("%s engine", (_, start) => {
     await until("the second listener", () => second > 0);
     expect(first).toBe(0);
   });
+});
+
+test("Rust sends a file once, although the message needs two tries", async () => {
+  const discord = new FakeDiscord();
+  const folder = await mkdtemp(join(tmpdir(), "tcord-files-"));
+  const { apiBase, gatewayUrl } = discord;
+  const engine = openEngine({ apiBase, gatewayUrl, memoryStore: true });
+  try {
+    const path = join(folder, "large.txt");
+    const contents = "0123456789".repeat(50_000);
+    await Bun.write(path, contents);
+    await engine.loginPassword(LOGIN.login, LOGIN.password);
+    await engine.connect();
+    await engine.loadHistory(QUIET);
+    discord.failNextSend();
+    const files = [{ path, name: "large.txt", temporary: false }];
+    await engine.send(QUIET, "", undefined, files).catch(() => {});
+    await engine.retry(engine.history(QUIET).messages.at(-1)!.id);
+    expect([...discord.stored.values()]).toEqual([contents]);
+  } finally {
+    engine.close();
+    await discord.stop();
+    await rm(folder, { recursive: true });
+  }
 });

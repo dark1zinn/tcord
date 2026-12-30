@@ -47,7 +47,15 @@ writable: boolean,
 /**
  * Whether the signed-in user may react with something new to its messages.
  */
-reactable: boolean, id: string, kind: ChannelKind, name: string | null, guildId: string | null, position: number, parentId: string | null, lastMessageId: string | null, topic: string | null, recipients: Array<User>, ownerId: string | null, threadMetadata: ThreadMetadata | null, messageCount: number | null, 
+reactable: boolean, 
+/**
+ * Whether the signed-in user may send files there.
+ */
+attachable: boolean, 
+/**
+ * The most bytes a file may have there.
+ */
+maxFileSize: number, id: string, kind: ChannelKind, name: string | null, guildId: string | null, position: number, parentId: string | null, lastMessageId: string | null, topic: string | null, recipients: Array<User>, ownerId: string | null, threadMetadata: ThreadMetadata | null, messageCount: number | null, 
 /**
  * Whether the signed-in user is a member of this thread.
  */

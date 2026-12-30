@@ -652,6 +652,7 @@ describe("writing", () => {
   test("a paste goes into the box and is never sent by itself", async () => {
     await using tcord = await inGeneral();
     tcord.app.paste("line\n".repeat(200));
+    tcord.click("Insert the text");
     expect(tcord.app.session.drafts.current(GENERAL).text).toBe("line\n".repeat(200));
     expect(tcord.app.session.view.history.messages.at(-1)?.content).toBe(newest);
   });
@@ -659,6 +660,7 @@ describe("writing", () => {
   test("long, slash and everyone messages are not sent just like that", async () => {
     await using tcord = await inGeneral();
     tcord.app.paste("x".repeat(2001));
+    tcord.click("Insert the text");
     expect(tcord.text).toContain("2001/2000");
     tcord.press("enter");
     expect(tcord.text).toContain("Messages can be at most 2000 characters.");

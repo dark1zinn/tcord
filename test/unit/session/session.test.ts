@@ -1,5 +1,7 @@
 /** The app's behaviour with the fake engine and no screen: above all, that text is never lost. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { TextStore } from "../../../src/session/drafts.ts";
 import { Session, type SessionOptions } from "../../../src/session/session.ts";
 import { FakeEngine } from "../../fakes/engine.ts";
@@ -24,6 +26,7 @@ function start(options: Partial<SessionOptions> = {}): void {
     engine,
     drafts,
     state,
+    files: join(tmpdir(), "tcord-session-files"),
     saveDrafts: true,
     remember: true,
     notify: (text) => notices.push(text),

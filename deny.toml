@@ -1,5 +1,11 @@
 [graph]
 all-features = false
+# The systems scripts/build.ts builds for.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+]
 
 [advisories]
 ignore = []
