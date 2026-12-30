@@ -7,9 +7,11 @@ import type { Emoji } from "../engine/generated/Emoji.ts";
 import type { EmojiGroup } from "../engine/generated/EmojiGroup.ts";
 import { EngineError, type EnginePort } from "../engine/port.ts";
 import { type Alert, Alerts } from "./alerts.ts";
+import { Completer } from "./completer.ts";
 import { Connection } from "./connection.ts";
 import { Drafts, type TextStore } from "./drafts.ts";
 import { describeError, type Notify } from "./errors.ts";
+import { decode, encode } from "./marks.ts";
 import { Memory, sameEmoji } from "./memory.ts";
 import { inOrder, Places } from "./places.ts";
 import { View } from "./view.ts";
@@ -57,6 +59,7 @@ export class Session {
   readonly connection: Connection;
   readonly view: View;
   readonly drafts: Drafts;
+  readonly completer: Completer;
   readonly #memory: Memory;
   readonly #places = new Places();
   readonly #alerts: Alerts;
@@ -90,6 +93,14 @@ export class Session {
       options.log("drafts", error);
     });
     this.#memory = new Memory(options.state, (error) => options.log("state", error));
+    this.completer = new Completer({
+      engine,
+      view: this.view,
+      drafts: this.drafts,
+      recentEmoji: () => this.recentEmoji,
+      used: (emoji) => this.#memory.used(emoji),
+      changed,
+    });
     this.#alerts = new Alerts((alerts) => {
       const unseen = alerts.filter(({ channel }) => !this.#isWatched(channel.id));
       if (unseen.length > 0) options.alert(unseen);
@@ -107,6 +118,7 @@ export class Session {
   /** Save what is unsaved and end the connection. */
   async close(): Promise<void> {
     clearTimeout(this.#readTimer);
+    this.completer.forget();
     this.#alerts.clear();
     this.#unsubscribe();
     this.#engine.close();
@@ -151,6 +163,7 @@ export class Session {
 
   /** The engine has a fresh copy of everything. */
   #startOver(): void {
+    this.completer.forget();
     this.connection.update(this.#engine.auth());
     const me = this.#engine.me();
     if (!me) return;
@@ -413,7 +426,7 @@ export class Session {
   obstacle(): Obstacle | null {
     const { channel } = this.view;
     if (!channel) return "empty";
-    const { text } = this.drafts.current(channel.id);
+    const text = encode(this.drafts.current(channel.id));
     if (!text.trim()) return "empty";
     if (messageLength(text) > MAX_MESSAGE) return "tooLong";
     if (this.drafts.edit(channel.id)) return null;
@@ -431,16 +444,17 @@ export class Session {
 
   async #send(channelId: string): Promise<void> {
     const draft = this.drafts.draft(channelId);
+    const text = encode(draft);
     this.drafts.sent(channelId);
     this.#typingSent.delete(channelId);
     try {
-      await this.#engine.send(channelId, draft.text, draft.reply?.messageId);
+      await this.#engine.send(channelId, text, draft.reply?.messageId);
     } catch (error) {
       // Usually the message stays in the history, marked as failed. If it never got there, for
       // example because the message replied to is gone, the text goes back into the box.
       const kept = this.#engine
         .history(channelId)
-        .messages.some(({ state, content }) => state !== "sent" && content === draft.text);
+        .messages.some(({ state, content }) => state !== "sent" && content === text);
       if (!kept) {
         const gone = error instanceof EngineError && error.code === "notFound";
         this.drafts.restore(channelId, gone ? { ...draft, reply: null } : draft);
@@ -454,17 +468,23 @@ export class Session {
     const edit = this.drafts.edit(channelId);
     if (!edit) return;
     this.drafts.endEdit(channelId);
-    if (edit.text === edit.original) return;
+    const text = encode(edit);
+    if (text === edit.original) return;
     try {
-      await this.#engine.edit(channelId, edit.messageId, edit.text);
+      await this.#engine.edit(channelId, edit.messageId, text);
     } catch (error) {
       if (this.drafts.edit(channelId)) {
         // Another edit began: keep this text as part of the draft.
         this.drafts.restore(channelId, { ...edit, reply: null });
-      } else this.drafts.startEdit(channelId, edit.messageId, edit.original, edit.text);
+      } else this.drafts.startEdit(channelId, edit.messageId, edit.original, edit);
       this.#tell(error);
       this.#options.changed();
     }
+  }
+
+  /** Put a message into the text box to change it. */
+  edit({ channelId, id, content, names }: ChatMessage): void {
+    this.drafts.startEdit(channelId, id, content, decode(content, names));
   }
 
   isMine(message: ChatMessage): boolean {

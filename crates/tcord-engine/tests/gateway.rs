@@ -742,8 +742,13 @@ async fn threads_members_and_roles_are_dispatched() {
     }
     session.request_members("100".into(), vec!["2".into(), "3".into()]);
     match next_non_status(&session).await {
-        Some(GatewayEvent::Members { guild_id, members }) => {
+        Some(GatewayEvent::Members {
+            guild_id,
+            members,
+            users,
+        }) => {
             assert_eq!(guild_id, "100");
+            assert_eq!(users.len(), 2);
             assert_eq!(members.len(), 2);
             assert_eq!(members[0].user_id, "2");
             assert_eq!(members[0].roles, ["7"]);

@@ -4,7 +4,10 @@ import { t } from "../core/i18n.ts";
 import { truncate } from "../core/text.ts";
 import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChannelKind } from "../engine/generated/ChannelKind.ts";
+import type { Emoji } from "../engine/generated/Emoji.ts";
+import * as cdn from "../render/cdn.ts";
 import type { Canvas, Rect } from "./canvas.ts";
+import type { Host } from "./layer.ts";
 
 /** The line on top of a pane; heavy and coloured for the one with the keyboard. */
 export function paintTitle(
@@ -54,6 +57,24 @@ export function scrollTo(top: number, cursor: number, count: number, height: num
   const lowest = cursor - height + 1 + margin;
   const wanted = Math.max(lowest, Math.min(top, cursor - margin));
   return Math.max(0, Math.min(wanted, count - height));
+}
+
+const PICTURE = { cols: 2, rows: 1 };
+
+/** Returns the cells it takes: always the same, so that names beside it stand in a column. */
+export function paintEmoji(
+  canvas: Canvas,
+  { pictures, settings }: Host,
+  x: number,
+  y: number,
+  { id, name, animated }: Emoji,
+): number {
+  if (id === null) canvas.text(x, y, name, "text");
+  else if (pictures.protocol === "kitty" && settings.appearance.show_images) {
+    const remote = cdn.emoji(id, animated, 2 * pictures.cell.width);
+    pictures.draw(canvas, { ...remote, ...PICTURE, fit: "contain" }, 0, x, y);
+  } else canvas.text(x, y, "::", "muted");
+  return PICTURE.cols;
 }
 
 export const isThread = (kind: ChannelKind): boolean =>

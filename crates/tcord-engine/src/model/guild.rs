@@ -13,6 +13,8 @@ pub struct Role {
     pub color: u32,
     pub position: i64,
     pub permissions: u64,
+    /// Everybody may mention it.
+    pub mentionable: bool,
 }
 
 #[derive(Deserialize)]
@@ -30,6 +32,8 @@ struct RawRole {
     position: i64,
     #[serde(default, deserialize_with = "de::bits")]
     permissions: u64,
+    #[serde(default, deserialize_with = "de::or_default")]
+    mentionable: bool,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +53,7 @@ impl From<RawRole> for Role {
                 .unwrap_or(raw.color),
             position: raw.position,
             permissions: raw.permissions,
+            mentionable: raw.mentionable,
         }
     }
 }

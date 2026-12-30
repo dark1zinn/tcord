@@ -976,6 +976,12 @@ msgstr "terminada"
 msgid "ends {time}"
 msgstr "termina {time}"
 
+msgid "everybody here"
+msgstr "todos aquí"
+
+msgid "everybody online"
+msgstr "todos los conectados"
+
 msgid "file"
 msgstr "archivo"
 
@@ -1029,6 +1035,9 @@ msgid "in {n} year"
 msgid_plural "in {n} years"
 msgstr[0] "dentro de {n} año"
 msgstr[1] "dentro de {n} años"
+
+msgid "insert"
+msgstr "insertar"
 
 msgid "log in"
 msgstr "iniciar sesión"
@@ -1115,6 +1124,9 @@ msgstr[1] "leer {n} canales no leídos"
 
 msgid "reply"
 msgstr "responder"
+
+msgid "role"
+msgstr "rol"
 
 msgid "run"
 msgstr "ejecutar"

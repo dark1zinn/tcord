@@ -238,6 +238,20 @@ impl Chat {
         });
     }
 
+    /// Ask Discord for the members of a channel's server whose name starts with `query`. They
+    /// arrive as [`Change::Members`]; then [`ChatStore::mentionables`] knows them.
+    pub fn find_members(&self, channel_id: &str, query: &str) {
+        let query = query.trim();
+        let guild_id = self
+            .read(|store| store.channel(channel_id))
+            .and_then(|item| item.channel.guild_id);
+        if let Some(guild_id) = guild_id
+            && !query.is_empty()
+        {
+            self.session().search_members(guild_id, query.to_owned());
+        }
+    }
+
     /// Say which channel is on screen. Its server's live events are asked for.
     pub fn open(&self, channel_id: Option<String>) {
         let guild_id = channel_id

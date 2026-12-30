@@ -303,7 +303,7 @@ describe("drafts", () => {
 
   test("an edit sets the draft aside, also across channels", async () => {
     type("draft");
-    session.drafts.startEdit(GENERAL, "5", "old text");
+    session.drafts.startEdit(GENERAL, "5", "old text", { text: "old text", marks: [] });
     type("new text");
     await open(QUIET);
     session.open(GENERAL);
@@ -324,7 +324,7 @@ describe("drafts", () => {
   test("they survive a restart, with the reply and the edit", async () => {
     session.drafts.reply(GENERAL, { messageId: "1000", author: "A Friend", preview: "message" });
     type("draft");
-    session.drafts.startEdit(GENERAL, "5", "old text");
+    session.drafts.startEdit(GENERAL, "5", "old text", { text: "old text", marks: [] });
     type("new text");
     await session.close();
     start();
@@ -427,7 +427,7 @@ describe("writing", () => {
     const mine = session.view.history.messages.at(-1)!;
     expect(session.isMine(mine)).toBe(true);
     type("draft");
-    session.drafts.startEdit(GENERAL, mine.id, mine.content);
+    session.edit(mine);
     type("hello!");
     session.submit();
     expect(typed()).toBe("draft");
@@ -435,7 +435,7 @@ describe("writing", () => {
   });
 
   test("an edit that fails comes back to be tried again", async () => {
-    session.drafts.startEdit(GENERAL, "404", "old");
+    session.drafts.startEdit(GENERAL, "404", "old", { text: "old", marks: [] });
     type("new");
     session.submit();
     await until("the notice", () => notices.length > 0);
@@ -460,7 +460,7 @@ describe("writing", () => {
     type("h");
     type("he");
     session.type("he", 1);
-    session.drafts.startEdit(GENERAL, "5", "old");
+    session.drafts.startEdit(GENERAL, "5", "old", { text: "old", marks: [] });
     type("older");
     expect(engine.calls.filter((call) => call.startsWith("typing"))).toEqual([`typing ${GENERAL}`]);
   });

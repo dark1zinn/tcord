@@ -9,6 +9,12 @@ last line of the screen shows the ones that matter right now.
 - Keys with `Ctrl`, `Alt` or `F` also work while you write.
 - `Space` shows a small menu of next keys. `Enter` on a message shows everything you can do with it.
 
+## Completion
+
+In the text box, `@` offers people and roles, `#` channels, and `:` with two letters emoji. `Up` and
+`Down` choose, `Enter` or `Tab` inserts, and `Esc` closes the list. The box shows names; Discord gets
+what they stand for.
+
 ## Mouse
 
 - A message under the mouse shows what you can do with it on its right: react, reply, edit, and more.

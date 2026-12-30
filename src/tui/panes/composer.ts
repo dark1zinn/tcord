@@ -1,15 +1,21 @@
 /** The text box. What it holds lives in the session's drafts, one for each channel. */
 import { t } from "../../core/i18n.ts";
-import { truncate } from "../../core/text.ts";
+import { fromNumber, readable } from "../../core/color.ts";
+import { truncate, width } from "../../core/text.ts";
+import type { Color } from "../../render/line.ts";
 import { clockTime } from "../../render/time.ts";
+import type { Candidate } from "../../session/completer.ts";
+import { encode } from "../../session/marks.ts";
 import { MAX_MESSAGE, messageLength } from "../../session/session.ts";
 import type { Canvas, Rect } from "../canvas.ts";
 import { TextInput } from "../input.ts";
 import type { Key } from "../keymap/keys.ts";
 import type { Host } from "../layer.ts";
-import { channelLabel } from "../parts.ts";
+import { channelIcon, channelLabel, paintEmoji, paintMarker, scrollTo } from "../parts.ts";
 
 const MAX_ROWS = 10;
+const MAX_CANDIDATES = 8;
+const LIST_COLUMNS = 60;
 const MAX_ROWS_LOW = 3;
 /** The length is shown from here on. */
 const COUNT_FROM = 1800;
@@ -18,6 +24,9 @@ export class Composer {
   readonly #host: Host;
   readonly #focus: () => void;
   readonly #input = new TextInput({ multiline: true });
+  /** The marked line of the list above the box. */
+  #cursor = 0;
+  #top = 0;
 
   constructor(host: Host, focus: () => void) {
     this.#host = host;
@@ -39,8 +48,9 @@ export class Composer {
     const { session } = this.#host;
     const { channel } = session.view;
     if (!channel) return;
-    const { text, cursor } = session.drafts.current(channel.id);
+    const { text, cursor, marks } = session.drafts.current(channel.id);
     if (text !== this.#input.text || cursor !== this.#input.cursor) this.#input.set(text, cursor);
+    this.#input.marks = marks;
   }
 
   get isEmpty(): boolean {
@@ -52,6 +62,109 @@ export class Composer {
     if (!this.isUsable) return;
     this.#sync();
     if (this.#input.key(key)) this.#save();
+    if (key === ":") this.#host.session.completer.closeEmoji();
+  }
+
+  // ----- the list above the box --------------------------------------------------------------
+
+  /** Whether something is offered for what stands before the cursor. */
+  get isChoosing(): boolean {
+    return this.#host.session.completer.candidates().length > 0;
+  }
+
+  /** Use a key for the list. Returns false when it is not open or the key means something else. */
+  choose(key: Key): boolean {
+    const { completer } = this.#host.session;
+    const all = completer.candidates();
+    if (all.length === 0) return false;
+    switch (key) {
+      case "enter":
+      case "tab": {
+        const chosen = all[Math.min(this.#cursor, all.length - 1)];
+        if (chosen) this.#accept(chosen);
+        return true;
+      }
+      case "up":
+      case "shift+tab":
+        this.#cursor = (this.#cursor + all.length - 1) % all.length;
+        return true;
+      case "down":
+        this.#cursor = (this.#cursor + 1) % all.length;
+        return true;
+      case "escape":
+        completer.dismiss();
+        return true;
+      default:
+        // What is typed now changes the list, so its best line is marked again.
+        this.#cursor = 0;
+        return false;
+    }
+  }
+
+  #accept(candidate: Candidate): void {
+    this.#host.session.completer.accept(candidate);
+    this.#cursor = 0;
+  }
+
+  /** Above `rect`, over the messages. */
+  #paintList(canvas: Canvas, rect: Rect): void {
+    const all = this.#host.session.completer.candidates();
+    const rows = Math.min(MAX_CANDIDATES, all.length, rect.y - canvas.area.y - 2);
+    if (rows < 1) return;
+    this.#cursor = Math.min(this.#cursor, all.length - 1);
+    this.#top = scrollTo(this.#top, this.#cursor, all.length, rows);
+    const box = {
+      x: rect.x,
+      y: rect.y - rows - 2,
+      w: Math.min(LIST_COLUMNS, rect.w),
+      h: rows + 2,
+    };
+    canvas.fill(box, "surface");
+    canvas.box(box, false, "border");
+    const move = (by: number): void => {
+      this.#cursor = Math.max(0, Math.min(all.length - 1, this.#cursor + by));
+    };
+    canvas.hit({ rect: box, click: () => {}, menu: () => {}, wheel: move });
+    all.slice(this.#top, this.#top + rows).forEach((candidate, index) => {
+      const row = { x: box.x + 1, y: box.y + 1 + index, w: box.w - 2, h: 1 };
+      const isMarked = this.#top + index === this.#cursor;
+      if (isMarked) paintMarker(canvas, row, true);
+      else canvas.hover(row);
+      this.#paintCandidate(canvas, row, candidate, isMarked);
+      canvas.hit({ rect: row, click: () => this.#accept(candidate) });
+    });
+  }
+
+  #paintCandidate(canvas: Canvas, row: Rect, candidate: Candidate, bold: boolean): void {
+    const { glyphs } = this.#host;
+    let x = row.x + 2;
+    let name: string;
+    let note = "";
+    let color: Color = "text";
+    switch (candidate.kind) {
+      case "mention": {
+        const { mention } = candidate;
+        name = `@${mention.name}`;
+        if (mention.color !== null) {
+          color = readable(fromNumber(mention.color), canvas.theme.surface);
+        }
+        if (mention.kind === "user") note = mention.username ?? "";
+        else if (mention.kind === "role") note = t("role");
+        else note = mention.id === "here" ? t("everybody online") : t("everybody here");
+        break;
+      }
+      case "channel":
+        name = `${channelIcon(candidate.channel, glyphs)} ${candidate.channel.title}`;
+        break;
+      case "emoji":
+        x += paintEmoji(canvas, this.#host, x, row.y, candidate.entry.emoji) + 1;
+        ({ name, note } = candidate.entry);
+        break;
+    }
+    const end = row.x + row.w - 1;
+    note = truncate(note, Math.floor(row.w / 2));
+    canvas.text(x, row.y, truncate(name, end - width(note) - 2 - x), color, { bold });
+    canvas.textRight(end, row.y, note, "muted");
   }
 
   paste(text: string): void {
@@ -120,7 +233,8 @@ export class Composer {
       this.#save();
       this.#focus();
     });
-    const length = messageLength(this.#input.text);
+    if (focused) this.#paintList(canvas, rect);
+    const length = messageLength(encode(session.drafts.current(channel.id)));
     if (length >= COUNT_FROM) {
       const text = ` ${length}/${MAX_MESSAGE} `;
       const color = length > MAX_MESSAGE ? "error" : "muted";

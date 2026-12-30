@@ -9,6 +9,7 @@ import type { ErrorCode } from "../../src/engine/generated/ErrorCode.ts";
 import type { GuildItem } from "../../src/engine/generated/GuildItem.ts";
 import type { HistoryView } from "../../src/engine/generated/HistoryView.ts";
 import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
+import type { Mentionable } from "../../src/engine/generated/Mentionable.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
@@ -79,6 +80,9 @@ export class FakeEngine implements EnginePort, world.World {
   readonly #more: ChannelItem[] = [];
   readonly #servers = [world.GUILD];
   serverEmoji: EmojiGroup[] = [];
+  roles: Mentionable[] = [];
+  /** Members that were looked for. */
+  readonly #found: User[] = [];
   failReactions = false;
   /** What the desktop would show. */
   readonly notified: { key: string; title: string; body: string }[] = [];
@@ -342,6 +346,30 @@ export class FakeEngine implements EnginePort, world.World {
 
   emojis(): EmojiGroup[] {
     return this.serverEmoji;
+  }
+
+  mentionables(channelId: string, query: string): Mentionable[] {
+    const inServer = this.#channels.get(channelId)?.guildId !== null;
+    const wanted = query.toLowerCase();
+    return [FRIEND, ...(inServer ? this.#found : [])]
+      .map(({ id, username, globalName }): Mentionable => {
+        return { kind: "user", id, name: globalName ?? username, username, color: null };
+      })
+      .concat(inServer ? this.roles : [])
+      .filter(({ name, username }) =>
+        [name, username ?? ""].some((own) => own.toLowerCase().includes(wanted)),
+      );
+  }
+
+  findMembers(channelId: string, query: string): void {
+    this.calls.push(`findMembers ${query}`);
+    const guildId = this.#channels.get(channelId)?.guildId;
+    if (!guildId) return;
+    const found = world.MEMBERS.map(user).filter(({ username, globalName }) =>
+      [username, globalName ?? ""].some((name) => name.toLowerCase().startsWith(query)),
+    );
+    this.#found.push(...found.filter(({ id }) => !this.#found.some((known) => known.id === id)));
+    this.#emit({ type: "members", guildId });
   }
 
   async react(channelId: string, messageId: string, emoji: Emoji, added: boolean): Promise<void> {
@@ -610,6 +638,7 @@ export class FakeEngine implements EnginePort, world.World {
   }
 
   async edit(channelId: string, messageId: string, content: string): Promise<void> {
+    this.calls.push(`edit ${messageId}`);
     if (!content.trim()) throw fail("invalidInput");
     await this.#signedIn();
     const remote = this.#known(channelId);

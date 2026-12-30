@@ -8,6 +8,7 @@ import type { ErrorReport } from "./generated/ErrorReport.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
+import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
@@ -194,6 +195,14 @@ class Client implements EnginePort {
 
   emojis(channelId: string): EmojiGroup[] {
     return this.#read(() => this.#native.emojis(channelId));
+  }
+
+  mentionables(channelId: string, query: string): Mentionable[] {
+    return this.#read(() => this.#native.mentionables(channelId, query));
+  }
+
+  findMembers(channelId: string, query: string): void {
+    now(() => this.#native.findMembers(channelId, query));
   }
 
   open(channelId: string | null): void {

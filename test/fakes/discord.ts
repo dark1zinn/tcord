@@ -6,6 +6,7 @@ import {
   GENERAL,
   GUILD,
   LOGIN,
+  MEMBERS,
   ME,
   MESSAGE_IDS,
   QUIET,
@@ -33,6 +34,12 @@ const message = (id: string, channel_id: string, author: object, content: string
   timestamp: "2026-01-01T00:00:00+00:00",
 });
 
+/** People asked for through the gateway: by id, or by the start of a name. */
+interface MembersWanted {
+  user_ids?: string[];
+  query?: string;
+}
+
 export class FakeDiscord implements World {
   readonly #server: Server<undefined>;
   readonly #sockets = new Set<ServerWebSocket<undefined>>();
@@ -43,6 +50,8 @@ export class FakeDiscord implements World {
   ]);
   readonly #settings = new Map<string, { own: object; channels: Record<string, object> }>();
   readonly requests: string[] = [];
+  /** Texts the user sent. */
+  readonly sent: string[] = [];
   #sequence = 0;
   #nextId = 5000;
   #failNextSend = false;
@@ -67,8 +76,10 @@ export class FakeDiscord implements World {
         },
         close: (socket) => void this.#sockets.delete(socket),
         message: (_, text) => {
-          const { op } = JSON.parse(String(text)) as { op: number };
-          if (op === 2 && !this.#hanging) this.#dispatch("READY", this.#ready());
+          const { op, d } = JSON.parse(String(text)) as { op: number; d: MembersWanted };
+          if (this.#hanging) return;
+          if (op === 2) this.#dispatch("READY", this.#ready());
+          if (op === 8) this.#sendMembers(d);
         },
       },
     });
@@ -119,6 +130,20 @@ export class FakeDiscord implements World {
     this.#sequence += 1;
     const event = JSON.stringify({ op: 0, s: this.#sequence, t, d });
     for (const socket of this.#sockets) socket.send(event);
+  }
+
+  #sendMembers({ query, user_ids: ids }: MembersWanted): void {
+    const found = [FRIEND, ...MEMBERS].filter(({ id, username, global_name: name }) =>
+      query === undefined
+        ? ids?.includes(id)
+        : [username, name].some((own) => own.toLowerCase().startsWith(query.toLowerCase())),
+    );
+    this.#dispatch("GUILD_MEMBERS_CHUNK", {
+      guild_id: GUILD.id,
+      members: found.map((user) => ({ user, roles: [] })),
+      chunk_index: 0,
+      chunk_count: 1,
+    });
   }
 
   #ready(): object {
@@ -244,6 +269,7 @@ export class FakeDiscord implements World {
     }
     this.#nextId += 1;
     const sent = message(String(this.#nextId), channelId, ME, body.content ?? "");
+    this.sent.push(sent.content);
     if (body.nonce) sent.nonce = body.nonce;
     messages.push(sent);
     this.#dispatch("MESSAGE_CREATE", sent);

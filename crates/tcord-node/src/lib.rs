@@ -267,6 +267,18 @@ impl Engine {
         self.read(|store| store.emojis(&channel_id))
     }
 
+    /// Whom a message in a channel can mention, by a part of the name.
+    #[napi]
+    pub fn mentionables(&self, channel_id: String, query: String) -> napi::Result<Buffer> {
+        self.read(|store| store.mentionables(&channel_id, &query))
+    }
+
+    /// Ask for the members of a channel's server whose name starts with `query`.
+    #[napi]
+    pub fn find_members(&self, channel_id: String, query: String) {
+        self.chat.find_members(&channel_id, &query);
+    }
+
     /// The messages of the last days that mention the user.
     #[napi]
     pub fn mentions(&self) -> napi::Result<Buffer> {

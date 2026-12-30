@@ -154,6 +154,8 @@ pub enum GatewayEvent {
     Members {
         guild_id: String,
         members: Vec<Member>,
+        /// The accounts of those members, as far as Discord sent them.
+        users: Vec<User>,
     },
     /// All emoji a server has now.
     Emojis {

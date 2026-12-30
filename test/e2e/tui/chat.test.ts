@@ -63,6 +63,21 @@ test("reading, answering, and coming back to the same place", async () => {
   await tcord.shows("│ finished");
 }, 20_000);
 
+test("people are found by name while writing", async () => {
+  await using tcord = await start({ cols: 130, rows: 30 });
+  await tcord.shows("Workshop");
+  await tcord.press("Alt+S", "Down", "Enter", "Enter");
+  await tcord.shows(`message ${MESSAGE_IDS.at(-1)}`);
+  tcord.write("i");
+  await tcord.shows("Enter send");
+  tcord.write("@be");
+  await tcord.shows("@Beatriz");
+  await tcord.press("Down", "Tab");
+  await tcord.shows("┃ @Bento");
+  await tcord.press("Enter");
+  await tcord.until("the message", () => discord.sent.at(-1) === "<@4> ");
+}, 20_000);
+
 test("the mouse, and windows of another size", async () => {
   await using tcord = await start({ cols: 130, rows: 30 });
   await tcord.shows("Workshop");
