@@ -113,7 +113,10 @@ impl Attention {
         Rules {
             own_mute,
             muted,
-            quiet: muted || (self.flags & SEPARATE_UNREADS != 0 && only_mentions()),
+            // Nobody follows a thread they did not join.
+            quiet: muted
+                || (channel.kind.is_thread() && !channel.joined)
+                || (self.flags & SEPARATE_UNREADS != 0 && only_mentions()),
             level,
         }
     }

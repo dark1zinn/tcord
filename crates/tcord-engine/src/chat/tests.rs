@@ -308,6 +308,7 @@ fn unread_channels_leave_out_what_does_not_concern_the_user() {
         .into_iter()
         .map(|item| item.channel.id)
         .collect();
+    assert!(chat.channel("14").unwrap().quiet && !chat.channel("13").unwrap().quiet);
     assert_eq!(ids.remove(0), "20");
     ids.sort();
     assert_eq!(ids, ["10", "13"]);

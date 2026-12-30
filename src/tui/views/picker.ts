@@ -21,7 +21,10 @@ interface Entry {
   note: string;
   unread: boolean;
   mentions: number;
-  /** For searching. */
+  /** It waits for the user, or they were there lately. */
+  isNear: boolean;
+  /** For searching: other names, and what the user sees. */
+  aliases: string;
   foldedLabel: string;
   foldedNote: string;
   run(): void;
@@ -58,12 +61,25 @@ export class Picker implements Layer {
   #places(destination: Destination): Entry[] {
     const { view, recent } = this.#host.session;
     const guilds = new Map(view.guilds.map((guild) => [guild.id, guild.name]));
-    const channels = [null, ...guilds.keys()]
-      .flatMap((place) => view.channels(place))
-      .filter(
-        ({ kind, accessible, readable, joined }) =>
-          accessible && (readable || isForum(kind)) && (!isThread(kind) || joined),
-      );
+    const all = [null, ...guilds.keys()].flatMap((place) => view.channels(place));
+    const byId = new Map(all.map((item) => [item.id, item]));
+    const channels = all.filter(
+      ({ kind, accessible, readable, joined }) =>
+        accessible && (readable || isForum(kind)) && (!isThread(kind) || joined),
+    );
+    const nameOf = (item: ChannelItem): string => `${item.guildId} ${item.title}`;
+    const seen = new Set<string>();
+    const twins = new Set<string>();
+    for (const name of channels.map(nameOf)) (seen.has(name) ? twins : seen).add(name);
+    /** The server; first the channel of a thread, or the category of one of several namesakes. */
+    const noteOf = (item: ChannelItem): string => {
+      if (item.guildId === null) return t("direct message");
+      const guild = guilds.get(item.guildId) ?? "";
+      const above = byId.get(item.parentId ?? "");
+      if (!above || (!isThread(item.kind) && !twins.has(nameOf(item)))) return guild;
+      const place = above.kind === "category" ? above.title : channelLabel(above);
+      return `${place} ${this.#host.glyphs.separator} ${guild}`;
+    };
     const waiting = inOrder(view.unread, view.channel?.guildId ?? null)
       .map(({ id }) => id)
       .filter((id) => id !== view.channel?.id);
@@ -76,7 +92,9 @@ export class Picker implements Layer {
           entry({
             kind: item.guildId === null ? "@" : "#",
             label: item.guildId === null ? `@${channelLabel(item)}` : channelLabel(item),
-            note: guilds.get(item.guildId ?? "") ?? t("direct message"),
+            note: noteOf(item),
+            aliases: item.recipients.map(({ username }) => username).join(" "),
+            isNear: order.has(item.id),
             unread: hasNews(item),
             mentions: item.mentions,
             run: () => destination.open(item),
@@ -87,6 +105,8 @@ export class Picker implements Layer {
           kind: "*",
           label: guild.name,
           note: t("server"),
+          aliases: "",
+          isNear: false,
           unread: guild.unread,
           mentions: guild.mentions,
           run: () => destination.showServer(guild.id),
@@ -102,6 +122,8 @@ export class Picker implements Layer {
         kind: ">",
         label: t(ACTIONS[id].text),
         note: keymap.hint(id, "messages"),
+        aliases: "",
+        isNear: false,
         unread: false,
         mentions: 0,
         run: () => this.#host.run(id),
@@ -124,11 +146,12 @@ export class Picker implements Layer {
       this.#matches = candidates;
       return;
     }
-    const scoreOf = ({ foldedLabel, foldedNote, kind: own }: Entry): number => {
+    const scoreOf = ({ foldedLabel, foldedNote, aliases, kind: own }: Entry): number => {
       let score = 0;
       for (const word of words) {
         // The name counts more than the server it is on; commands have no place.
-        const found = 2 * fuzzy(word, foldedLabel) || (own === ">" ? 0 : fuzzy(word, foldedNote));
+        const name = Math.max(fuzzy(word, foldedLabel), aliases ? fuzzy(word, aliases) : 0);
+        const found = 2 * name || (own === ">" ? 0 : fuzzy(word, foldedNote));
         if (found === 0) return 0;
         score += found;
       }
@@ -137,8 +160,13 @@ export class Picker implements Layer {
     this.#matches = candidates
       .map((other) => ({ other, score: scoreOf(other) }))
       .filter(({ score }) => score > 0)
-      // Sorting keeps the order of equals: what waits and what was visited is on top.
-      .sort((one, two) => two.score - one.score || one.other.label.length - two.other.label.length)
+      // What waits and what was visited comes before others that match as well.
+      .sort(
+        (one, two) =>
+          two.score - one.score ||
+          Number(two.other.isNear) - Number(one.other.isNear) ||
+          one.other.label.length - two.other.label.length,
+      )
       .map(({ other }) => other);
   }
 
@@ -238,6 +266,7 @@ export class Picker implements Layer {
 
 const entry = (fields: Omit<Entry, "foldedLabel" | "foldedNote">): Entry => ({
   ...fields,
+  aliases: fold(fields.aliases),
   foldedLabel: fold(fields.label),
   foldedNote: fold(fields.note),
 });

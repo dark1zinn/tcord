@@ -40,6 +40,8 @@ export type Obstacle = "empty" | "tooLong" | "command" | "everyone";
 
 export const MAX_MESSAGE = 2000;
 const READ_AFTER_MS = 1000;
+/** Channels remembered for the next run. */
+const RECENT_KEPT = 20;
 /** Discord shows somebody as typing for ten seconds. */
 const TYPING_EVERY_MS = 8000;
 
@@ -170,8 +172,11 @@ export class Session {
       const saved = JSON.parse((await this.#options.state.read()) ?? "null") as {
         userId?: unknown;
         channelId?: unknown;
+        recent?: unknown;
       } | null;
       if (saved?.userId !== userId || typeof saved.channelId !== "string") return;
+      const recent = Array.isArray(saved.recent) ? saved.recent : [];
+      this.#places.restore(recent.filter((id) => typeof id === "string"));
       if (!this.view.channel) this.open(saved.channelId);
     } catch (error) {
       this.#options.log("last channel", error);
@@ -194,8 +199,9 @@ export class Session {
     this.#places.visit(channelId);
     this.#show(item);
     const userId = this.#engine.me()?.id;
+    const recent = this.recent.slice(0, RECENT_KEPT);
     this.#options.state
-      .write(JSON.stringify({ userId, channelId }))
+      .write(JSON.stringify({ userId, channelId, recent }))
       .catch(this.#log("last channel"));
     return true;
   }

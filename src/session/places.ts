@@ -19,6 +19,12 @@ export class Places {
     this.#at = this.#visited.length - 1;
   }
 
+  /** Put the places of an earlier run, the last one first, before those of this one. */
+  restore(recent: readonly string[]): void {
+    this.#visited.unshift(...recent.toReversed());
+    this.#at += recent.length;
+  }
+
   /** Every place once, the last one first, without the current one. */
   get recent(): string[] {
     const { current } = this;
