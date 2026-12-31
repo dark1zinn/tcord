@@ -11,8 +11,8 @@ use super::supervisor::Runner;
 use crate::error::{EngineError, Result};
 use crate::limits::resume_allowed;
 use crate::model::{
-    Channel, Emoji, GuildEmoji, Member, Message, PlaceSettings, RawGuild, Role, ThreadMember, User,
-    de,
+    Channel, Emoji, GuildEmoji, Member, Message, PlaceSettings, PresenceOf, RawGuild, Role,
+    ThreadMember, User, de,
 };
 
 impl Runner {
@@ -258,6 +258,7 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                 guild_id: guild.guild_id,
                 members: vec![read::<Member>(data).filter(Member::is_known)?],
                 users: read::<WithUser>(data)?.user.into_iter().collect(),
+                presences: Vec::new(),
             }
         }
         "GUILD_MEMBERS_CHUNK" => {
@@ -271,7 +272,13 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
                     .into_iter()
                     .filter_map(|member| member.user)
                     .collect(),
+                presences: chunk.presences,
             }
+        }
+        "PRESENCE_UPDATE" => GatewayEvent::Presences(vec![read(data)?]),
+        "READY_SUPPLEMENTAL" => {
+            let supplement: Supplement = read(data)?;
+            GatewayEvent::Presences(supplement.merged_presences.into_list())
         }
         "CHANNEL_PINS_UPDATE" => {
             let changed: InChannel = read(data)?;
@@ -511,6 +518,30 @@ struct MembersChunk {
     guild_id: String,
     #[serde(default, deserialize_with = "de::list")]
     members: Vec<Member>,
+    #[serde(default, deserialize_with = "de::list")]
+    presences: Vec<PresenceOf>,
+}
+
+/// What READY leaves out for accounts with many servers.
+#[derive(Deserialize)]
+struct Supplement {
+    #[serde(default, deserialize_with = "de::or_default")]
+    merged_presences: MergedPresences,
+}
+
+#[derive(Default, Deserialize)]
+struct MergedPresences {
+    #[serde(default, deserialize_with = "de::list")]
+    friends: Vec<PresenceOf>,
+    #[serde(default, deserialize_with = "de::sparse_list")]
+    guilds: Vec<Option<Vec<PresenceOf>>>,
+}
+
+impl MergedPresences {
+    fn into_list(self) -> Vec<PresenceOf> {
+        let guilds = self.guilds.into_iter().flatten().flatten();
+        guilds.chain(self.friends).collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -570,6 +601,11 @@ struct RawReady {
     /// Aligned with `guilds`; each entry holds the signed-in user's membership.
     #[serde(default, deserialize_with = "de::sparse_list")]
     merged_members: Vec<Option<Vec<Member>>>,
+    #[serde(default, deserialize_with = "de::or_default")]
+    merged_presences: MergedPresences,
+    /// Of friends, in the legacy shape.
+    #[serde(default, deserialize_with = "de::list")]
+    presences: Vec<PresenceOf>,
     #[serde(default, deserialize_with = "de::list")]
     private_channels: Vec<Channel>,
     #[serde(default, deserialize_with = "entries")]
@@ -626,6 +662,8 @@ impl RawReady {
                 Some(guild)
             })
             .collect();
+        let mut presences = self.presences;
+        presences.extend(self.merged_presences.into_list());
         let ignored = self
             .relationships
             .into_iter()
@@ -633,6 +671,7 @@ impl RawReady {
             .map(|relationship| relationship.id)
             .collect();
         Ready {
+            presences,
             preferences: Preferences {
                 places: self.user_guild_settings,
                 flags: self.notification_settings.flags,

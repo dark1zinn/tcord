@@ -65,6 +65,8 @@ pub enum Change {
     Typing {
         channel_id: String,
     },
+    /// Somebody came, left, or does something else.
+    Presences,
     /// Nicknames or role colours in this server.
     Members {
         guild_id: String,

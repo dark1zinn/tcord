@@ -1,4 +1,5 @@
 /** Complete data from a few fields. */
+import type { Activity } from "../../src/engine/generated/Activity.ts";
 import type { Attachment } from "../../src/engine/generated/Attachment.ts";
 import type { ChannelItem } from "../../src/engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../../src/engine/generated/ChatMessage.ts";
@@ -137,5 +138,16 @@ export const message = (
   state: "sent",
   uploaded: null,
   pinned: false,
+  ...fields,
+});
+
+export const activity = (fields: Partial<Activity>): Activity => ({
+  kind: "playing",
+  name: "Chess",
+  details: null,
+  state: null,
+  emoji: null,
+  startedAt: null,
+  endsAt: null,
   ...fields,
 });

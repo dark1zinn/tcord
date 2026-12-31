@@ -25,6 +25,7 @@ const OPTIONS: MessageOptions = {
   cell: { width: 10, height: 20 },
   broken: () => false,
   reveal: false,
+  guildId: null,
   me: "1",
   retryHint: "",
 };

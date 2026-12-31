@@ -12,7 +12,7 @@ use super::changes::Change;
 use super::files::WaitingFiles;
 use super::history::{HISTORY_PAGE, HistoryPage};
 use super::store::ChatStore;
-use super::view::{SendState, Unsent};
+use super::view::{ProfileView, SendState, Unsent};
 use crate::auth::AuthKind;
 use crate::error::{EngineError, Result};
 use crate::gateway::outbox::{Next, Outbox};
@@ -389,6 +389,22 @@ impl Chat {
             store.set_history(channel_id, page, messages, full)
         });
         Ok(())
+    }
+
+    /// Ask Discord about a person, for the server that is on screen, and whether they are there.
+    pub async fn load_profile(&self, user_id: &str, guild_id: Option<&str>) -> Result<ProfileView> {
+        if let Some(guild_id) = guild_id {
+            self.session()
+                .request_presence(guild_id.to_owned(), user_id.to_owned());
+        }
+        let profile = self.session().fetch_profile(user_id, guild_id).await?;
+        let mut shown = None;
+        self.shared.update(|store| {
+            let (view, changes) = store.put_profile(profile, guild_id);
+            shown = Some(view);
+            changes
+        });
+        shown.ok_or(EngineError::Cancelled)
     }
 
     fn guild_of(&self, channel_id: &str) -> Option<String> {

@@ -152,6 +152,7 @@ const definitions = {
   },
   "message.open": { scope: "messages", text: msg("Open a link or file"), keys: ["o"] },
   "message.goto_reply": { scope: "messages", text: msg("Go to the replied message"), keys: ["s"] },
+  "message.profile": { scope: "messages", text: msg("Profile of the author"), keys: ["v"] },
   "message.retry": { scope: "messages", text: msg("Try again"), keys: ["R"] },
   "message.pin": { scope: "messages", text: msg("Pin the message, or unpin it"), keys: ["P"] },
   "message.mark_unread": {

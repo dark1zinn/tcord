@@ -16,6 +16,7 @@ import { describeError, type Notify } from "./errors.ts";
 import { decode, encode } from "./marks.ts";
 import { Memory, sameEmoji } from "./memory.ts";
 import { isOffline, Outbox, type ResendPolicy } from "./outbox.ts";
+import { Person } from "./person.ts";
 import { inOrder, Places } from "./places.ts";
 import { Search } from "./search.ts";
 import { View } from "./view.ts";
@@ -358,6 +359,16 @@ export class Session {
     const others = [...waiting.slice(at + 1), ...waiting.slice(0, Math.max(at, 0))];
     const next = others.at(direction === 1 ? 0 : -1);
     return next !== undefined && this.open(next.id);
+  }
+
+  /** Look somebody up, as they are in the server on screen. */
+  person(userId: string): Person {
+    return new Person(userId, this.view.channel?.guildId ?? null, {
+      engine: this.#engine,
+      view: this.view,
+      me: this.connection.auth.user?.id ?? null,
+      changed: this.#options.changed,
+    });
   }
 
   // ----- history -----------------------------------------------------------------------------

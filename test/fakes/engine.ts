@@ -16,6 +16,8 @@ import type { ImageRequest } from "../../src/engine/generated/ImageRequest.ts";
 import type { Mentionable } from "../../src/engine/generated/Mentionable.ts";
 import type { MfaMethod } from "../../src/engine/generated/MfaMethod.ts";
 import type { PinsView } from "../../src/engine/generated/PinsView.ts";
+import type { Presence } from "../../src/engine/generated/Presence.ts";
+import type { ProfileView } from "../../src/engine/generated/ProfileView.ts";
 import type { SearchRequest } from "../../src/engine/generated/SearchRequest.ts";
 import type { ThreadsLoaded } from "../../src/engine/generated/ThreadsLoaded.ts";
 import type { TypingUser } from "../../src/engine/generated/TypingUser.ts";
@@ -110,6 +112,9 @@ export class FakeEngine implements EnginePort, world.World {
   notIndexed = 0;
   #results: FoundView = { messages: [], total: 0, fromCopy: false, hasMore: false };
   keepsMessages = false;
+  readonly presences = new Map<string, Presence>();
+  /** What everybody's profile says besides. */
+  profile: Partial<ProfileView> = {};
   /** The channel whose pins were fetched. */
   #pinsLoaded: string | null = null;
   /** What the desktop would show. */
@@ -688,6 +693,45 @@ export class FakeEngine implements EnginePort, world.World {
     return (this.#remote.get(channelId) ?? []).filter(({ pinned }) => pinned).toReversed();
   }
 
+  presence(userId: string): Presence {
+    return this.presences.get(userId) ?? { status: "offline", activities: [] };
+  }
+
+  /** Somebody comes, leaves or does something. */
+  setPresence(userId: string, presence: Presence): void {
+    this.presences.set(userId, presence);
+    this.#emit({ type: "presences" });
+  }
+
+  person(userId: string, guildId: string | null): ProfileView | null {
+    const known = [world.ME, world.FRIEND, ...world.MEMBERS].find(({ id }) => id === userId);
+    if (!known) return null;
+    const own = user(known);
+    return {
+      user: own,
+      member: null,
+      name: own.globalName ?? own.username,
+      color: null,
+      roles: [],
+      bio: null,
+      pronouns: null,
+      tag: null,
+      nameplate: null,
+      badges: [],
+      joinedAt: guildId === null ? null : Date.UTC(2024, 2, 12, 12),
+      mutualGuilds: [],
+      mutualFriends: 0,
+    };
+  }
+
+  async loadProfile(userId: string, guildId: string | null): Promise<ProfileView> {
+    this.calls.push(`loadProfile ${userId} ${guildId}`);
+    await this.#signedIn();
+    const known = this.person(userId, guildId);
+    if (!known) throw fail("notFound");
+    return { ...known, bio: world.BIO, mutualGuilds: [world.GUILD.name], ...this.profile };
+  }
+
   async loadPins(channelId: string): Promise<void> {
     await this.#signedIn();
     this.#known(channelId);
@@ -761,14 +805,19 @@ export class FakeEngine implements EnginePort, world.World {
 
   async #deliver(outgoing: ChatMessage): Promise<void> {
     const hasFiles = outgoing.attachments.length > 0;
+    const held = hasFiles && this.#holdUploads ? Promise.withResolvers<void>() : null;
+    if (held) {
+      this.#holdUploads = false;
+      // Before anybody can see the message, and stop it.
+      this.#upload = held;
+      held.promise.catch(() => {});
+    }
     this.#upsert({ ...outgoing, state: "pending", uploaded: hasFiles ? 0 : null });
     try {
       await this.#signedIn();
-      if (hasFiles && this.#holdUploads) {
-        this.#holdUploads = false;
+      if (held) {
         this.#upsert({ ...outgoing, state: "pending", uploaded: 40 });
-        this.#upload = Promise.withResolvers();
-        await this.#upload.promise;
+        await held.promise;
       }
       const remote = this.#known(outgoing.channelId);
       if (this.#failNextSend) {

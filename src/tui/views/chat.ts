@@ -28,6 +28,7 @@ import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
 import { EmojiPicker } from "./emoji.ts";
 import { FilePicker } from "./files.ts";
+import { ProfileView } from "./profile.ts";
 import { SearchView } from "./search.ts";
 import { Welcome } from "./welcome.ts";
 
@@ -612,6 +613,11 @@ export class Chat implements Layer {
         },
       },
       {
+        text: t("Profile of the author"),
+        action: "message.profile",
+        run: () => this.showProfile(message.author.id),
+      },
+      {
         text: t("Open a link or file"),
         action: "message.open",
         note: links.length > 1 ? String(links.length) : "",
@@ -734,16 +740,24 @@ export class Chat implements Layer {
         return;
       case "thread":
         return this.#openThread(message);
+      case "person":
+        return this.showProfile(target.userId);
     }
+  }
+
+  showProfile(userId: string): void {
+    this.#host.push(new ProfileView(this.#host, this.#session.person(userId), this));
   }
 
   #showChannelMenu(item: ChannelItem, at: Point): void {
     const host = this.#host;
     const isCategory = item.kind === "category";
+    const person = item.kind === "dm" ? item.recipients[0] : undefined;
     const place = `${item.guildId ?? "@me"}/${item.id}`;
     const items: MenuItem[] = [
       ...(isCategory ? [] : [{ text: t("Open"), run: () => this.open(item) }]),
       { text: t("Mark as read"), run: () => this.#markItemRead(item) },
+      ...(person ? [{ text: t("Profile"), run: () => this.showProfile(person.id) }] : []),
       { text: t("Mute…"), run: () => muteChannel(host, item) },
       ...(isCategory
         ? []

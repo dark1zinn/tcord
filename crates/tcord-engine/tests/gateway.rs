@@ -746,7 +746,9 @@ async fn threads_members_and_roles_are_dispatched() {
             guild_id,
             members,
             users,
+            presences,
         }) => {
+            assert!(presences.is_empty());
             assert_eq!(guild_id, "100");
             assert_eq!(users.len(), 2);
             assert_eq!(members.len(), 2);

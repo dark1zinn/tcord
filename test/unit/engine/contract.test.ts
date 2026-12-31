@@ -11,6 +11,7 @@ import { EngineError, type EnginePort } from "../../../src/engine/port.ts";
 import { FakeDiscord } from "../../fakes/discord.ts";
 import { FakeEngine } from "../../fakes/engine.ts";
 import {
+  BIO,
   DIRECT,
   FRIEND,
   GENERAL,
@@ -382,6 +383,16 @@ describe.each(engines)("%s engine", (_, start) => {
     await until("the change", () => seen("found"));
   });
 
+  test("a person is known at once, and Discord tells the rest", async () => {
+    await signIn();
+    expect(engine.person("77", GUILD.id)).toBeNull();
+    expect(engine.person(FRIEND.id, null)).toMatchObject({ name: FRIEND.global_name, bio: null });
+    const profile = await engine.loadProfile(FRIEND.id, GUILD.id);
+    expect(profile).toMatchObject({ bio: BIO, mutualGuilds: [GUILD.name] });
+    expect(profile.joinedAt).toBe(Date.UTC(2024, 2, 12, 12));
+    await expect(engine.loadProfile("77", null)).rejects.toMatchObject({ code: "notFound" });
+  });
+
   test("pins are listed, added and taken off", async () => {
     await signIn();
     await engine.loadHistory(GENERAL);
@@ -595,6 +606,24 @@ describe.each(engines)("%s engine", (_, start) => {
     await until("the second listener", () => second > 0);
     expect(first).toBe(0);
   });
+});
+
+test("Rust fetches a profile and whether they are there", async () => {
+  const discord = new FakeDiscord();
+  const { apiBase, gatewayUrl } = discord;
+  const engine = openEngine({ apiBase, gatewayUrl, memoryStore: true });
+  try {
+    await engine.loginPassword(LOGIN.login, LOGIN.password);
+    await engine.connect();
+    expect(engine.presence("3").status).toBe("offline");
+    const profile = await engine.loadProfile("3", GUILD.id);
+    expect(profile).toMatchObject({ tag: "TCRD", mutualGuilds: [GUILD.name], mutualFriends: 1 });
+    expect(profile.member?.userId).toBe("3");
+    while (engine.presence("3").status !== "idle") await Bun.sleep(5);
+  } finally {
+    engine.close();
+    await discord.stop();
+  }
 });
 
 test("Rust answers from the copy of messages when Discord does not", async () => {

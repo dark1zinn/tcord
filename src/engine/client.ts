@@ -14,6 +14,8 @@ import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { PinsView } from "./generated/PinsView.ts";
+import type { Presence } from "./generated/Presence.ts";
+import type { ProfileView } from "./generated/ProfileView.ts";
 import type { SearchRequest } from "./generated/SearchRequest.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
@@ -236,6 +238,18 @@ class Client implements EnginePort {
 
   pins(channelId: string): PinsView {
     return this.#read(() => this.#native.pins(channelId));
+  }
+
+  presence(userId: string): Presence {
+    return this.#read(() => this.#native.presence(userId));
+  }
+
+  person(userId: string, guildId: string | null): ProfileView | null {
+    return this.#read(() => this.#native.person(userId, guildId));
+  }
+
+  loadProfile(userId: string, guildId: string | null): Promise<ProfileView> {
+    return this.#ask(() => this.#native.loadProfile(userId, guildId));
   }
 
   loadPins(channelId: string, older = false): Promise<void> {

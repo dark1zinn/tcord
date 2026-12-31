@@ -56,6 +56,9 @@ msgstr ""
 msgid "ASCII-only symbols"
 msgstr ""
 
+msgid "About"
+msgstr ""
+
 msgid "Add a reaction"
 msgstr ""
 
@@ -122,6 +125,9 @@ msgstr ""
 msgid "Backup code"
 msgstr ""
 
+msgid "Badges: {badges}"
+msgstr ""
+
 msgid "Before you log in"
 msgstr ""
 
@@ -156,6 +162,9 @@ msgid "Commands"
 msgstr ""
 
 msgid "Compact"
+msgstr ""
+
+msgid "Competing in {name}"
 msgstr ""
 
 msgid "Connecting to Discord…"
@@ -374,6 +383,9 @@ msgstr ""
 msgid "In a file that only you can read. Logging out deletes it."
 msgstr ""
 
+msgid "In common: {servers}"
+msgstr ""
+
 msgid "In every pane"
 msgstr ""
 
@@ -381,6 +393,9 @@ msgid "In the channel list"
 msgstr ""
 
 msgid "In the messages"
+msgstr ""
+
+msgid "In this server since {day}"
 msgstr ""
 
 msgid "Inbox"
@@ -444,6 +459,9 @@ msgid "Layout"
 msgstr ""
 
 msgid "Let kitty images through tmux"
+msgstr ""
+
+msgid "Listening to {name}"
 msgstr ""
 
 msgid "Load more posts…"
@@ -616,6 +634,9 @@ msgstr ""
 msgid "Older ones wait for you, so that nothing outdated is sent."
 msgstr ""
 
+msgid "On Discord since {day}"
+msgstr ""
+
 msgid "Only you can see this."
 msgstr ""
 
@@ -670,6 +691,9 @@ msgstr ""
 msgid "Plain text in a file only you can read. Turning it off or logging out deletes it."
 msgstr ""
 
+msgid "Playing {name}"
+msgstr ""
+
 msgid "Point the camera here"
 msgstr ""
 
@@ -689,6 +713,12 @@ msgid "Previous server"
 msgstr ""
 
 msgid "Previous unread"
+msgstr ""
+
+msgid "Profile"
+msgstr ""
+
+msgid "Profile of the author"
 msgstr ""
 
 msgid "QR code"
@@ -725,6 +755,9 @@ msgid "Reply to {name}: {text}"
 msgstr ""
 
 msgid "Restoring your session…"
+msgstr ""
+
+msgid "Roles"
 msgstr ""
 
 msgid "Rule: {rule}"
@@ -821,6 +854,9 @@ msgid "Standard"
 msgstr ""
 
 msgid "Stop sending"
+msgstr ""
+
+msgid "Streaming {name}"
 msgstr ""
 
 msgid "Tcord can't read the clipboard."
@@ -997,6 +1033,9 @@ msgstr ""
 msgid "Waiting for the connection. It is sent by itself until {time}."
 msgstr ""
 
+msgid "Watching {name}"
+msgstr ""
+
 msgid "Welcome"
 msgstr ""
 
@@ -1037,6 +1076,9 @@ msgid "You don't have permission to send files here."
 msgstr ""
 
 msgid "You don't have permission to write here."
+msgstr ""
+
+msgid "You have no conversation with them yet."
 msgstr ""
 
 msgid "You missed a call from {author} that lasted {length}."
@@ -1096,6 +1138,9 @@ msgstr ""
 msgid "best match first"
 msgstr ""
 
+msgid "bot"
+msgstr ""
+
 msgid "browse channels"
 msgstr ""
 
@@ -1135,10 +1180,16 @@ msgstr ""
 msgid "complete"
 msgstr ""
 
+msgid "copy the username"
+msgstr ""
+
 msgid "deleted emoji"
 msgstr ""
 
 msgid "direct message"
+msgstr ""
+
+msgid "do not disturb"
 msgstr ""
 
 msgid "edit"
@@ -1171,6 +1222,9 @@ msgstr ""
 msgid "folder above"
 msgstr ""
 
+msgid "for {time}"
+msgstr ""
+
 msgid "go to"
 msgstr ""
 
@@ -1187,6 +1241,9 @@ msgid "has: takes one of {list}."
 msgstr ""
 
 msgid "help"
+msgstr ""
+
+msgid "idle"
 msgstr ""
 
 msgid "in {n} day"
@@ -1232,6 +1289,9 @@ msgid "mark all as read"
 msgstr ""
 
 msgid "mark as read"
+msgstr ""
+
+msgid "message"
 msgstr ""
 
 msgid "messages"
@@ -1565,6 +1625,11 @@ msgid_plural "{n} days ago"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "{n} friend in common"
+msgid_plural "{n} friends in common"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "{n} hour ago"
 msgid_plural "{n} hours ago"
 msgstr[0] ""
@@ -1626,6 +1691,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "{retry} tries again, {discard} discards it."
+msgstr ""
+
+msgid "{time} of {whole}"
 msgstr ""
 
 msgid "{value} is not a day such as 2026-12-24."

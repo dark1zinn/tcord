@@ -34,7 +34,8 @@ export type Target =
   | { kind: "reveal" }
   /** Go to the message that was answered. */
   | { kind: "answered" }
-  | { kind: "thread" };
+  | { kind: "thread" }
+  | { kind: "person"; userId: string };
 
 export const REVEAL: Target = { kind: "reveal" };
 

@@ -8,6 +8,7 @@ import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { GuildItem } from "../engine/generated/GuildItem.ts";
 import type { HistoryView } from "../engine/generated/HistoryView.ts";
 import type { PinsView } from "../engine/generated/PinsView.ts";
+import type { Presence } from "../engine/generated/Presence.ts";
 import type { TypingUser } from "../engine/generated/TypingUser.ts";
 import type { EnginePort } from "../engine/port.ts";
 
@@ -27,6 +28,7 @@ export class View {
   #unread: ChannelItem[] | null = null;
   #mentions: HistoryView | null = null;
   #pins: PinsView | null = null;
+  readonly #presences = new Map<string, Presence>();
   /** The channel on screen. */
   channel: ChannelItem | null = null;
   history: HistoryView = NO_HISTORY;
@@ -71,6 +73,13 @@ export class View {
     return (this.#pins ??= this.channel ? this.#engine.pins(this.channel.id) : NO_PINS);
   }
 
+  /** Whether somebody is there, and what they do. */
+  presence(userId: string): Presence {
+    let presence = this.#presences.get(userId);
+    if (!presence) this.#presences.set(userId, (presence = this.#engine.presence(userId)));
+    return presence;
+  }
+
   /** Put a channel on screen, or nothing. */
   show(channel: ChannelItem | null): void {
     this.channel = channel;
@@ -85,6 +94,7 @@ export class View {
     this.#unread = null;
     this.#mentions = null;
     this.#lists.clear();
+    this.#presences.clear();
     this.show(null);
   }
 
@@ -97,6 +107,7 @@ export class View {
         this.#mentions = null;
         this.#pins = null;
         this.#lists.clear();
+        this.#presences.clear();
         this.#refreshChannel();
         this.stale = this.history.messages.length > 0;
         break;
@@ -131,6 +142,9 @@ export class View {
         break;
       case "pins":
         this.#pins = null;
+        break;
+      case "presences":
+        this.#presences.clear();
         break;
       case "members":
         // Names and colours are part of the messages.

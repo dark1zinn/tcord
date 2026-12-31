@@ -290,6 +290,18 @@ impl Engine {
         self.read(|store| store.pins(&channel_id))
     }
 
+    /// Whether somebody is there, and what they do.
+    #[napi]
+    pub fn presence(&self, user_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.presence(&user_id))
+    }
+
+    /// What is known about somebody without asking Discord, or null.
+    #[napi]
+    pub fn person(&self, user_id: String, guild_id: Option<String>) -> napi::Result<Buffer> {
+        self.read(|store| store.person(&user_id, guild_id.as_deref()))
+    }
+
     /// The messages Discord does not have, with their files.
     #[napi]
     pub fn unsent(&self) -> napi::Result<Buffer> {
@@ -372,6 +384,24 @@ impl Engine {
     #[napi]
     pub async fn load_pins(&self, channel_id: String, older: bool) -> napi::Result<()> {
         self.run(self.chat.load_pins(&channel_id, older)).await
+    }
+
+    /// Ask Discord about somebody, in general or in a server.
+    #[napi]
+    pub async fn load_profile(
+        &self,
+        user_id: String,
+        guild_id: Option<String>,
+    ) -> napi::Result<Buffer> {
+        self.run(async {
+            json(
+                &self
+                    .chat
+                    .load_profile(&user_id, guild_id.as_deref())
+                    .await?,
+            )
+        })
+        .await
     }
 
     /// Pin a message (`pinned`), or take it off.

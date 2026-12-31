@@ -71,6 +71,10 @@ enum Command {
         guild_id: String,
         query: String,
     },
+    RequestPresence {
+        guild_id: String,
+        user_id: String,
+    },
     /// Start a new session to get a fresh READY.
     Reidentify,
 }
@@ -157,6 +161,13 @@ impl GatewayHandle {
                 .commands
                 .send(Command::RequestMembers { guild_id, user_ids });
         }
+    }
+
+    /// Ask for one member with their presence (op 8); they arrive as [`GatewayEvent::Members`].
+    pub fn request_presence(&self, guild_id: String, user_id: String) {
+        let _ = self
+            .commands
+            .send(Command::RequestPresence { guild_id, user_id });
     }
 
     /// Ask for the members whose name starts with `query` (op 8); they arrive as

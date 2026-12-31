@@ -18,10 +18,14 @@ export function humanSize(bytes: number): string {
   return `${value.toFixed(1)} GB`;
 }
 
-/** Such as `1:05`. */
+/** Such as `1:05` or `2:01:05`. */
 export function duration(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  const minutes = Math.floor(whole / 60);
+  const end = pad(whole % 60);
+  if (minutes < 60) return `${minutes}:${end}`;
+  return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${end}`;
 }
 
 /** Older clients mark spoilers in the name of the file. */

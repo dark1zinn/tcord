@@ -3,6 +3,7 @@ import { t } from "../../core/i18n.ts";
 import { fold, fuzzy, truncate, width } from "../../core/text.ts";
 import type { ChannelItem } from "../../engine/generated/ChannelItem.ts";
 import { hasNews, inOrder } from "../../session/places.ts";
+import { statusMark } from "../../render/profile.ts";
 import type { Canvas, Point, Rect } from "../canvas.ts";
 import { TextInput } from "../input.ts";
 import type { Key } from "../keymap/keys.ts";
@@ -398,6 +399,9 @@ export class Channels {
       const icon = unfolded ? glyphs.expanded : channelIcon(item, glyphs);
       canvas.text(left, y, icon, "muted");
       left += width(icon) + 1;
+    } else if (item.kind === "dm" && item.recipients[0]) {
+      const { status } = session.view.presence(item.recipients[0].id);
+      left += canvas.line(left, y, [statusMark(status, glyphs)]) + 1;
     }
     const title = item.title || t("Unnamed conversation");
     canvas.text(left, y, truncate(title, right - left), isNews || isOpen ? "text" : "muted", {

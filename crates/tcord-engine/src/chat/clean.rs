@@ -192,6 +192,7 @@ mod tests {
                 private_channels: vec![Channel::from_value(&private, None, &[]).unwrap()],
                 read_states: vec![],
                 users: vec![],
+                presences: Vec::new(),
                 preferences: Preferences::default(),
             });
             chat.begin_history("10", &crate::chat::HistoryPage::Newest);

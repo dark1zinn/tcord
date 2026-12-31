@@ -9,6 +9,7 @@ mod guild;
 mod message;
 mod notify;
 mod poll;
+mod presence;
 mod reaction;
 mod user;
 
@@ -28,6 +29,7 @@ pub use message::{
 };
 pub use notify::{ChannelOverride, Level, Mute, PlaceSettings, ThreadMember};
 pub use poll::{Poll, PollAnswer};
+pub use presence::{Activity, ActivityKind, Presence, PresenceOf, Status};
 pub use reaction::Reaction;
 pub(crate) use reaction::react;
 pub use user::{Member, User};

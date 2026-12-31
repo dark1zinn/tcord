@@ -1,6 +1,7 @@
 //! The in-memory chat model, built from READY plus gateway events. It does no I/O: every
 //! mutation returns the [`Change`]s the interface has to know about.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -20,14 +21,16 @@ use super::pins::Pins;
 use super::snowflake;
 use super::view::{
     ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
-    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
+    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, ProfileRole, ProfileView, Refusal,
+    SendState, TypingUser,
 };
 use crate::copy::Note;
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
-    Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Role, Timestamp, User, react,
+    Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Presence, PresenceOf, Role,
+    Timestamp, User, react,
 };
-use crate::rest::{MAX_OFFSET, RESULTS_PAGE, SearchPage};
+use crate::rest::{About, MAX_OFFSET, Profile, RESULTS_PAGE, SearchPage};
 
 /// Most people and roles offered at once.
 const MENTIONABLES: usize = 25;
@@ -96,6 +99,8 @@ pub struct ChatStore {
     private_channels: HashSet<String>,
     users: HashMap<String, User>,
     members: HashMap<String, HashMap<String, Member>>,
+    /// Of everybody who is known to be there or to do something.
+    presences: HashMap<String, Presence>,
     /// Members already asked for, by server and user.
     requested_members: HashSet<(String, String)>,
     read_marks: HashMap<String, ReadMark>,
@@ -143,6 +148,7 @@ impl ChatStore {
         self.users.insert(ready.user.id.clone(), ready.user.clone());
         self.me = Some(ready.user);
         self.attention = Attention::new(ready.preferences);
+        self.put_presences(ready.presences);
         for guild in ready.guilds {
             self.put_guild(guild);
         }
@@ -285,6 +291,94 @@ impl ChatStore {
             .or_default()
             .insert(member.user_id.clone(), member);
         own
+    }
+
+    fn put_presences(&mut self, presences: Vec<PresenceOf>) -> Vec<Change> {
+        let mut changed = false;
+        for PresenceOf { user_id, presence } in presences {
+            changed |= if presence == Presence::default() {
+                self.presences.remove(&user_id).is_some()
+            } else if self.presences.get(&user_id) == Some(&presence) {
+                false
+            } else {
+                self.presences.insert(user_id, presence);
+                true
+            };
+        }
+        changed.then_some(Change::Presences).into_iter().collect()
+    }
+
+    /// Offline, as far as one knows, when Discord said nothing.
+    pub fn presence(&self, user_id: &str) -> Presence {
+        self.presences.get(user_id).cloned().unwrap_or_default()
+    }
+
+    /// What is known about somebody without asking Discord.
+    pub fn person(&self, user_id: &str, guild_id: Option<&str>) -> Option<ProfileView> {
+        let user = self.users.get(user_id)?;
+        Some(self.profile_view(user, guild_id, About::default()))
+    }
+
+    /// Learn from a profile. Returns it the way it is shown.
+    pub(super) fn put_profile(
+        &mut self,
+        profile: Profile,
+        guild_id: Option<&str>,
+    ) -> (ProfileView, Vec<Change>) {
+        let Profile {
+            user,
+            member,
+            about,
+        } = profile;
+        let mut changes = Vec::new();
+        if let (Some(guild_id), Some(member)) = (guild_id, member)
+            && !self.is_me(&user.id)
+            && self.member(Some(guild_id), &user.id) != Some(&member)
+        {
+            self.put_member(guild_id, member);
+            changes.push(Change::Members {
+                guild_id: guild_id.to_owned(),
+            });
+        }
+        let view = self.profile_view(&user, guild_id, about);
+        self.users.insert(user.id.clone(), user);
+        (view, changes)
+    }
+
+    fn profile_view(&self, user: &User, guild_id: Option<&str>, about: About) -> ProfileView {
+        let member = self.member(guild_id, &user.id);
+        let ids = member
+            .map(|member| member.roles.as_slice())
+            .unwrap_or_default();
+        let mut roles: Vec<&Role> = ids
+            .iter()
+            .filter_map(|id| self.role(guild_id, id))
+            .collect();
+        roles.sort_by_key(|role| Reverse((role.position, snowflake(&role.id))));
+        let guilds = about.mutual_guilds.iter();
+        ProfileView {
+            name: display_name(user, member),
+            color: self.color(guild_id, member),
+            roles: roles
+                .into_iter()
+                .map(|role| ProfileRole {
+                    name: role.name.clone(),
+                    color: role.color,
+                })
+                .collect(),
+            mutual_guilds: guilds
+                .filter_map(|id| Some(self.guilds.get(id)?.name.clone()))
+                .collect(),
+            mutual_friends: about.mutual_friends,
+            bio: about.bio,
+            pronouns: about.pronouns,
+            tag: about.tag,
+            nameplate: about.nameplate,
+            badges: about.badges,
+            joined_at: about.joined_at,
+            member: member.cloned(),
+            user: user.clone(),
+        }
     }
 
     /// Learn names and roles from a message. History pages omit the server id.
@@ -1530,6 +1624,7 @@ impl ChatStore {
                 guild_id,
                 members,
                 users,
+                presences,
             } => {
                 for user in users {
                     self.users.insert(user.id.clone(), user);
@@ -1538,7 +1633,7 @@ impl ChatStore {
                 for member in members {
                     own_changed |= self.put_member(&guild_id, member);
                 }
-                let mut changes = Vec::new();
+                let mut changes = self.put_presences(presences);
                 if own_changed {
                     // Our roles decide which channels are visible.
                     changes.push(Change::Channels {
@@ -1548,6 +1643,7 @@ impl ChatStore {
                 changes.push(Change::Members { guild_id });
                 changes
             }
+            GatewayEvent::Presences(presences) => self.put_presences(presences),
             GatewayEvent::PinsChanged { channel_id } => {
                 if self.pins.channel_id != channel_id {
                     return Vec::new();
