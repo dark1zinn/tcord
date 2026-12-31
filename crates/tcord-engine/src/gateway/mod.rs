@@ -58,11 +58,29 @@ impl Default for GatewayConfig {
     }
 }
 
-/// Guilds whose live events were asked for. Every new connection asks for them again.
-pub type Subscriptions = Arc<Mutex<BTreeSet<String>>>;
+/// What was asked for besides messages. Every new connection asks for it again.
+#[derive(Debug, Default)]
+pub struct Subscribed {
+    /// Guilds whose live events are wanted.
+    pub guilds: BTreeSet<String>,
+    pub members: Option<MemberWatch>,
+}
+
+/// The part of a list of members that is on screen. Discord tells about changes in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemberWatch {
+    pub guild_id: String,
+    pub channel_id: String,
+    /// First and last rows.
+    pub ranges: Vec<(u32, u32)>,
+}
+
+pub type Subscriptions = Arc<Mutex<Subscribed>>;
 
 enum Command {
     Subscribe(String),
+    /// [`Subscribed::members`] changed for this guild.
+    WatchMembers(String),
     RequestMembers {
         guild_id: String,
         user_ids: Vec<String>,
@@ -152,6 +170,11 @@ impl GatewayHandle {
 
     pub fn subscribe_guild(&self, guild_id: String) {
         let _ = self.commands.send(Command::Subscribe(guild_id));
+    }
+
+    /// Tell Discord which members of a guild are on screen now, or that none are.
+    pub fn watch_members(&self, guild_id: String) {
+        let _ = self.commands.send(Command::WatchMembers(guild_id));
     }
 
     /// Ask for the members of `user_ids` (op 8); they arrive as [`GatewayEvent::Members`].

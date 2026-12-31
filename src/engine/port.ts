@@ -11,6 +11,7 @@ import type { FoundView } from "./generated/FoundView.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
+import type { MemberListView } from "./generated/MemberListView.ts";
 import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
@@ -127,6 +128,10 @@ export interface EnginePort {
   pins(channelId: string): PinsView;
   /** Fetch the pinned messages, or with `older` the ones after those already here. */
   loadPins(channelId: string, older?: boolean): Promise<void>;
+  /** Rows of the list of members beside a channel. */
+  memberList(channelId: string, start: number, count: number): MemberListView;
+  /** Say which rows of that list are on screen: only those are fetched. Null for none. */
+  watchMembers(channelId: string | null, first: number, last: number): void;
   /** Whether somebody is there, and what they do; offline when Discord did not say. */
   presence(userId: string): Presence;
   /** What is known about somebody without asking Discord. */

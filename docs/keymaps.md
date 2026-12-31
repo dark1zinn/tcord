@@ -15,6 +15,17 @@ In the text box, `@` offers people and roles, `#` channels, and `:` with two let
 `Down` choose, `Enter` or `Tab` inserts, and `Esc` closes the list. The box shows names; Discord gets
 what they stand for.
 
+## Members
+
+`Alt+M` shows who is in the open channel, beside its messages. Only the part on screen is loaded.
+
+| Key | What it does |
+|---|---|
+| `Enter` | Show the profile |
+| `m` | Mention them in your message |
+| `w` | Go to your conversation with them |
+| `/` | Find somebody by name, also when they are not on screen |
+
 ## Search
 
 `/` in the messages, or `Ctrl+F` anywhere, searches the server or conversation you are in. Words can be
@@ -114,6 +125,7 @@ preset = "vim"
 | `app.search` | Search messages | everywhere | `ctrl+f` | same | same |
 | `message.search` | Search messages | messages | `/` | same | same |
 | `channel.pins` | Pinned messages | not while writing | `p` | same | same |
+| `channel.members` | Members | everywhere | `Alt+M` `F8` | same | same |
 | `attach.file` | Attach a file | everywhere | `ctrl+o` | same | same |
 | `attach.paste` | Paste a picture or files from the clipboard | everywhere | `ctrl+v` | same | same |
 | `attach.list` | Files of the message | everywhere | `alt+o` | same | same |

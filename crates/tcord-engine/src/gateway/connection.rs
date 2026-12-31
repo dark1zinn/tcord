@@ -1,6 +1,7 @@
 //! One socket: hello, heartbeats, commands and frames until it ends.
 
 use std::collections::VecDeque;
+use std::sync::MutexGuard;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -15,7 +16,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use super::codec::{Envelope, Inflater};
 use super::supervisor::{Runner, random_fraction};
-use super::{CAPABILITIES, Command};
+use super::{CAPABILITIES, Command, MemberWatch, Subscribed};
 use crate::error::{EngineError, Result};
 use crate::identity;
 use crate::limits::heartbeat_interval;
@@ -89,7 +90,21 @@ impl Runner {
                 // commands stay queued until then.
                 Some(command) = self.commands.recv(), if self.live => match command {
                     Command::Subscribe(guild_id) => {
-                        if self.send(&mut socket, 37, subscription(&[guild_id])).await.is_err() {
+                        let request = subscription([&guild_id], None);
+                        if self.send(&mut socket, 37, request).await.is_err() {
+                            return Outcome::Resume;
+                        }
+                    }
+                    Command::WatchMembers(guild_id) => {
+                        let watch = self.subscribed().members.clone();
+                        let watch = watch.filter(|watch| watch.guild_id == guild_id);
+                        let nobody = MemberWatch {
+                            guild_id: guild_id.clone(),
+                            channel_id: String::new(),
+                            ranges: Vec::new(),
+                        };
+                        let request = subscription([&guild_id], Some(&watch.unwrap_or(nobody)));
+                        if self.send(&mut socket, 37, request).await.is_err() {
                             return Outcome::Resume;
                         }
                     }
@@ -233,16 +248,21 @@ impl Runner {
         send(socket, op, d).await
     }
 
+    fn subscribed(&self) -> MutexGuard<'_, Subscribed> {
+        self.subscriptions.lock().expect("subscriptions poisoned")
+    }
+
     /// Discord accepted the connection: ask again for what the previous one was asked for.
     pub(super) async fn accepted(&mut self, socket: &mut Socket) {
         self.live = true;
-        let guilds: Vec<String> = match self.subscriptions.lock() {
-            Ok(guilds) => guilds.iter().cloned().collect(),
-            Err(_) => Vec::new(),
+        let request = {
+            let subscribed = self.subscribed();
+            let guilds = &subscribed.guilds;
+            (!guilds.is_empty()).then(|| subscription(guilds, subscribed.members.as_ref()))
         };
         // A failed send shows up as a dead socket right after.
-        if !guilds.is_empty() {
-            let _ = self.send(socket, 37, subscription(&guilds)).await;
+        if let Some(request) = request {
+            let _ = self.send(socket, 37, request).await;
         }
         let _ = self.flush_member_requests(socket).await;
     }
@@ -282,14 +302,24 @@ async fn send(socket: &mut Socket, op: u8, d: Value) -> Result<()> {
         .map_err(|error| EngineError::Network(error.to_string()))
 }
 
-fn subscription(guilds: &[String]) -> Value {
+/// `watch` is left out while no list of members was ever asked for.
+fn subscription<'a>(
+    guilds: impl IntoIterator<Item = &'a String>,
+    watch: Option<&MemberWatch>,
+) -> Value {
     let entries: serde_json::Map<String, Value> = guilds
-        .iter()
+        .into_iter()
         .map(|id| {
-            (
-                id.clone(),
-                json!({"typing": true, "threads": true, "activities": false}),
-            )
+            let mut entry = json!({"typing": true, "threads": true, "activities": false});
+            if let Some(watch) = watch.filter(|watch| watch.guild_id == *id) {
+                let mut channels = serde_json::Map::new();
+                if !watch.ranges.is_empty() {
+                    channels.insert(watch.channel_id.clone(), json!(watch.ranges));
+                    entry["activities"] = json!(true);
+                }
+                entry["channels"] = Value::Object(channels);
+            }
+            (id.clone(), entry)
         })
         .collect();
     json!({"subscriptions": entries})

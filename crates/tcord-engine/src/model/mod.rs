@@ -6,6 +6,7 @@ mod component;
 pub(crate) mod de;
 mod emoji;
 mod guild;
+mod member_list;
 mod message;
 mod notify;
 mod poll;
@@ -23,6 +24,7 @@ pub use component::Component;
 pub use emoji::{Emoji, GuildEmoji};
 pub(crate) use guild::RawGuild;
 pub use guild::{Guild, Role};
+pub use member_list::{ListOp, ListRow, MemberGroup, MemberListUpdate, Person};
 pub use message::{
     Attachment, Call, Embed, EmbedAuthor, EmbedField, EmbedMedia, Message, MessageReference,
     Origin, Snapshot, Sticker, Subscription,

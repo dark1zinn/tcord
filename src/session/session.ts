@@ -14,6 +14,7 @@ import { Connection } from "./connection.ts";
 import { type Draft, Drafts, type TextStore } from "./drafts.ts";
 import { describeError, type Notify } from "./errors.ts";
 import { decode, encode } from "./marks.ts";
+import { Members } from "./members.ts";
 import { Memory, sameEmoji } from "./memory.ts";
 import { isOffline, Outbox, type ResendPolicy } from "./outbox.ts";
 import { Person } from "./person.ts";
@@ -79,6 +80,7 @@ export class Session {
   readonly attachments: Attachments;
   readonly outbox: Outbox;
   readonly search: Search;
+  readonly members: Members;
   /** Messages on their way. */
   readonly #sending = new Set<Promise<void>>();
   /** What Discord did not get, by channel, as known last: the engine forgets it with the session. */
@@ -152,6 +154,7 @@ export class Session {
       notify,
       changed,
     });
+    this.members = new Members(engine);
     this.search = new Search({
       engine,
       view: this.view,
@@ -241,6 +244,7 @@ export class Session {
         this.#isLeaving = false;
         this.outbox.clear();
         this.search.clear();
+        this.members.hide();
         this.view.clear();
         this.#places.clear();
         this.#loads.clear();
@@ -251,8 +255,15 @@ export class Session {
       case "found":
         this.search.changed();
         break;
+      case "memberList":
+        this.members.changed();
+        break;
       case "members":
         this.search.refresh();
+        this.members.changed();
+        break;
+      case "presences":
+        this.members.changed();
         break;
       case "unread":
         this.#watchNews();
@@ -272,6 +283,7 @@ export class Session {
 
   /** The engine has a fresh copy of everything. */
   #startOver(): void {
+    this.members.changed();
     this.completer.forget();
     this.connection.update(this.#engine.auth());
     const me = this.#engine.me();
@@ -359,6 +371,13 @@ export class Session {
     const others = [...waiting.slice(at + 1), ...waiting.slice(0, Math.max(at, 0))];
     const next = others.at(direction === 1 ? 0 : -1);
     return next !== undefined && this.open(next.id);
+  }
+
+  /** The direct messages with somebody, if there are any. */
+  conversationWith(userId: string): ChannelItem | null {
+    const isTheirs = ({ kind, recipients }: ChannelItem): boolean =>
+      kind === "dm" && recipients[0]?.id === userId;
+    return this.view.channels(null).find(isTheirs) ?? null;
   }
 
   /** Look somebody up, as they are in the server on screen. */

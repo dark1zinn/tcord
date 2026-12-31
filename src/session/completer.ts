@@ -183,6 +183,18 @@ export class Completer {
     }
   }
 
+  /** Write somebody's name where the cursor is. */
+  mention({ id, name }: { id: string; name: string }): void {
+    const { view, drafts } = this.#options;
+    if (!view.channel) return;
+    const channelId = view.channel.id;
+    const { text, cursor } = drafts.current(channelId);
+    // Completing nothing writes a space.
+    if (cursor > 0 && !/\s/.test(text.charAt(cursor - 1)))
+      drafts.complete(channelId, cursor, "", null);
+    drafts.complete(channelId, drafts.current(channelId).cursor, `@${name}`, `<@${id}>`);
+  }
+
   /** The user typed a colon: a whole name such as `:tada:` becomes the emoji, as in Discord. */
   closeEmoji(): void {
     const { view, drafts } = this.#options;

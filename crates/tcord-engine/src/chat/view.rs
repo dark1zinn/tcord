@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::model::{Channel, Emoji, Member, Message, Timestamp, User, de};
+use crate::model::{Channel, Emoji, Member, Message, Presence, Timestamp, User, de};
 use crate::rest::OutgoingFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -111,6 +111,58 @@ pub struct ProfileView {
     /// Names of the servers both are in.
     pub mutual_guilds: Vec<String>,
     pub mutual_friends: u32,
+}
+
+/// One line of the list of members.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(
+        export,
+        tag = "type",
+        rename_all = "camelCase",
+        rename_all_fields = "camelCase"
+    )
+)]
+pub enum MemberRow {
+    Group {
+        /// `online` and `offline` are not roles.
+        id: String,
+        name: String,
+        count: u32,
+    },
+    Member {
+        id: String,
+        /// Nickname, display name or username.
+        name: String,
+        username: String,
+        /// RGB colour of their highest coloured role.
+        color: Option<u32>,
+        bot: bool,
+        presence: Presence,
+    },
+    /// Discord did not send it yet.
+    Missing,
+}
+
+/// A part of the list of members beside a channel.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct MemberListView {
+    pub rows: Vec<MemberRow>,
+    /// How many rows there are in all.
+    pub total: u32,
+    /// How many people, also those who are offline and not in the list.
+    pub members: u32,
+    /// Whether Discord sent anything.
+    pub loaded: bool,
 }
 
 /// What the last search found, in its order.

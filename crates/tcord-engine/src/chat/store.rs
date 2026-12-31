@@ -10,6 +10,7 @@ use jiff::SignedDuration;
 use super::attention::{Attention, Rules, end_mute};
 use super::changes::Change;
 use super::history::{Entry, History, HistoryPage};
+use super::members::{MemberLists, list_id};
 use super::mentions::mentioned;
 use super::people::{fit, fold, last_authors};
 use super::permissions::{
@@ -20,15 +21,15 @@ use super::permissions::{
 use super::pins::Pins;
 use super::snowflake;
 use super::view::{
-    ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
-    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, ProfileRole, ProfileView, Refusal,
-    SendState, TypingUser,
+    ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, MemberListView,
+    MemberRow, Mentionable, MentionableKind, NameKind, NameRef, PinnedMessage, PinsView,
+    ProfileRole, ProfileView, Refusal, SendState, TypingUser,
 };
 use crate::copy::Note;
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
-    Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Presence, PresenceOf, Role,
-    Timestamp, User, react,
+    Channel, ChannelKind, Emoji, Guild, Level, ListRow, Member, MemberListUpdate, Message,
+    Presence, PresenceOf, Role, Status, Timestamp, User, react,
 };
 use crate::rest::{About, MAX_OFFSET, Profile, RESULTS_PAGE, SearchPage};
 
@@ -101,6 +102,7 @@ pub struct ChatStore {
     members: HashMap<String, HashMap<String, Member>>,
     /// Of everybody who is known to be there or to do something.
     presences: HashMap<String, Presence>,
+    member_lists: MemberLists,
     /// Members already asked for, by server and user.
     requested_members: HashSet<(String, String)>,
     read_marks: HashMap<String, ReadMark>,
@@ -172,6 +174,8 @@ impl ChatStore {
             self.written = kept.written;
             self.found = kept.found;
             self.notes = kept.notes;
+            // The new connection sends the list again.
+            self.member_lists.watch(kept.member_lists.guild_id);
             // A page may be on its way for any of these, so keep collecting live messages.
             for id in &kept.recent {
                 if self.channels.contains_key(id) {
@@ -378,6 +382,149 @@ impl ChatStore {
             joined_at: about.joined_at,
             member: member.cloned(),
             user: user.clone(),
+        }
+    }
+
+    fn change_member_list(&mut self, mut update: MemberListUpdate) -> Vec<Change> {
+        let guild_id = update.guild_id.clone();
+        let people = std::mem::take(&mut update.people);
+        if !self.member_lists.apply(update) {
+            return Vec::new();
+        }
+        let mut members = Vec::new();
+        let mut users = Vec::new();
+        let mut presences = Vec::new();
+        for person in people {
+            // Names in messages are drawn again only when one of them is different.
+            if self.member(Some(&guild_id), &person.user.id) != Some(&person.member) {
+                members.push(person.member);
+            }
+            users.push(person.user);
+            presences.push(person.presence);
+        }
+        let mut changes = if members.is_empty() {
+            self.put_presences(presences)
+        } else {
+            let known = GatewayEvent::Members {
+                guild_id,
+                members,
+                users: std::mem::take(&mut users),
+                presences,
+            };
+            self.apply(known, Instant::now())
+        };
+        for user in users {
+            self.users.insert(user.id.clone(), user);
+        }
+        changes.push(Change::MemberList);
+        changes
+    }
+
+    /// Say whose members are on screen. Returns the channel whose list Discord has to send.
+    pub(super) fn watch_members(&mut self, channel_id: Option<&str>) -> Option<(String, String)> {
+        let channel = channel_id.and_then(|id| self.listed_channel(id));
+        let place =
+            channel.and_then(|channel| Some((channel.guild_id.clone()?, channel.id.clone())));
+        self.member_lists
+            .watch(place.as_ref().map(|(guild_id, _)| guild_id.clone()));
+        place
+    }
+
+    /// The channel itself, or the one a thread belongs to: they have the same list.
+    fn listed_channel(&self, channel_id: &str) -> Option<&Channel> {
+        let channel = self.channels.get(channel_id)?;
+        if !channel.kind.is_thread() {
+            return Some(channel);
+        }
+        self.channels.get(channel.parent_id.as_ref()?)
+    }
+
+    /// `count` rows of the list of members beside a channel, from `start`.
+    pub fn member_list(&self, channel_id: &str, start: u32, count: u32) -> MemberListView {
+        let Some(channel) = self.listed_channel(channel_id) else {
+            return MemberListView::default();
+        };
+        let Some(guild) = channel.guild_id.as_ref().and_then(|id| self.guilds.get(id)) else {
+            return self.conversation_members(channel, start, count);
+        };
+        let everybody_may_view = self
+            .role(Some(&guild.id), &guild.id)
+            .is_some_and(|role| role.permissions & VIEW_CHANNEL != 0);
+        let Some(list) = self.member_lists.of(&list_id(channel, everybody_may_view)) else {
+            return MemberListView::default();
+        };
+        let rows = list.rows.iter().skip(start as usize).take(count as usize);
+        MemberListView {
+            rows: rows
+                .map(|row| match row {
+                    Some(ListRow::Group(id)) => MemberRow::Group {
+                        name: self
+                            .role(Some(&guild.id), id)
+                            .map(|role| role.name.clone())
+                            .unwrap_or_default(),
+                        count: list.counts.get(id).copied().unwrap_or(0),
+                        id: id.clone(),
+                    },
+                    Some(ListRow::Member(id)) => self.member_row(Some(&guild.id), id),
+                    None => MemberRow::Missing,
+                })
+                .collect(),
+            total: list.rows.len() as u32,
+            members: list.members,
+            loaded: true,
+        }
+    }
+
+    fn member_row(&self, guild_id: Option<&str>, user_id: &str) -> MemberRow {
+        let Some(user) = self.users.get(user_id) else {
+            return MemberRow::Missing;
+        };
+        let member = self.member(guild_id, user_id);
+        MemberRow::Member {
+            id: user.id.clone(),
+            name: display_name(user, member),
+            username: user.username.clone(),
+            color: self.color(guild_id, member),
+            bot: user.bot,
+            presence: self.presence(user_id),
+        }
+    }
+
+    /// The people of a direct message, who are all known.
+    fn conversation_members(&self, channel: &Channel, start: u32, count: u32) -> MemberListView {
+        let mut online = Vec::new();
+        let mut offline = Vec::new();
+        for user in self.me.iter().chain(&channel.recipients) {
+            let is_away = self.presence(&user.id).status == Status::Offline;
+            // Discord does not tell the user how others see them.
+            let list = if is_away && !self.is_me(&user.id) {
+                &mut offline
+            } else {
+                &mut online
+            };
+            list.push(self.member_row(None, &user.id));
+        }
+        let members = (online.len() + offline.len()) as u32;
+        let mut rows = Vec::new();
+        for (id, people) in [("online", online), ("offline", offline)] {
+            if !people.is_empty() {
+                rows.push(MemberRow::Group {
+                    id: id.into(),
+                    name: String::new(),
+                    count: people.len() as u32,
+                });
+                rows.extend(people);
+            }
+        }
+        MemberListView {
+            total: rows.len() as u32,
+            rows: rows
+                .into_iter()
+                .skip(start as usize)
+                .take(count as usize)
+                .collect(),
+            members,
+            loaded: true,
         }
     }
 
@@ -1644,6 +1791,7 @@ impl ChatStore {
                 changes
             }
             GatewayEvent::Presences(presences) => self.put_presences(presences),
+            GatewayEvent::MemberList(update) => self.change_member_list(*update),
             GatewayEvent::PinsChanged { channel_id } => {
                 if self.pins.channel_id != channel_id {
                     return Vec::new();

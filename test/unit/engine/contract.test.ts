@@ -21,6 +21,7 @@ import {
   MESSAGE_IDS,
   QUIET,
   type World,
+  ME,
 } from "../../fakes/world.ts";
 
 interface Setup {
@@ -391,6 +392,30 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(profile).toMatchObject({ bio: BIO, mutualGuilds: [GUILD.name] });
     expect(profile.joinedAt).toBe(Date.UTC(2024, 2, 12, 12));
     await expect(engine.loadProfile("77", null)).rejects.toMatchObject({ code: "notFound" });
+  });
+
+  test("only the parts of the member list on screen are fetched", async () => {
+    await signIn();
+    engine.open(GENERAL);
+    expect(engine.memberList(GENERAL, 0, 10)).toMatchObject({ rows: [], loaded: false });
+    engine.watchMembers(GENERAL, 0, 9);
+    await until("the list", () => engine.memberList(GENERAL, 0, 10).loaded);
+    const { rows, total, members } = engine.memberList(GENERAL, 0, 4);
+    expect([total, members]).toEqual([256, 254]);
+    expect(rows).toMatchObject([
+      { type: "group", id: "online", count: 2 },
+      { type: "member", id: ME.id },
+      { type: "member", name: FRIEND.global_name, presence: { status: "online" } },
+      { type: "group", id: "offline", count: 252 },
+    ]);
+    const last = () => engine.memberList(GENERAL, 255, 5).rows;
+    expect(last()).toEqual([{ type: "missing" }]);
+    engine.watchMembers(GENERAL, 246, 255);
+    await until("the end", () => last()[0]?.type === "member");
+    expect(last()).toMatchObject([{ name: "member249" }]);
+    expect(engine.memberList(GENERAL, 150, 1).rows).toEqual([{ type: "missing" }]);
+    engine.watchMembers(null, 0, 0);
+    expect(engine.memberList(GENERAL, 0, 10).loaded).toBe(false);
   });
 
   test("pins are listed, added and taken off", async () => {

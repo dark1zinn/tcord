@@ -290,6 +290,27 @@ impl Engine {
         self.read(|store| store.pins(&channel_id))
     }
 
+    /// `count` rows of the list of members beside a channel, from `start`.
+    #[napi]
+    pub fn member_list(&self, channel_id: String, start: u32, count: u32) -> napi::Result<Buffer> {
+        self.read(|store| store.member_list(&channel_id, start, count))
+    }
+
+    /// Say which rows of that list are on screen, or with null that it is not.
+    #[napi]
+    pub fn watch_members(
+        &self,
+        channel_id: Option<String>,
+        first: u32,
+        last: u32,
+    ) -> napi::Result<()> {
+        guard(|| {
+            self.chat.watch_members(channel_id.as_deref(), first, last);
+            Ok(())
+        })
+        .map_err(thrown)
+    }
+
     /// Whether somebody is there, and what they do.
     #[napi]
     pub fn presence(&self, user_id: String) -> napi::Result<Buffer> {

@@ -12,7 +12,7 @@ use flate2::{Compress, Compression, FlushCompress};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tcord_engine::chat::SendState;
-use tcord_engine::gateway::{GatewayEvent, parse_ready};
+use tcord_engine::gateway::{GatewayEvent, MemberWatch, parse_ready};
 use tcord_engine::{
     AuthFailure, AuthKind, Change, Chat, EngineError, Guild, Session, SessionConfig,
 };
@@ -828,4 +828,51 @@ fn ready_reads_own_member_permissions_and_threads() {
     let update = update.unwrap();
     assert_eq!(update.channels.as_deref(), Some(&[][..]));
     assert_eq!(update.threads, None);
+}
+
+#[tokio::test]
+async fn members_on_screen_are_watched_on_every_connection() {
+    let watch = |guild_id: &str, ranges: &[(u32, u32)]| {
+        Some(MemberWatch {
+            guild_id: guild_id.into(),
+            channel_id: format!("{guild_id}1"),
+            ranges: ranges.to_vec(),
+        })
+    };
+    let (url, log) = fake_gateway(Script::ReadyThenMessage).await;
+    let (_api, session) = session(url).await;
+    session.connect_gateway().await.unwrap();
+    session.subscribe_guild("100".into());
+    session.watch_members(watch("100", &[(0, 99)]));
+    session.watch_members(watch("100", &[(0, 99)])); // nothing new
+    eventually(&log, "the first list", |log| subscribed(log, 0).len() == 2).await;
+    session.watch_members(watch("200", &[(0, 99), (100, 199)]));
+    eventually(&log, "all requests", |log| subscribed(log, 0).len() == 4).await;
+
+    session.disconnect_gateway();
+    session.connect_gateway().await.unwrap();
+    eventually(&log, "asked again", |log| subscribed(log, 1).len() == 2).await;
+    session.watch_members(None);
+    eventually(&log, "nobody watched", |log| subscribed(log, 1).len() == 3).await;
+
+    let log = log.lock().unwrap();
+    let asked: Vec<_> = log
+        .payloads
+        .iter()
+        .filter(|(_, payload)| payload["op"] == 37)
+        .flat_map(|(_, payload)| payload["d"]["subscriptions"].as_object().unwrap())
+        .map(|(id, entry)| (id.as_str(), entry["channels"].clone()))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            ("100", Value::Null),
+            ("100", json!({"1001": [[0, 99]]})),
+            ("100", json!({})),
+            ("200", json!({"2001": [[0, 99], [100, 199]]})),
+            ("100", Value::Null),
+            ("200", json!({"2001": [[0, 99], [100, 199]]})),
+            ("200", json!({})),
+        ]
+    );
 }

@@ -36,6 +36,8 @@ export interface NativeEngine {
   search(request: string, more: boolean): Promise<void>;
   found(): Json;
   keepMessages(keep: boolean): void;
+  memberList(channelId: string, start: number, count: number): Json;
+  watchMembers(channelId: string | null, first: number, last: number): void;
   presence(userId: string): Json;
   person(userId: string, guildId: string | null): Json;
   loadProfile(userId: string, guildId: string | null): Promise<Json>;

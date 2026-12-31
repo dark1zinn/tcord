@@ -34,3 +34,19 @@ export interface World {
   /** Stop answering requests. */
   hang(): void;
 }
+
+/** The members of the server as Discord lists them: groups with the people in them. */
+export const CROWD = Array.from({ length: 250 }, (_, index) => ({
+  id: String(7000 + index),
+  username: `member${index}`,
+}));
+export const GROUPS = [
+  { id: "online", people: [ME, FRIEND] },
+  { id: "offline", people: [...MEMBERS, ...CROWD] },
+];
+export const ROWS = GROUPS.flatMap(({ id, people }) => [
+  { group: id, count: people.length, person: null },
+  ...people.map((person) => ({ group: id, count: 0, person })),
+]);
+/** Discord sends the list in parts of this size. */
+export const PART = 100;

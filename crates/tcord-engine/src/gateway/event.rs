@@ -3,8 +3,8 @@
 use serde::Serialize;
 
 use crate::model::{
-    Channel, Emoji, Guild, GuildEmoji, Member, Message, PlaceSettings, PresenceOf, Role,
-    ThreadMember, User,
+    Channel, Emoji, Guild, GuildEmoji, Member, MemberListUpdate, Message, PlaceSettings,
+    PresenceOf, Role, ThreadMember, User,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -163,6 +163,8 @@ pub enum GatewayEvent {
     },
     /// People came, left, or do something else.
     Presences(Vec<PresenceOf>),
+    /// The list of members beside a channel; see [`super::MemberWatch`].
+    MemberList(Box<MemberListUpdate>),
     /// A message was pinned or unpinned.
     PinsChanged {
         channel_id: String,

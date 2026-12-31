@@ -92,6 +92,7 @@ const definitions = {
     vim: ["i", "a", "alt+4"],
     helix: ["i", "a", "alt+4"],
   },
+  "channel.members": { scope: "everywhere", text: msg("Members"), keys: ["alt+m", "f8"] },
   "attach.file": { scope: "everywhere", text: msg("Attach a file"), keys: ["ctrl+o"] },
   "attach.paste": {
     scope: "everywhere",

@@ -12,7 +12,9 @@ use tokio_util::sync::CancellationToken;
 use crate::auth::{AuthController, CredentialStore, KeyringStore, MemoryStore};
 use crate::copy::MessageCopy;
 use crate::error::{EngineError, Result};
-use crate::gateway::{GatewayConfig, GatewayEvent, GatewayHandle, Ready, Subscriptions};
+use crate::gateway::{
+    GatewayConfig, GatewayEvent, GatewayHandle, MemberWatch, Ready, Subscribed, Subscriptions,
+};
 use crate::media::{HostPolicy, ImageRequest, MediaCache, PreparedImage};
 use crate::rest::{DiscordHttp, upload_client};
 
@@ -153,10 +155,7 @@ impl Session {
             let mut slot = self.gateway_slot();
             slot.cancel.cancel();
             if slot.user_id != user_id {
-                self.subscriptions
-                    .lock()
-                    .expect("subscriptions poisoned")
-                    .clear();
+                *self.subscriptions.lock().expect("subscriptions poisoned") = Subscribed::default();
             }
             *slot = GatewaySlot {
                 cancel: cancel.clone(),
@@ -194,9 +193,32 @@ impl Session {
             .subscriptions
             .lock()
             .expect("subscriptions poisoned")
+            .guilds
             .insert(guild_id.clone());
         if added && let Some(gateway) = self.current_gateway() {
             gateway.subscribe_guild(guild_id);
+        }
+    }
+
+    /// Say which members are on screen, on this connection and on every later one.
+    pub fn watch_members(&self, watch: Option<MemberWatch>) {
+        let changed: Vec<String> = {
+            let mut subscribed = self.subscriptions.lock().expect("subscriptions poisoned");
+            if subscribed.members == watch {
+                return;
+            }
+            let guild_id = watch.as_ref().map(|watch| watch.guild_id.clone());
+            subscribed.guilds.extend(guild_id.clone());
+            let old = std::mem::replace(&mut subscribed.members, watch);
+            let left = old
+                .map(|old| old.guild_id)
+                .filter(|id| Some(id) != guild_id.as_ref());
+            left.into_iter().chain(guild_id).collect()
+        };
+        if let Some(gateway) = self.current_gateway() {
+            for guild_id in changed {
+                gateway.watch_members(guild_id);
+            }
         }
     }
 
