@@ -37,6 +37,7 @@ export async function runInterface(options: InterfaceOptions): Promise<number> {
     // Discord hears of another language after a restart.
     locale: localeOf(settings.general.language, env),
     cacheDir: paths.media,
+    messagesFile: paths.messages,
     ...(debug && { logFile: paths.log, logLevel: "debug" }),
     ...options.engine,
   });

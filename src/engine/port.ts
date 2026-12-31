@@ -113,9 +113,12 @@ export interface EnginePort {
   loadHistory(channelId: string, page?: HistoryPage): Promise<void>;
   /**
    * Search through Discord, or with `more` fetch the next page of the last search. Rejects with
-   * `notIndexed` while Discord prepares that.
+   * `notIndexed` while Discord prepares that. Until it answers, `found` has the results from the
+   * copy on this computer, if there is one.
    */
   search(request: SearchRequest, more?: boolean): Promise<void>;
+  /** Keep a copy of loaded messages on this computer for searching, or delete the one there is. */
+  keepMessages(keep: boolean): void;
   /** What the last search found. */
   found(): FoundView;
   /** The pinned messages of a channel, as far as they were fetched. */

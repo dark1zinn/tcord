@@ -167,6 +167,9 @@ msgstr "Las conversaciones se silencian una a una."
 msgid "Copied."
 msgstr "Copiado."
 
+msgid "Copy of messages for search"
+msgstr "Copia de mensajes p/ buscar"
+
 msgid "Copy the link to the channel"
 msgstr "Copiar el enlace del canal"
 
@@ -235,6 +238,9 @@ msgstr "Discord aún no ha preparado la búsqueda aquí. Tcord volverá a pregun
 
 msgid "Discord is still preparing. Try later."
 msgstr "Discord aún lo está preparando. Inténtalo más tarde."
+
+msgid "Discord prepares its search…"
+msgstr "Discord prepara su búsqueda…"
 
 msgid "Discord requires phone verification. Finish it in the official app first."
 msgstr "Discord requiere verificación por teléfono. Complétala antes en la app oficial."
@@ -313,6 +319,9 @@ msgstr "Reenviado"
 
 msgid "Forwarded from {place}"
 msgstr "Reenviado desde {place}"
+
+msgid "From the copy on this computer"
+msgstr "De la copia en este equipo"
 
 msgid "General"
 msgstr "General"
@@ -657,6 +666,9 @@ msgstr "Mensajes fijados"
 
 msgid "Plain symbols"
 msgstr "Símbolos simples"
+
+msgid "Plain text in a file only you can read. Turning it off or logging out deletes it."
+msgstr "Texto sin cifrar en un archivo que solo tú puedes leer. Desactivarlo o cerrar sesión lo elimina."
 
 msgid "Point the camera here"
 msgstr "Apunta la cámara aquí"
@@ -1068,6 +1080,9 @@ msgstr "acciones"
 
 msgid "and {n} more"
 msgstr "y {n} más"
+
+msgid "asking Discord…"
+msgstr "preguntando a Discord…"
 
 msgid "attach"
 msgstr "adjuntar"

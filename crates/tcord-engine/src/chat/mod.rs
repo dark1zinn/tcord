@@ -22,6 +22,7 @@ pub use changes::Change;
 pub use clean::{link, to_json};
 pub use history::HistoryPage;
 pub use live::{Chat, ThreadsLoaded};
+pub(crate) use people::fold;
 pub use store::ChatStore;
 pub use view::{
     ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,

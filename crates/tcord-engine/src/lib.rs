@@ -4,6 +4,7 @@
 pub mod auth;
 pub mod chat;
 mod clipboard;
+mod copy;
 pub mod error;
 pub mod gateway;
 pub mod identity;

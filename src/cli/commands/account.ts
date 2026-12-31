@@ -27,7 +27,12 @@ async function withEngine(
 ): Promise<void> {
   const { settings } = await loadSettings(paths.settings);
   const locale = localeOf(settings.general.language, env);
-  const engine = openEngine({ locale, cacheDir: paths.media, ...options });
+  const engine = openEngine({
+    locale,
+    cacheDir: paths.media,
+    messagesFile: paths.messages,
+    ...options,
+  });
   try {
     await work(engine);
   } catch (error) {

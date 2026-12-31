@@ -134,3 +134,19 @@ test("a conversation is searched alone, in the order asked for", async () => {
   await tcord.shows("tea first");
   expect(tcord.find("tea first").y).toBeLessThan(tcord.find("tea second").y);
 });
+
+test("with a copy of messages, results are there at once and without a connection", async () => {
+  await using tcord = await inGeneral({
+    settings: (settings) => (settings.general.keep_messages = true),
+  });
+  expect(tcord.engine.keepsMessages).toBe(true);
+  tcord.engine.offline = true;
+  tcord.press("/");
+  tcord.type("message 105");
+  tcord.press("enter");
+  await tcord.shows("From the copy on this computer: 10 messages", "Can't reach Discord");
+  tcord.press("enter");
+  await tcord.shows("▌  message 105");
+  await tcord.app.change("general.keep_messages", false);
+  expect(tcord.engine.keepsMessages).toBe(false);
+});

@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::{AuthController, CredentialStore, KeyringStore, MemoryStore};
+use crate::copy::MessageCopy;
 use crate::error::{EngineError, Result};
 use crate::gateway::{GatewayConfig, GatewayEvent, GatewayHandle, Ready, Subscriptions};
 use crate::media::{HostPolicy, ImageRequest, MediaCache, PreparedImage};
@@ -29,6 +30,9 @@ pub struct SessionConfig {
     pub gateway_timeout: Option<Duration>,
     /// Directory for the media cache; `None` disables on-disk caching.
     pub cache_dir: Option<PathBuf>,
+    /// The file for the copy of messages, if the user wants one. It is deleted at the end of a
+    /// session whether they do or not.
+    pub messages_file: Option<PathBuf>,
     /// Hosts media may be fetched from; defaults to Discord's CDN and proxy.
     pub media_hosts: Option<HostPolicy>,
 }
@@ -48,6 +52,7 @@ pub struct Session {
     auth: Arc<AuthController>,
     http: Arc<DiscordHttp>,
     media: Arc<MediaCache>,
+    copy: Arc<MessageCopy>,
     /// Sends files to Discord's storage.
     uploads: Client,
     gateway_config: GatewayConfig,
@@ -71,10 +76,16 @@ impl Session {
             config.cache_dir,
             config.media_hosts.unwrap_or(HostPolicy::Discord),
         )?);
+        let copy = Arc::new(MessageCopy::new(config.messages_file));
+        let kept = Arc::clone(&copy);
         let cache = Arc::clone(&media);
         let auth = Arc::new(
-            AuthController::new(Arc::clone(&http), store, config.remote_auth_url)
-                .with_cleanup(Arc::new(move || cache.clear())),
+            AuthController::new(Arc::clone(&http), store, config.remote_auth_url).with_cleanup(
+                Arc::new(move || {
+                    let copy = kept.clear();
+                    cache.clear().and(copy)
+                }),
+            ),
         );
         let defaults = GatewayConfig::default();
         let gateway_config = GatewayConfig {
@@ -87,6 +98,7 @@ impl Session {
             auth,
             http,
             media,
+            copy,
             uploads: upload_client()?,
             gateway_config,
             gateway: Mutex::default(),
@@ -98,6 +110,10 @@ impl Session {
 
     pub fn auth(&self) -> &Arc<AuthController> {
         &self.auth
+    }
+
+    pub(crate) fn copy(&self) -> &MessageCopy {
+        &self.copy
     }
 
     pub(crate) fn http(&self) -> &DiscordHttp {
@@ -113,6 +129,7 @@ impl Session {
         self.closed.cancel();
         self.disconnect_gateway();
         self.auth.begin_op();
+        self.copy.close();
     }
 
     fn gateway_slot(&self) -> std::sync::MutexGuard<'_, GatewaySlot> {

@@ -22,6 +22,7 @@ use super::view::{
     ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
     MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
 };
+use crate::copy::Note;
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
     Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Role, Timestamp, User, react,
@@ -65,6 +66,8 @@ struct Found {
     total: u32,
     /// Where the next page begins.
     offset: u32,
+    /// They are from the copy on this computer, until Discord answers.
+    from_copy: bool,
 }
 
 impl Found {
@@ -101,6 +104,8 @@ pub struct ChatStore {
     mentions: History,
     pins: Pins,
     found: Found,
+    /// What the copy of messages has to know; null while there is none.
+    notes: Option<Vec<Note>>,
     histories: HashMap<String, History>,
     /// Channels with a history, least recently used first.
     recent: Vec<String>,
@@ -160,6 +165,7 @@ impl ChatStore {
             self.outgoing = kept.outgoing;
             self.written = kept.written;
             self.found = kept.found;
+            self.notes = kept.notes;
             // A page may be on its way for any of these, so keep collecting live messages.
             for id in &kept.recent {
                 if self.channels.contains_key(id) {
@@ -1145,6 +1151,7 @@ impl ChatStore {
             self.learn(message);
             changes = self.note_written(message).into_iter().collect();
         }
+        self.note(|| Note::Page(messages.clone()));
         self.open_history(channel_id).set(page, messages, full);
         changes.push(Change::History {
             channel_id: channel_id.to_owned(),
@@ -1197,6 +1204,7 @@ impl ChatStore {
     pub fn confirm_outgoing(&mut self, nonce: &str, mut message: Message) -> Vec<Change> {
         self.learn(&mut message);
         let mut changes = self.discard_outgoing(nonce);
+        self.note(|| Note::Keep(Box::new(message.clone())));
         changes.extend(self.note_written(&message));
         changes.extend(self.upsert(Entry::sent(message)));
         changes
@@ -1350,6 +1358,7 @@ impl ChatStore {
             GatewayEvent::MessageCreate(message) => self.message_created(*message),
             GatewayEvent::MessageUpdate(mut message) => {
                 self.learn(&mut message);
+                self.note(|| Note::Keep(message.clone()));
                 let mut changes = self.replace_listed(&message);
                 if self.mentions.position(&message.id).is_some() {
                     self.mentions.upsert(Entry::sent((*message).clone()));
@@ -1369,6 +1378,7 @@ impl ChatStore {
                 changes
             }
             GatewayEvent::MessageDelete { id, channel_id, .. } => {
+                self.note(|| Note::Forget(id.clone()));
                 let mut changes = self.remove_message(&channel_id, &id);
                 changes.extend(self.forget_mention(&id));
                 changes.extend(self.forget_listed(&id));
@@ -1453,6 +1463,7 @@ impl ChatStore {
             }
             GatewayEvent::ChannelDelete { id, guild_id } => {
                 self.remove_channel(&id);
+                self.note(|| Note::ForgetChannel(id));
                 vec![Change::Channels { guild_id }]
             }
             GatewayEvent::GuildUpsert(guild) => {
@@ -1493,6 +1504,7 @@ impl ChatStore {
             },
             GatewayEvent::ThreadDelete { id, guild_id, .. } => {
                 self.remove_channel(&id);
+                self.note(|| Note::ForgetChannel(id));
                 vec![Change::Channels { guild_id }]
             }
             GatewayEvent::ThreadListSync {
@@ -1592,6 +1604,7 @@ impl ChatStore {
             for channel_id in self.guild_channels.remove(&id).unwrap_or_default() {
                 self.remove_channel(&channel_id);
             }
+            self.note(|| Note::ForgetGuild(id.clone()));
         }
         vec![Change::Guilds, Change::Channels { guild_id: Some(id) }]
     }
@@ -1615,6 +1628,7 @@ impl ChatStore {
 
     fn message_created(&mut self, mut message: Message) -> Vec<Change> {
         self.learn(&mut message);
+        self.note(|| Note::Keep(Box::new(message.clone())));
         let mut changes = Vec::new();
         let channel_id = message.channel_id.clone();
         if let Some(channel) = self.channels.get_mut(&channel_id) {
@@ -1773,8 +1787,12 @@ impl ChatStore {
             return Vec::new(); // something else is searched by now
         }
         let changes = self.set_threads(page.threads);
+        if std::mem::take(&mut self.found.from_copy) {
+            self.found.messages.clear();
+        }
         for mut message in page.messages {
             self.learn(&mut message);
+            self.note(|| Note::Keep(Box::new(message.clone())));
             // Pages shift when messages arrive between them.
             let known = &mut self.found.messages;
             if known.iter().all(|other| other.id != message.id) {
@@ -1787,6 +1805,34 @@ impl ChatStore {
         changes.into_iter().chain([Change::Found]).collect()
     }
 
+    /// Show what the copy on this computer has, until Discord answers.
+    pub(super) fn set_copied(&mut self, number: u64, mut messages: Vec<Message>) -> Vec<Change> {
+        // The user may have lost access since.
+        messages.retain(|message| self.can_view(&message.channel_id));
+        if self.found.number != number || messages.is_empty() {
+            return Vec::new();
+        }
+        self.found.total = u32::try_from(messages.len()).unwrap_or(u32::MAX);
+        self.found.messages = messages;
+        self.found.from_copy = true;
+        vec![Change::Found]
+    }
+
+    /// Whether to collect notes for the copy of messages.
+    pub(super) fn take_notes(&mut self, enabled: bool) {
+        self.notes = enabled.then(|| vec![Note::OnlyGuilds(self.guild_order.clone())]);
+    }
+
+    pub(super) fn drain_notes(&mut self) -> Vec<Note> {
+        self.notes.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    fn note(&mut self, note: impl FnOnce() -> Note) {
+        if let Some(notes) = &mut self.notes {
+            notes.push(note());
+        }
+    }
+
     pub fn found(&self) -> FoundView {
         let messages = self.found.messages.iter();
         FoundView {
@@ -1794,6 +1840,7 @@ impl ChatStore {
                 .map(|message| self.message_view(&Entry::sent(message.clone())))
                 .collect(),
             total: self.found.total,
+            from_copy: self.found.from_copy,
             has_more: self.found.has_more(),
         }
     }
@@ -1841,6 +1888,7 @@ impl ChatStore {
     ) -> Vec<Change> {
         for (_, message) in &mut page {
             self.learn(message);
+            self.note(|| Note::Keep(Box::new(message.clone())));
         }
         let mut items = if older && self.pins.channel_id == channel_id {
             std::mem::take(&mut self.pins.items)

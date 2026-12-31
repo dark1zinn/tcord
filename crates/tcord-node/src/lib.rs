@@ -34,6 +34,7 @@ struct Options {
     memory_store: bool,
     locale: Option<String>,
     cache_dir: Option<PathBuf>,
+    messages_file: Option<PathBuf>,
     log_file: Option<PathBuf>,
     /// `error`, `warn`, `info` (default), `debug` or `trace`.
     log_level: Option<String>,
@@ -86,6 +87,7 @@ impl Engine {
             memory_store: options.memory_store,
             locale: options.locale,
             cache_dir: options.cache_dir,
+            messages_file: options.messages_file,
             ..SessionConfig::default()
         })?;
         Ok(Self {
@@ -348,6 +350,16 @@ impl Engine {
             self.chat.search(&request, more).await
         })
         .await
+    }
+
+    /// Keep a copy of the messages that are loaded, or delete the one there is.
+    #[napi]
+    pub fn keep_messages(&self, keep: bool) -> napi::Result<()> {
+        guard(|| {
+            self.chat.keep_messages(keep);
+            Ok(())
+        })
+        .map_err(thrown)
     }
 
     /// What the last search found.

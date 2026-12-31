@@ -33,6 +33,8 @@ export interface EngineOptions {
   locale?: string;
   /** Where downloaded pictures are kept; without it they are not. */
   cacheDir?: string;
+  /** For the copy of messages; deleted at the end of a session. */
+  messagesFile?: string;
   logFile?: string;
   logLevel?: "error" | "warn" | "info" | "debug" | "trace";
 }
@@ -222,6 +224,10 @@ class Client implements EnginePort {
 
   search(request: SearchRequest, more = false): Promise<void> {
     return later(() => this.#native.search(JSON.stringify(request), more));
+  }
+
+  keepMessages(keep: boolean): void {
+    now(() => this.#native.keepMessages(keep));
   }
 
   found(): FoundView {

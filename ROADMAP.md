@@ -46,7 +46,7 @@ Everything the Python version did, in one file, on the Rust engine.
 
 - [x] Pinned messages, and going to a message wherever it is
 - [x] Search through Discord
-- [ ] An optional copy of loaded messages, for instant and offline results
+- [x] An optional copy of loaded messages, for instant and offline results
 - [ ] Profiles, with status and activity
 - [ ] Member list and threads beside the messages
 - [ ] Voting in polls, and the buttons of bots

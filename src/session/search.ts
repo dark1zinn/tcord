@@ -34,7 +34,7 @@ const PEOPLE_MS = 1500;
 /** Times to ask again while the index is not ready, and the shortest wait. */
 const MAX_TRIES = 20;
 const MIN_WAIT_MS = 2000;
-const NOTHING: FoundView = { messages: [], total: 0, hasMore: false };
+const NOTHING: FoundView = { messages: [], total: 0, fromCopy: false, hasMore: false };
 
 export class Search {
   readonly #options: SearchOptions;
@@ -43,6 +43,8 @@ export class Search {
   #request: SearchRequest | null = null;
   #found: FoundView | null = null;
   #isLoadingMore = false;
+  /** What the engine has belongs to this search, not to the last one. */
+  #isAsked = false;
   /** Another object for every search, so that a late answer is told apart. */
   #run = {};
   /** What was searched last, and where. */
@@ -54,13 +56,20 @@ export class Search {
   }
 
   get found(): FoundView {
-    if (this.state.kind !== "done") return NOTHING;
+    // While the filters are worked out, the engine still has the last results.
+    if (!this.#isAsked) return NOTHING;
     return (this.#found ??= this.#options.engine.found());
   }
 
-  /** The results changed, or how they are shown. */
+  /** Names or colours changed. */
   refresh(): void {
     this.#found = null;
+  }
+
+  /** The engine has other results; the first time since the start of a search, none. */
+  changed(): void {
+    this.#found = null;
+    this.#isAsked = true;
   }
 
   /** The user looks at a server or conversation; results of another one are forgotten. */
@@ -76,6 +85,7 @@ export class Search {
     this.text = "";
     this.#request = null;
     this.#found = null;
+    this.#isAsked = false;
   }
 
   /** Do not ask again; what was found stays. */
@@ -92,6 +102,7 @@ export class Search {
     this.stop();
     this.text = text;
     this.#found = null;
+    this.#isAsked = false;
     if (!channel || !text.trim()) return;
     const run = this.#run;
     this.#enter({ kind: "running" });
@@ -116,6 +127,8 @@ export class Search {
     for (let tries = 0; ; tries++) {
       try {
         await this.#options.engine.search(request);
+        // The change that says so may come later.
+        if (run === this.#run) this.changed();
         if (run === this.#run) this.#enter({ kind: "done" });
         return;
       } catch (error) {
