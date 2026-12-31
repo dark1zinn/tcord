@@ -45,8 +45,8 @@ export class MembersPane implements Panel {
 
   /** Who fits the filter, also people who are not on screen. */
   #found(): Person[] {
-    const { completer, view } = this.#host.session;
-    return completer.people(this.#filter?.text ?? "").map(({ id, name, username, color }) => ({
+    const { main, view } = this.#host.session;
+    return main.completer.people(this.#filter?.text ?? "").map(({ id, name, username, color }) => ({
       type: "member",
       id,
       name,
@@ -176,7 +176,7 @@ export class MembersPane implements Panel {
 
   paint(canvas: Canvas, rect: Rect, focused: boolean): void {
     const { session } = this.#host;
-    const { channel } = session.view;
+    const { channel } = session.main;
     if (!channel) return;
     if (channel.id !== this.#channelId) {
       this.#channelId = channel.id;

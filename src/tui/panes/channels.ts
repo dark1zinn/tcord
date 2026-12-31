@@ -116,7 +116,7 @@ export class Channels {
         .sort((one, other) => other.score - one.score)
         .map(({ item }) => ({ kind: "channel", item, depth: 0 }));
     }
-    const openId = view.channel?.id;
+    const openId = this.#host.session.main.channel?.id;
     const rows: Row[] = [];
     // The open channel is being read.
     const news = inOrder(view.unread, this.place)
@@ -385,7 +385,7 @@ export class Channels {
     const { glyphs } = canvas;
     const { x, y, w } = line;
     let right = x + w - 1;
-    const isOpen = item.id === session.view.channel?.id;
+    const isOpen = item.id === session.main.channel?.id;
     const isNews = hasNews(item);
     if (isNews) canvas.text(x + 1, y, glyphs.unread, "text", { bold: true });
     if (item.mentions > 0) {

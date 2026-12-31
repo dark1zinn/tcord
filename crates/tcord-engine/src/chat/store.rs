@@ -116,8 +116,8 @@ pub struct ChatStore {
     histories: HashMap<String, History>,
     /// Channels with a history, least recently used first.
     recent: Vec<String>,
-    /// The channel on screen; its history is never evicted.
-    active: Option<String>,
+    /// The channels on screen; their histories are never evicted.
+    active: Vec<String>,
     /// Messages not confirmed by Discord, oldest first. They survive a new session.
     outgoing: Vec<Entry>,
     /// When the user last wrote, by channel, for slow mode.
@@ -169,7 +169,8 @@ impl ChatStore {
             })
             .collect();
         if same_account {
-            self.active = kept.active.filter(|id| self.channels.contains_key(id));
+            self.active = kept.active;
+            self.active.retain(|id| self.channels.contains_key(id));
             self.outgoing = kept.outgoing;
             self.written = kept.written;
             self.found = kept.found;
@@ -1326,11 +1327,11 @@ impl ChatStore {
 
     // ----- local actions -------------------------------------------------------------------
 
-    pub fn set_active(&mut self, channel_id: Option<String>) {
-        if let Some(id) = &channel_id {
-            self.touch(&id.clone());
+    pub fn set_active(&mut self, channel_ids: Vec<String>) {
+        for id in &channel_ids {
+            self.touch(id);
         }
-        self.active = channel_id;
+        self.active = channel_ids;
     }
 
     /// Mark a history as just used.
@@ -1359,7 +1360,7 @@ impl ChatStore {
             let evictable = self.recent.len() - 1;
             let oldest = self.recent[..evictable]
                 .iter()
-                .position(|id| Some(id) != self.active.as_ref());
+                .position(|id| !self.active.contains(id));
             let Some(oldest) = oldest else {
                 return;
             };
@@ -1927,7 +1928,7 @@ impl ChatStore {
         let id = entry.message.id.clone();
         // The channel on screen may grow further, so that messages do not vanish while the
         // user reads old ones.
-        let on_screen = self.active.as_ref() == Some(&channel_id);
+        let on_screen = self.active.contains(&channel_id);
         let limit = self.limits.messages_per_channel * if on_screen { 4 } else { 1 };
         let history = self.open_history(&channel_id);
         if history.misses(&entry) {

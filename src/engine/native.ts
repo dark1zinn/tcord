@@ -31,7 +31,7 @@ export interface NativeEngine {
   emojis(channelId: string): Json;
   mentionables(channelId: string, query: string): Json;
   findMembers(channelId: string, query: string): void;
-  open(channelId: string | null): void;
+  open(channelIds: readonly string[]): void;
   loadHistory(channelId: string, page: string, around: string | null): Promise<void>;
   search(request: string, more: boolean): Promise<void>;
   found(): Json;

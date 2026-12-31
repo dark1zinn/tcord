@@ -67,13 +67,13 @@ async function signIn(): Promise<void> {
 
 async function open(channelId: string): Promise<void> {
   expect(session.open(channelId)).toBe(true);
-  await until("the history", () => session.view.history.loaded);
+  await until("the history", () => session.main.history.loaded);
 }
 
-const type = (text: string) => session.type(text, text.length);
-const typed = () => session.drafts.current(session.view.channel!.id).text;
-const contents = () => session.view.history.messages.map(({ content }) => content);
-const states = () => session.view.history.messages.map((message) => message.state);
+const type = (text: string) => session.main.type(text, text.length);
+const typed = () => session.drafts.current(session.main.channel!.id).text;
+const contents = () => session.main.history.messages.map(({ content }) => content);
+const states = () => session.main.history.messages.map((message) => message.state);
 
 describe("connecting", () => {
   test("without a saved login the login screen comes, and the login connects", async () => {
@@ -120,9 +120,9 @@ describe("connecting", () => {
     engine.expire();
     await until("the login screen", () => session.connection.stage.kind === "signedOut");
     expect(session.connection.auth.failure).toBe("sessionExpired");
-    expect(session.view.channel).toBeNull();
+    expect(session.main.channel).toBeNull();
     await session.connection.loginPassword(LOGIN.login, LOGIN.password);
-    await until("the channel is open again", () => session.view.channel?.id === GENERAL);
+    await until("the channel is open again", () => session.main.channel?.id === GENERAL);
     expect(typed()).toBe("unsent");
   });
 
@@ -142,10 +142,10 @@ describe("channels", () => {
   test("the history is fetched once and older messages on demand", async () => {
     await open(GENERAL);
     expect(contents()).toHaveLength(50);
-    session.loadOlder();
-    session.loadOlder();
+    session.main.loadOlder();
+    session.main.loadOlder();
     await until("all messages", () => contents().length === HISTORY);
-    session.loadOlder();
+    session.main.loadOlder();
     await open(QUIET);
     await open(GENERAL);
     const loads = engine.calls.filter((call) => call === `loadHistory ${GENERAL}`);
@@ -155,12 +155,12 @@ describe("channels", () => {
   test("a failed history says so and can be fetched again", async () => {
     engine.failNextLoad();
     session.open(GENERAL);
-    expect(session.loading(GENERAL)?.failed).toBeNull();
-    await until("the failure", () => session.loading(GENERAL)?.failed != null);
-    expect(session.loading(GENERAL)?.failed).toBe("Can't reach Discord");
-    expect(session.view.history.loaded).toBe(false);
-    await session.load(GENERAL);
-    expect(session.loading(GENERAL)).toBeNull();
+    expect(session.main.loading?.failed).toBeNull();
+    await until("the failure", () => session.main.loading?.failed != null);
+    expect(session.main.loading?.failed).toBe("Can't reach Discord");
+    expect(session.main.history.loaded).toBe(false);
+    await session.main.load();
+    expect(session.main.loading).toBeNull();
     expect(contents()).toHaveLength(50);
   });
 
@@ -171,9 +171,9 @@ describe("channels", () => {
     expect(session.step(1)).toBe(false);
     session.step(-1);
     session.step(-1);
-    expect(session.view.channel?.id).toBe(GENERAL);
+    expect(session.main.channel?.id).toBe(GENERAL);
     session.step(1);
-    expect(session.view.channel?.id).toBe(QUIET);
+    expect(session.main.channel?.id).toBe(QUIET);
     await open(GENERAL);
     expect(session.step(1)).toBe(false);
   });
@@ -185,9 +185,9 @@ describe("channels", () => {
     engine.receive(DIRECT, "2001", "hi");
     await until("two unread", () => session.view.unread.length === 2);
     session.openUnread(1);
-    expect(session.view.channel?.id).toBe(DIRECT);
+    expect(session.main.channel?.id).toBe(DIRECT);
     session.openUnread(1);
-    expect(session.view.channel?.id).toBe(QUIET);
+    expect(session.main.channel?.id).toBe(QUIET);
   });
 
   test("recent channels are remembered, and going back leads to them", async () => {
@@ -196,16 +196,16 @@ describe("channels", () => {
     await session.close();
     start();
     await signIn();
-    await until("the last channel", () => session.view.channel?.id === QUIET);
+    await until("the last channel", () => session.main.channel?.id === QUIET);
     expect(session.recent).toEqual([DIRECT, GENERAL]);
     expect(session.step(-1)).toBe(true);
-    expect(session.view.channel?.id).toBe(DIRECT);
+    expect(session.main.channel?.id).toBe(DIRECT);
     // Written by an older version, or by hand.
     await session.close();
     state.text = JSON.stringify({ userId: "1", channelId: QUIET, recent: "x" });
     start();
     await signIn();
-    await until("the last channel", () => session.view.channel?.id === QUIET);
+    await until("the last channel", () => session.main.channel?.id === QUIET);
     expect(session.recent).toEqual([]);
   });
 
@@ -213,7 +213,7 @@ describe("channels", () => {
     await signIn();
     await open(GENERAL);
     const emoji = (name: string) => ({ id: null, name, animated: false });
-    const last = () => session.view.history.messages.at(-1)!;
+    const last = () => session.main.history.messages.at(-1)!;
     for (const name of ["👍", "🎉", "👍"]) {
       session.react(last(), emoji(name));
       await until("the reaction", () => last().reactions.length > 0);
@@ -222,7 +222,7 @@ describe("channels", () => {
     await session.close();
     start();
     await signIn();
-    await until("the last channel", () => session.view.channel?.id === GENERAL);
+    await until("the last channel", () => session.main.channel?.id === GENERAL);
     expect(session.recentEmoji.map(({ name }) => name)).toEqual(["🎉", "👍"]);
   });
 
@@ -231,14 +231,14 @@ describe("channels", () => {
     await session.close();
     start();
     await signIn();
-    await until("the last channel", () => session.view.channel?.id === QUIET);
+    await until("the last channel", () => session.main.channel?.id === QUIET);
 
     await session.close();
     state.text = JSON.stringify({ userId: "77", channelId: QUIET });
     start();
     await signIn();
     await Bun.sleep(5);
-    expect(session.view.channel).toBeNull();
+    expect(session.main.channel).toBeNull();
   });
 
   test("a new session of Discord keeps the messages on screen until it has new ones", async () => {
@@ -246,12 +246,12 @@ describe("channels", () => {
     engine.failNextLoad();
     engine.startOver();
     engine.receive(GENERAL, "3000", "while reconnecting");
-    await until("the failure", () => session.loading(GENERAL)?.failed != null);
-    expect(session.view.stale).toBe(true);
+    await until("the failure", () => session.main.loading?.failed != null);
+    expect(session.main.stale).toBe(true);
     expect(contents()).toHaveLength(50);
     expect(contents().at(-1)).toBe("message 1059");
-    await session.load(GENERAL);
-    expect(session.view.stale).toBe(false);
+    await session.main.load();
+    expect(session.main.stale).toBe(false);
     expect(contents().at(-1)).toBe("while reconnecting");
   });
 });
@@ -262,28 +262,28 @@ describe("reading", () => {
   test("a channel is read once its newest message was visible for a moment", async () => {
     await open(GENERAL);
     engine.receive(GENERAL, "2000", "news");
-    await until("unread", () => session.view.channel!.unread);
-    expect(session.newSince).toBe(MESSAGE_IDS.at(-1)!);
+    await until("unread", () => session.main.channel!.unread);
+    expect(session.main.newSince).toBe(MESSAGE_IDS.at(-1)!);
     await Bun.sleep(5);
     expect(engine.calls).not.toContain(`markRead ${GENERAL}`);
-    session.reading = true;
-    await until("read", () => !session.view.channel!.unread);
+    session.main.reading = true;
+    await until("read", () => !session.main.channel!.unread);
     // The line stays where it is.
-    expect(session.newSince).toBe(MESSAGE_IDS.at(-1)!);
+    expect(session.main.newSince).toBe(MESSAGE_IDS.at(-1)!);
 
-    session.reading = false;
+    session.main.reading = false;
     engine.receive(GENERAL, "2001", "more");
     engine.receive(GENERAL, "2002", "and more");
-    await until("unread", () => session.view.channel!.unread);
-    expect(session.newSince).toBe("2000");
+    await until("unread", () => session.main.channel!.unread);
+    expect(session.main.newSince).toBe("2000");
   });
 
   test("messages seen as they arrive get no line", async () => {
     await open(GENERAL);
-    session.reading = true;
+    session.main.reading = true;
     engine.receive(GENERAL, "2000", "news");
     await until("the message", () => contents().at(-1) === "news");
-    expect(session.newSince).toBeNull();
+    expect(session.main.newSince).toBeNull();
   });
 });
 
@@ -313,16 +313,16 @@ describe("drafts", () => {
     await open(QUIET);
     session.open(GENERAL);
     expect(typed()).toBe("new text");
-    expect(session.cancel()).toBe(true);
+    expect(session.main.cancel()).toBe(true);
     expect(typed()).toBe("draft");
-    expect(session.cancel()).toBe(false);
+    expect(session.main.cancel()).toBe(false);
   });
 
   test("a reply keeps the text, and so does taking it back", () => {
     type("draft");
     session.drafts.reply(GENERAL, { messageId: "1000", author: "A Friend", preview: "message" });
     expect(typed()).toBe("draft");
-    session.cancel();
+    session.main.cancel();
     expect(session.drafts.draft(GENERAL)).toMatchObject({ text: "draft", reply: null });
   });
 
@@ -383,24 +383,24 @@ describe("writing", () => {
   test("a message is sent with its reply, and the box is empty", async () => {
     session.drafts.reply(GENERAL, { messageId: "1059", author: "A Friend", preview: "message" });
     type("hello");
-    expect(session.obstacle()).toBeNull();
-    session.submit();
+    expect(session.main.obstacle()).toBeNull();
+    session.main.submit();
     expect(typed()).toBe("");
     await until("the message", () => contents().at(-1) === "hello" && states().at(-1) === "sent");
-    expect(session.view.history.messages.at(-1)?.referenced?.id).toBe("1059");
+    expect(session.main.history.messages.at(-1)?.referenced?.id).toBe("1059");
   });
 
   test("a message that fails stays in the history and can be sent again", async () => {
     engine.failNextSend();
     type("important");
-    session.submit();
+    session.main.submit();
     await until("the failure", () => states().at(-1) === "failed");
     type("next");
     await open(QUIET);
     await open(GENERAL);
     expect(contents().at(-1)).toBe("important");
     expect(typed()).toBe("next");
-    session.retry(session.view.history.messages.at(-1)!);
+    session.retry(session.main.history.messages.at(-1)!);
     await until("the message", () => states().at(-1) === "sent");
     expect(contents().filter((text) => text === "important")).toHaveLength(1);
   });
@@ -408,16 +408,16 @@ describe("writing", () => {
   test("a failed message can be dropped", async () => {
     engine.failNextSend();
     type("oops");
-    session.submit();
+    session.main.submit();
     await until("the failure", () => states().at(-1) === "failed");
-    session.remove(session.view.history.messages.at(-1)!);
+    session.remove(session.main.history.messages.at(-1)!);
     await until("its end", () => !contents().includes("oops"));
   });
 
   test("text goes back into the box when the message replied to is gone", async () => {
     session.drafts.reply(GENERAL, { messageId: "404", author: "Nobody", preview: "" });
     type("an answer");
-    session.submit();
+    session.main.submit();
     type("typed since");
     await until("the notice", () => notices.length > 0);
     expect(notices).toEqual(["That no longer exists."]);
@@ -427,14 +427,14 @@ describe("writing", () => {
 
   test("an edit is saved and the draft comes back", async () => {
     type("hello");
-    session.submit();
+    session.main.submit();
     await until("the message", () => states().at(-1) === "sent" && contents().at(-1) === "hello");
-    const mine = session.view.history.messages.at(-1)!;
+    const mine = session.main.history.messages.at(-1)!;
     expect(session.isMine(mine)).toBe(true);
     type("draft");
     session.edit(mine);
     type("hello!");
-    session.submit();
+    session.main.submit();
     expect(typed()).toBe("draft");
     await until("the edit", () => contents().at(-1) === "hello!");
   });
@@ -442,7 +442,7 @@ describe("writing", () => {
   test("an edit that fails comes back to be tried again", async () => {
     session.drafts.startEdit(GENERAL, "404", "old", { text: "old", marks: [] });
     type("new");
-    session.submit();
+    session.main.submit();
     await until("the notice", () => notices.length > 0);
     expect(session.drafts.edit(GENERAL)).toMatchObject({ original: "old", text: "new" });
   });
@@ -450,7 +450,7 @@ describe("writing", () => {
   test("texts that need a question first are recognised", () => {
     const obstacle = (text: string) => {
       type(text);
-      return session.obstacle();
+      return session.main.obstacle();
     };
     expect(obstacle("  \n")).toBe("empty");
     expect(obstacle("a".repeat(2000))).toBeNull();
@@ -464,7 +464,7 @@ describe("writing", () => {
   test("others see typing now and then, but not for an edit", () => {
     type("h");
     type("he");
-    session.type("he", 1);
+    session.main.type("he", 1);
     session.drafts.startEdit(GENERAL, "5", "old", { text: "old", marks: [] });
     type("older");
     expect(engine.calls.filter((call) => call.startsWith("typing"))).toEqual([`typing ${GENERAL}`]);

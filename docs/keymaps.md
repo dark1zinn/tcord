@@ -26,6 +26,12 @@ what they stand for.
 | `w` | Go to your conversation with them |
 | `/` | Find somebody by name, also when they are not on screen |
 
+## Threads
+
+`t` on a message opens its thread beside the channel, with a text box of its own. The keys for messages
+work there too. `Alt+T` goes to the thread and closes it, and `Alt+Z` shows it in place of the
+channel. In a narrow window the thread covers the channel until you press `Esc`.
+
 ## Search
 
 `/` in the messages, or `Ctrl+F` anywhere, searches the server or conversation you are in. Words can be
@@ -126,6 +132,7 @@ preset = "vim"
 | `message.search` | Search messages | messages | `/` | same | same |
 | `channel.pins` | Pinned messages | not while writing | `p` | same | same |
 | `channel.members` | Members | everywhere | `Alt+M` `F8` | same | same |
+| `channel.thread` | Thread beside the messages | everywhere | `Alt+T` | same | same |
 | `attach.file` | Attach a file | everywhere | `ctrl+o` | same | same |
 | `attach.paste` | Paste a picture or files from the clipboard | everywhere | `ctrl+v` | same | same |
 | `attach.list` | Files of the message | everywhere | `alt+o` | same | same |

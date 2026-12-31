@@ -216,8 +216,8 @@ class Client implements EnginePort {
     now(() => this.#native.findMembers(channelId, query));
   }
 
-  open(channelId: string | null): void {
-    now(() => this.#native.open(channelId));
+  open(channelIds: readonly string[]): void {
+    now(() => this.#native.open(channelIds));
   }
 
   loadHistory(channelId: string, page: HistoryPage = "newest"): Promise<void> {

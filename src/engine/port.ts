@@ -111,7 +111,7 @@ export interface EnginePort {
   mentions(): HistoryView;
 
   /** Say which channel is on screen. */
-  open(channelId: string | null): void;
+  open(channelIds: readonly string[]): void;
   /** Fetch a page of a channel's messages, the newest one unless told otherwise. */
   loadHistory(channelId: string, page?: HistoryPage): Promise<void>;
   /**

@@ -173,6 +173,8 @@ describe.each(engines)("%s engine", (_, start) => {
       engine.discard(last()!.id);
       expect(await stopped).toBe("cancelled");
       expect(last()).toMatchObject({ content: "too large", state: "failed", uploaded: null });
+      // It may have stopped before anything was sent.
+      discord.holdUploads(false);
       await engine.retry(last()!.id);
       expect(last()?.state).toBe("sent");
       expect(files()).toEqual([["one.txt", contents.length]]);
@@ -396,7 +398,7 @@ describe.each(engines)("%s engine", (_, start) => {
 
   test("only the parts of the member list on screen are fetched", async () => {
     await signIn();
-    engine.open(GENERAL);
+    engine.open([GENERAL]);
     expect(engine.memberList(GENERAL, 0, 10)).toMatchObject({ rows: [], loaded: false });
     engine.watchMembers(GENERAL, 0, 9);
     await until("the list", () => engine.memberList(GENERAL, 0, 10).loaded);
@@ -438,7 +440,7 @@ describe.each(engines)("%s engine", (_, start) => {
 
   test("a history loads page by page", async () => {
     await signIn();
-    engine.open(GENERAL);
+    engine.open([GENERAL]);
     expect(engine.history(GENERAL)).toEqual({
       messages: [],
       hasMoreBefore: true,

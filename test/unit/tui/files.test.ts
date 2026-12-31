@@ -29,8 +29,8 @@ async function writing(options: TestAppOptions = {}): Promise<TestApp> {
   return tcord;
 }
 
-const last = (tcord: TestApp) => tcord.app.session.view.history.messages.at(-1)!;
-const files = (tcord: TestApp) => tcord.app.session.attachments.files.map(({ name }) => name);
+const last = (tcord: TestApp) => tcord.app.session.main.history.messages.at(-1)!;
+const files = (tcord: TestApp) => tcord.app.session.main.attachments.files.map(({ name }) => name);
 
 /** Attach the note through the picker. */
 async function attach(tcord: TestApp, path = note): Promise<void> {
@@ -102,11 +102,11 @@ describe("choosing", () => {
     });
     const empty = join(folder, "empty");
     await Bun.write(empty, "");
-    await tcord.app.session.attachments.add([empty, join(folder, "gone")]);
+    await tcord.app.session.main.attachments.add([empty, join(folder, "gone")]);
     expect(tcord.text).toContain("empty is empty.");
     expect(tcord.text).toContain("gone can't be read.");
     tcord.app.session.open("600");
-    await tcord.app.session.attachments.add([note]);
+    await tcord.app.session.main.attachments.add([note]);
     await tcord.shows("too large: 5 B, and at most 4 B");
     tcord.app.session.open("601");
     await tcord.shows("second");

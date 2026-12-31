@@ -39,7 +39,7 @@ const popup = (tcord: TestApp): string[] =>
         .replace(/\s{2,}/g, "  ") ?? [],
   );
 
-const openId = (tcord: TestApp): string | undefined => tcord.app.session.view.channel?.id;
+const openId = (tcord: TestApp): string | undefined => tcord.app.session.main.channel?.id;
 
 describe("go to", () => {
   test("offers what waits first, then where the user was", async () => {

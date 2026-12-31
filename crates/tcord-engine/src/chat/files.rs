@@ -34,12 +34,15 @@ impl WaitingFiles {
         self.all().insert(nonce, waiting);
     }
 
-    /// The files of a message, for a new attempt.
-    pub fn begin(&self, nonce: &str) -> Option<Waiting> {
-        let mut all = self.all();
-        let waiting = all.get_mut(nonce)?;
-        waiting.cancel = CancellationToken::new();
-        Some(waiting.clone())
+    pub fn get(&self, nonce: &str) -> Option<Waiting> {
+        self.all().get(nonce).cloned()
+    }
+
+    /// Before a new attempt is visible: from then on it can be stopped, also before it runs.
+    pub fn renew(&self, nonce: &str) {
+        if let Some(waiting) = self.all().get_mut(nonce) {
+            waiting.cancel = CancellationToken::new();
+        }
     }
 
     pub fn of(&self, nonce: &str) -> Vec<OutgoingFile> {
@@ -77,5 +80,22 @@ fn delete_temporary(waiting: Waiting) {
     for file in waiting.files.iter().filter(|file| file.temporary) {
         // One that is gone already is as good.
         let _ = std::fs::remove_file(&file.path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_counts_from_the_moment_the_message_is_visible() {
+        let files = WaitingFiles::default();
+        files.put("1".into(), Vec::new());
+        files.cancel("1");
+        assert!(files.get("1").unwrap().cancel.is_cancelled());
+        files.renew("1");
+        assert!(!files.get("1").unwrap().cancel.is_cancelled());
+        files.cancel("1");
+        assert!(files.get("1").unwrap().cancel.is_cancelled());
     }
 }

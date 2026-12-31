@@ -9,7 +9,7 @@ import { duration, humanSize } from "../../render/files.ts";
 import type { Candidate } from "../../session/completer.ts";
 import type { DraftFile } from "../../session/drafts.ts";
 import { encode } from "../../session/marks.ts";
-import { MAX_MESSAGE, messageLength } from "../../session/session.ts";
+import { MAX_MESSAGE, messageLength, type Room } from "../../session/room.ts";
 import type { Canvas, Point, Rect } from "../canvas.ts";
 import { TextInput } from "../input.ts";
 import type { Key } from "../keymap/keys.ts";
@@ -27,6 +27,7 @@ const COUNT_FROM = 1800;
 
 export class Composer {
   readonly #host: Host;
+  readonly #room: Room;
   readonly #focus: () => void;
   /** Show what can be done with the files. */
   readonly #showFiles: (at: Point) => void;
@@ -35,15 +36,16 @@ export class Composer {
   #cursor = 0;
   #top = 0;
 
-  constructor(host: Host, focus: () => void, showFiles: (at: Point) => void) {
+  constructor(host: Host, room: Room, focus: () => void, showFiles: (at: Point) => void) {
     this.#host = host;
+    this.#room = room;
     this.#focus = focus;
     this.#showFiles = showFiles;
   }
 
   /** The open channel, if the user may write there. */
   get #channel() {
-    const { channel } = this.#host.session.view;
+    const { channel } = this.#room;
     return channel?.writable ? channel : null;
   }
 
@@ -54,7 +56,7 @@ export class Composer {
   /** Show what belongs to the open channel. */
   #sync(): void {
     const { session } = this.#host;
-    const { channel } = session.view;
+    const { channel } = this.#room;
     if (!channel) return;
     const { text, cursor, marks } = session.drafts.current(channel.id);
     if (text !== this.#input.text || cursor !== this.#input.cursor) this.#input.set(text, cursor);
@@ -70,19 +72,19 @@ export class Composer {
     if (!this.isUsable) return;
     this.#sync();
     if (this.#input.key(key)) this.#save();
-    if (key === ":") this.#host.session.completer.closeEmoji();
+    if (key === ":") this.#room.completer.closeEmoji();
   }
 
   // ----- the list above the box --------------------------------------------------------------
 
   /** Whether something is offered for what stands before the cursor. */
   get isChoosing(): boolean {
-    return this.#host.session.completer.candidates().length > 0;
+    return this.#room.completer.candidates().length > 0;
   }
 
   /** Use a key for the list. Returns false when it is not open or the key means something else. */
   choose(key: Key): boolean {
-    const { completer } = this.#host.session;
+    const { completer } = this.#room;
     const all = completer.candidates();
     if (all.length === 0) return false;
     switch (key) {
@@ -110,13 +112,13 @@ export class Composer {
   }
 
   #accept(candidate: Candidate): void {
-    this.#host.session.completer.accept(candidate);
+    this.#room.completer.accept(candidate);
     this.#cursor = 0;
   }
 
   /** Above `rect`, over the messages. */
   #paintList(canvas: Canvas, rect: Rect): void {
-    const all = this.#host.session.completer.candidates();
+    const all = this.#room.completer.candidates();
     const rows = Math.min(MAX_CANDIDATES, all.length, rect.y - canvas.area.y - 2);
     if (rows < 1) return;
     this.#cursor = Math.min(this.#cursor, all.length - 1);
@@ -183,19 +185,19 @@ export class Composer {
   }
 
   #save(): void {
-    this.#host.session.type(this.#input.text, this.#input.cursor);
+    this.#room.type(this.#input.text, this.#input.cursor);
   }
 
   /** The files of the draft; not while a message is edited. */
   get #files(): readonly DraftFile[] {
-    const { drafts, view, attachments } = this.#host.session;
-    return view.channel && !drafts.edit(view.channel.id) ? attachments.files : [];
+    const { channel, attachments } = this.#room;
+    return channel && !this.#host.session.drafts.edit(channel.id) ? attachments.files : [];
   }
 
   /** What is being answered or edited. */
   get #banner(): string | null {
     const { session, settings, keys, glyphs } = this.#host;
-    const { channel, history } = session.view;
+    const { channel, history } = this.#room;
     if (!channel) return null;
     const cancel = keys.keymap.hint("composer.cancel", "composer");
     const edit = session.drafts.edit(channel.id);
@@ -215,7 +217,7 @@ export class Composer {
 
   /** The rows it needs, with its border. */
   heightFor(area: Rect, isLow: boolean): number {
-    if (!this.#host.session.view.channel) return 0;
+    if (!this.#room.channel) return 0;
     this.#sync();
     const most = isLow ? MAX_ROWS_LOW : Math.min(MAX_ROWS, Math.floor(area.h * 0.4));
     const { rows } = this.#input.layout(area.w - 4);
@@ -224,7 +226,7 @@ export class Composer {
   }
 
   #paintFiles(canvas: Canvas, rect: Rect): void {
-    const { attachments } = this.#host.session;
+    const { attachments } = this.#room;
     const { glyphs } = canvas;
     const files = this.#files;
     canvas.hit({ rect, click: (x, y) => this.#showFiles({ x, y }) });
@@ -249,7 +251,7 @@ export class Composer {
 
   paint(canvas: Canvas, rect: Rect, focused: boolean): void {
     const { session } = this.#host;
-    const { channel } = session.view;
+    const { channel } = this.#room;
     if (!channel) return;
     canvas.hit({ rect, click: this.#focus });
     let { y, h } = rect;
@@ -290,7 +292,7 @@ export class Composer {
 
   /** Why the user cannot write. */
   #reasonFor({ refusal, refusedUntil }: ChannelItem): string {
-    const { settings, session } = this.#host;
+    const { settings } = this.#host;
     if (refusal === "locked") return t("This thread is locked.");
     if (refusal !== "timedOut" || refusedUntil === null) {
       return t("You don't have permission to write here.");
@@ -298,7 +300,7 @@ export class Composer {
     const now = Date.now();
     if (refusedUntil > now) this.#host.wake(Math.min(refusedUntil - now + 1, MAX_WAKE_MS));
     // Not while painting: it changes what is painted.
-    else queueMicrotask(() => session.recheck());
+    else queueMicrotask(() => this.#room.recheck());
     const time = clockTime(refusedUntil, settings.appearance.time_format);
     const until = sameDay(refusedUntil, now) ? time : `${dayLabel(refusedUntil, now)} ${time}`;
     return t("Timed out until {time}. You can still read.", { time: until });

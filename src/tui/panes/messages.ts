@@ -9,7 +9,8 @@ import type { MessageOptions } from "../../render/page.ts";
 import { isOver } from "../../render/poll.ts";
 import { clockTime, dayLabel, sameDay } from "../../render/time.ts";
 import { isNewer } from "../../session/places.ts";
-import type { Load } from "../../session/session.ts";
+import type { Load } from "../../session/loads.ts";
+import type { Room } from "../../session/room.ts";
 import type { Canvas, Point, Rect } from "../canvas.ts";
 import type { Host } from "../layer.ts";
 import { channelLabel, paintMarker, paintSpans, textOptions } from "../parts.ts";
@@ -53,6 +54,7 @@ export interface MessagesOwner {
 
 export class Messages {
   readonly #host: Host;
+  readonly #room: Room;
   readonly #owner: MessagesOwner;
   #channelId: string | null = null;
   /** The first screenful of this channel was shown. */
@@ -76,8 +78,9 @@ export class Messages {
   /** Animations run from the moment their message was marked. */
   #playing: { id: string; since: number } | null = null;
 
-  constructor(host: Host, owner: MessagesOwner) {
+  constructor(host: Host, room: Room, owner: MessagesOwner) {
     this.#host = host;
+    this.#room = room;
     this.#owner = owner;
   }
 
@@ -99,14 +102,14 @@ export class Messages {
 
   /** Go to a message of the open channel, wherever in its history that is. */
   seek(messageId: string, found: Found = () => {}): void {
-    const channelId = this.#host.session.view.channel?.id;
+    const channelId = this.#room.channel?.id;
     if (channelId) this.#sought = { channelId, id: messageId, asked: false, found };
   }
 
   /** One step towards the message that is sought. What it changes happens after painting. */
   #search(): void {
-    const { session, notify } = this.#host;
-    const { channel, history, stale } = session.view;
+    const { notify } = this.#host;
+    const { channel, history, stale } = this.#room;
     const sought = this.#sought;
     if (!sought || !channel || !history.loaded || stale) return;
     if (sought.channelId !== channel.id) {
@@ -119,7 +122,7 @@ export class Messages {
       if (message) queueMicrotask(() => sought.found(message));
       return;
     }
-    const load = session.loading(channel.id);
+    const load = this.#room.loading;
     if (load && load.failed === null) return;
     if (load || sought.asked) {
       this.#sought = null;
@@ -131,7 +134,7 @@ export class Messages {
       // Several frames may be drawn before this runs.
       if (sought.asked) return;
       sought.asked = true;
-      void session.load(channel.id, { around: sought.id });
+      void this.#room.load({ around: sought.id });
     });
   }
 
@@ -167,7 +170,7 @@ export class Messages {
 
   /** The newest message is in view. */
   get atBottom(): boolean {
-    return this.#pinned && !this.#host.session.view.history.hasMoreAfter;
+    return this.#pinned && !this.#room.history.hasMoreAfter;
   }
 
   /** Messages that arrived below what is on screen. */
@@ -187,7 +190,7 @@ export class Messages {
     const lowest = Math.max(0, this.#total - this.#height);
     this.#top = Math.max(0, Math.min(row, lowest));
     // Newer messages than those there keep it from being the bottom.
-    if (this.#top >= lowest && !this.#host.session.view.history.hasMoreAfter) {
+    if (this.#top >= lowest && !this.#room.history.hasMoreAfter) {
       this.#pinned = true;
       this.#anchor = null;
       return;
@@ -202,7 +205,7 @@ export class Messages {
   }
 
   toBottom(): void {
-    this.#host.session.loadNewest();
+    this.#room.loadNewest();
     this.#cursor = null;
     this.#pinned = true;
     this.#anchor = null;
@@ -274,15 +277,15 @@ export class Messages {
   }
 
   #layout(canvas: Canvas, columns: number): void {
-    const { session, settings, pictures } = this.#host;
-    const { history } = session.view;
+    const { settings, pictures } = this.#host;
+    const { history } = this.#room;
     const options = textOptions(this.#host, canvas, columns);
     const { glyphs, now, clock } = options;
     const base = JSON.stringify([
       { ...options, glyphs: glyphs.text + glyphs.box, now: 0 },
       pictures.revision,
     ]);
-    const { newSince } = session;
+    const { newSince } = this.#room;
     const isCozy = settings.appearance.message_density === "cozy";
     const news =
       newSince === null
@@ -338,8 +341,7 @@ export class Messages {
   // ----- painting ----------------------------------------------------------------------------
 
   paint(canvas: Canvas, rect: Rect, focused: boolean): void {
-    const { session } = this.#host;
-    const { channel, history } = session.view;
+    const { channel, history } = this.#room;
     if (!channel) return;
     if (channel.id !== this.#channelId) {
       this.#channelId = channel.id;
@@ -349,7 +351,7 @@ export class Messages {
     }
     this.#height = rect.h;
     this.#layout(canvas, rect.w - INDENT - 1);
-    const load = session.loading(channel.id);
+    const load = this.#room.loading;
     if (this.#blocks.length === 0) {
       this.#top = 0;
       this.#paintNothing(canvas, rect, channelLabel(channel), load);
@@ -361,9 +363,9 @@ export class Messages {
     this.#place();
     if (this.#top < 10 && (!this.#pinned || this.#total < rect.h)) {
       // Not while painting: it changes what is painted.
-      queueMicrotask(() => session.loadOlder());
+      queueMicrotask(() => this.#room.loadOlder());
     }
-    if (this.#total - this.#top - rect.h < 10) queueMicrotask(() => session.loadNewer());
+    if (this.#total - this.#top - rect.h < 10) queueMicrotask(() => this.#room.loadNewer());
     // Few messages sit above the text box, not at the top.
     const gap = Math.max(0, rect.h - this.#total);
     canvas.clip(rect, () => {
@@ -385,7 +387,7 @@ export class Messages {
     label: string,
     load: Pick<Load, "page" | "failed"> | null,
   ): void {
-    const { history } = this.#host.session.view;
+    const { history } = this.#room;
     const x = rect.x + INDENT;
     if (load?.failed) {
       const retry = this.#host.keys.keymap.hint("message.retry", "messages");
@@ -410,7 +412,7 @@ export class Messages {
     label: string,
     load: { since: number; failed: string | null } | null,
   ): void {
-    const { history } = this.#host.session.view;
+    const { history } = this.#room;
     const x = rect.x + INDENT;
     const room = rect.w - INDENT - 1;
     const lines = (from: number, text: string, color: "text" | "muted"): number => {
@@ -457,11 +459,10 @@ export class Messages {
 
   /** After a failure. Returns false when nothing failed. */
   reload(): boolean {
-    const { session } = this.#host;
-    const { channel } = session.view;
-    const load = channel && session.loading(channel.id);
+    const { channel } = this.#room;
+    const load = channel && this.#room.loading;
     if (!load?.failed) return false;
-    void session.load(channel!.id, load.page);
+    void this.#room.load(load.page);
     return true;
   }
 

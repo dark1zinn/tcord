@@ -49,7 +49,7 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] An optional copy of loaded messages, for instant and offline results
 - [x] Profiles, with status and activity
 - [x] Member list beside the messages
-- [ ] Threads beside the messages
+- [x] Threads beside the messages
 - [ ] Voting in polls, and the buttons of bots
 
 ## Next

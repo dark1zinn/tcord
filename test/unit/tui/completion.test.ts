@@ -23,7 +23,7 @@ async function writing(options: TestAppOptions = {}): Promise<TestApp> {
 }
 
 const sent = (tcord: TestApp): string | undefined =>
-  tcord.app.session.view.history.messages.at(-1)?.content;
+  tcord.app.session.main.history.messages.at(-1)?.content;
 
 /** Send and wait for what Discord got. */
 async function send(tcord: TestApp): Promise<string | undefined> {
@@ -106,7 +106,7 @@ describe("the list", () => {
     await using tcord = await writing();
     for (const text of ["at 10:30", "me@fri", "https://a.b", "so :D", "a `x @fri", ":)"]) {
       tcord.type(text);
-      expect(tcord.app.session.completer.candidates()).toEqual([]);
+      expect(tcord.app.session.main.completer.candidates()).toEqual([]);
       tcord.press("ctrl+u");
     }
   });
@@ -122,7 +122,7 @@ test("channels are offered in servers", async () => {
   tcord.app.session.open(DIRECT);
   tcord.press("i");
   tcord.type("#qui");
-  expect(tcord.app.session.completer.candidates()).toEqual([]);
+  expect(tcord.app.session.main.completer.candidates()).toEqual([]);
 });
 
 describe("emoji", () => {

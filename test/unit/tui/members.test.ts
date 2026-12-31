@@ -37,10 +37,10 @@ test("Enter shows who somebody is, m mentions and w writes to them", async () =>
   tcord.type("hi");
   tcord.press("enter");
   await tcord.until("the message", () =>
-    tcord.app.session.view.history.messages.some(({ content }) => content === `<@${FRIEND.id}> hi`),
+    tcord.app.session.main.history.messages.some(({ content }) => content === `<@${FRIEND.id}> hi`),
   );
   tcord.press("alt+m", "w");
-  await tcord.until("the conversation", () => tcord.app.session.view.channel?.id === DIRECT);
+  await tcord.until("the conversation", () => tcord.app.session.main.channel?.id === DIRECT);
 });
 
 test("the filter also finds who is not on screen", async () => {

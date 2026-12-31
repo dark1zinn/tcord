@@ -53,7 +53,7 @@ export class Pins implements Panel {
 
   hints(): Hint[] {
     const { keymap } = this.#host.keys;
-    const { channel } = this.#host.session.view;
+    const { channel } = this.#host.session.main;
     return [
       { keys: "Enter", text: t("go to the message") },
       ...(channel?.pinnable
@@ -65,8 +65,9 @@ export class Pins implements Panel {
 
   paint(canvas: Canvas, rect: Rect, focused: boolean): void {
     const { session } = this.#host;
-    const { channel, pins } = session.view;
+    const { channel } = session.main;
     if (!channel) return;
+    const pins = session.view.pins(channel.id);
     if (channel.id !== this.#channelId) {
       this.#channelId = channel.id;
       this.#list.reset();

@@ -60,7 +60,7 @@ export class Picker implements Layer {
 
   /** What waits first, then where the user was, then everything else. */
   #places(destination: Destination): Entry[] {
-    const { view, recent } = this.#host.session;
+    const { view, main, recent } = this.#host.session;
     const guilds = new Map(view.guilds.map((guild) => [guild.id, guild.name]));
     const all = [null, ...guilds.keys()].flatMap((place) => view.channels(place));
     const byId = new Map(all.map((item) => [item.id, item]));
@@ -81,9 +81,9 @@ export class Picker implements Layer {
       const place = above.kind === "category" ? above.title : channelLabel(above);
       return `${place} ${this.#host.glyphs.separator} ${guild}`;
     };
-    const waiting = inOrder(view.unread, view.channel?.guildId ?? null)
+    const waiting = inOrder(view.unread, main.channel?.guildId ?? null)
       .map(({ id }) => id)
-      .filter((id) => id !== view.channel?.id);
+      .filter((id) => id !== main.channel?.id);
     const order = new Map([...waiting, ...recent].toReversed().map((id, index) => [id, index]));
     const rank = ({ id }: ChannelItem): number => order.get(id) ?? -1;
     return [

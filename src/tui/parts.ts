@@ -131,7 +131,7 @@ export function textOptions(host: Host, canvas: Canvas, columns: number): Messag
     broken: pictures.broken,
     reveal: false,
     waitsUntil: null,
-    guildId: session.view.channel?.guildId ?? null,
+    guildId: session.main.channel?.guildId ?? null,
     me: session.connection.auth.user?.id ?? null,
     retryHint: t("{retry} tries again, {discard} discards it.", {
       retry: key("message.retry"),

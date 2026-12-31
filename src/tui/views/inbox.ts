@@ -47,7 +47,9 @@ export class Inbox implements Layer {
 
   /** Channels with news that belong to a tab, the most urgent first. */
   #news(tab: Tab): ChannelItem[] {
-    const { unread, channel } = this.#host.session.view;
+    const { view, main } = this.#host.session;
+    const { unread } = view;
+    const { channel } = main;
     const tabOf = (item: ChannelItem): Tab => {
       if (item.guildId === null) return "mentions";
       return isThread(item.kind) ? "threads" : "unread";

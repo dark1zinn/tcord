@@ -344,9 +344,9 @@ impl Engine {
 
     /// Say which channel is on screen; `null` for none.
     #[napi]
-    pub fn open(&self, channel_id: Option<String>) -> napi::Result<()> {
+    pub fn open(&self, channel_ids: Vec<String>) -> napi::Result<()> {
         guard(|| {
-            self.chat.open(channel_id);
+            self.chat.open(channel_ids);
             Ok(())
         })
         .map_err(thrown)
