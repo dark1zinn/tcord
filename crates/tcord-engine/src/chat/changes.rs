@@ -51,6 +51,10 @@ pub enum Change {
     },
     /// The messages that mention the user.
     Mentions,
+    /// The pinned messages of a channel, or whether they are up to date.
+    Pins {
+        channel_id: String,
+    },
     /// A message arrived that the user should hear about, whatever is on screen.
     Alert {
         message: Box<ChatMessage>,

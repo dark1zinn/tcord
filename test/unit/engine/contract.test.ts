@@ -333,10 +333,54 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(engine.channel(QUIET)).toMatchObject({ unread: true, mentions: 2, lastReadId: "2027" });
   });
 
+  test("a history can start anywhere and goes on to the newest message", async () => {
+    await signIn();
+    const shown = () => engine.history(GENERAL).messages.map(({ id }) => id);
+    await engine.loadHistory(GENERAL, { around: "1020" });
+    expect(shown()).toContain("1020");
+    expect(shown()).not.toContain("1059");
+    expect(engine.history(GENERAL)).toMatchObject({ hasMoreAfter: true, loaded: true });
+    // It would stand below messages that are not next to it.
+    discord.receive(GENERAL, "1100", "just now");
+    await until("the news", () => engine.channel(GENERAL)?.lastMessageId === "1100");
+    expect(shown()).not.toContain("1100");
+    await engine.loadHistory(GENERAL, "newer");
+    expect(shown().at(-1)).toBe("1100");
+    expect(shown()).toEqual(shown().toSorted((one, other) => Number(one) - Number(other)));
+    expect(engine.history(GENERAL).hasMoreAfter).toBe(false);
+    await engine.loadHistory(GENERAL, { around: "1005" });
+    await engine.loadHistory(GENERAL);
+    expect(shown()).toHaveLength(50);
+    expect(engine.history(GENERAL).hasMoreAfter).toBe(false);
+  });
+
+  test("pins are listed, added and taken off", async () => {
+    await signIn();
+    await engine.loadHistory(GENERAL);
+    const pins = () => engine.pins(GENERAL).items.map(({ message }) => message.id);
+    expect(engine.channel(GENERAL)?.pinnable).toBe(true);
+    expect(engine.pins(GENERAL)).toEqual({ items: [], hasMore: false, loaded: false });
+    await engine.pin(GENERAL, "1010", true);
+    await engine.pin(GENERAL, "1050", true);
+    expect(engine.history(GENERAL).messages.find(({ id }) => id === "1050")?.pinned).toBe(true);
+    await engine.loadPins(GENERAL);
+    expect(pins()).toEqual(["1050", "1010"]);
+    expect(engine.pins(GENERAL)).toMatchObject({ loaded: true, hasMore: false });
+    await engine.pin(GENERAL, "1050", false);
+    expect(pins()).toEqual(["1010"]);
+    await until("the change", () => seen("pins"));
+    expect(await failure(engine.pin(GENERAL, "404", true))).toBe("notFound");
+  });
+
   test("a history loads page by page", async () => {
     await signIn();
     engine.open(GENERAL);
-    expect(engine.history(GENERAL)).toEqual({ messages: [], hasMoreBefore: true, loaded: false });
+    expect(engine.history(GENERAL)).toEqual({
+      messages: [],
+      hasMoreBefore: true,
+      hasMoreAfter: false,
+      loaded: false,
+    });
     await engine.loadHistory(GENERAL);
     const newest = engine.history(GENERAL);
     expect(newest.messages.map((m) => m.id)).toEqual(MESSAGE_IDS.slice(-50));
@@ -344,7 +388,7 @@ describe.each(engines)("%s engine", (_, start) => {
     expect(newest.messages[0]).toMatchObject({ state: "sent", authorName: FRIEND.global_name });
     await until("the history change", () => seen("history"));
 
-    await engine.loadHistory(GENERAL, true);
+    await engine.loadHistory(GENERAL, "older");
     const all = engine.history(GENERAL);
     expect(all.messages).toHaveLength(HISTORY);
     expect(all.hasMoreBefore).toBe(false);

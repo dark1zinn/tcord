@@ -10,6 +10,7 @@ use tokio::time::MissedTickBehavior;
 
 use super::changes::Change;
 use super::files::WaitingFiles;
+use super::history::{HISTORY_PAGE, HistoryPage};
 use super::store::ChatStore;
 use super::view::{SendState, Unsent};
 use crate::auth::AuthKind;
@@ -26,7 +27,6 @@ use crate::session::Session;
 const CHANGE_BUFFER: usize = 4096;
 /// Most changes handed over at once.
 const CHANGE_BATCH: usize = 256;
-const HISTORY_PAGE: u32 = 50;
 /// How often the progress of an upload is shown.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const MENTIONS_PAGE: u32 = 25;
@@ -318,31 +318,55 @@ impl Chat {
     }
 
     /// Fetch the newest page of a history, or with `older` the page before what is cached.
-    pub async fn load_history(&self, channel_id: &str, older: bool) -> Result<()> {
-        let before = {
+    pub async fn load_history(&self, channel_id: &str, page: &HistoryPage) -> Result<()> {
+        let (from, part) = {
             let mut store = self.shared.store();
-            store.begin_history(channel_id);
-            store
-                .oldest_sent(channel_id)
-                .filter(|_| older)
-                .map(str::to_owned)
+            store.begin_history(channel_id, page);
+            let from = match page {
+                HistoryPage::Newest => None,
+                HistoryPage::Older => store.oldest_sent(channel_id).map(|id| ("before", id)),
+                HistoryPage::Newer => store.newest_sent(channel_id).map(|id| ("after", id)),
+                HistoryPage::Around(id) => Some(("around", id.as_str())),
+            };
+            let from = from.map(|(direction, id)| (direction, id.to_owned()));
+            (from, store.part(channel_id))
         };
-        let page = self
+        // Without a message to start from, there is nothing but the newest page.
+        let page = if from.is_some() {
+            page
+        } else {
+            &HistoryPage::Newest
+        };
+        let anchor = from
+            .as_ref()
+            .map(|(direction, id)| (*direction, id.as_str()));
+        let messages = self
             .session()
-            .fetch_messages(channel_id, before.as_deref(), HISTORY_PAGE)
+            .fetch_messages(channel_id, anchor, HISTORY_PAGE)
             .await?;
-        let full = page.len() == HISTORY_PAGE as usize;
-        let mut people: Vec<String> = page
-            .iter()
-            .flat_map(|message| std::iter::once(&message.author).chain(&message.mentions))
-            .map(|user| user.id.clone())
-            .collect();
-        people.sort_unstable();
-        people.dedup();
+        let full = messages.len() == HISTORY_PAGE as usize;
+        let people = people_in(messages.iter());
+        self.update_with_people(channel_id, people, |store| {
+            let continues = matches!(page, HistoryPage::Older | HistoryPage::Newer);
+            if continues && store.part(channel_id) != part {
+                return Vec::new(); // the user jumped somewhere else meanwhile
+            }
+            store.set_history(channel_id, page, messages, full)
+        });
+        Ok(())
+    }
+
+    /// Change the model with messages from a request. They carry no nicknames or roles, so ask the
+    /// gateway for those of `people`.
+    fn update_with_people(
+        &self,
+        channel_id: &str,
+        people: Vec<String>,
+        change: impl FnOnce(&mut ChatStore) -> Vec<Change>,
+    ) {
         let mut request = None;
         self.shared.update(|store| {
-            let changes = store.set_history(channel_id, page, before.is_some(), full);
-            // History pages carry no nicknames or roles, so ask the gateway for them.
+            let changes = change(store);
             let guild_id = store
                 .channel(channel_id)
                 .and_then(|item| item.channel.guild_id);
@@ -355,7 +379,6 @@ impl Chat {
         if let Some((guild_id, missing)) = request {
             self.session().request_members(guild_id, missing);
         }
-        Ok(())
     }
 
     /// Send a message with files. It shows up at once as pending; when this fails it stays as
@@ -423,6 +446,7 @@ impl Chat {
                 application_name: None,
                 thread: None,
                 nonce: Some(nonce.clone()),
+                pinned: false,
             }
         };
         if !files.is_empty() {
@@ -525,6 +549,29 @@ impl Chat {
     }
 
     /// Everything up to `message_id` was seen. Tells Discord only when that is news.
+    /// Fetch the pinned messages of a channel, or with `older` the ones after those known.
+    pub async fn load_pins(&self, channel_id: &str, older: bool) -> Result<()> {
+        let before = self
+            .read(|store| store.oldest_pin(channel_id))
+            .filter(|_| older);
+        let (page, has_more) = self.session().fetch_pins(channel_id, before).await?;
+        let people = people_in(page.iter().map(|(_, message)| message));
+        self.update_with_people(channel_id, people, |store| {
+            store.set_pins(channel_id, page, before.is_some(), has_more)
+        });
+        Ok(())
+    }
+
+    /// Pin a message (`pinned`), or take it off.
+    pub async fn pin(&self, channel_id: &str, message_id: &str, pinned: bool) -> Result<()> {
+        self.session()
+            .pin_message(channel_id, message_id, pinned)
+            .await?;
+        self.shared
+            .update(|store| store.set_pinned(channel_id, message_id, pinned));
+        Ok(())
+    }
+
     pub async fn mark_read(&self, channel_id: &str, message_id: &str) -> Result<()> {
         let mut news = false;
         self.shared.update(|store| {
@@ -647,4 +694,15 @@ impl Drop for Chat {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// The authors of messages and the people they mention, each once.
+fn people_in<'a>(messages: impl Iterator<Item = &'a Message>) -> Vec<String> {
+    let mut people: Vec<String> = messages
+        .flat_map(|message| std::iter::once(&message.author).chain(&message.mentions))
+        .map(|user| user.id.clone())
+        .collect();
+    people.sort_unstable();
+    people.dedup();
+    people
 }

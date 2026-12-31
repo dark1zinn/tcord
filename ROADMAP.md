@@ -42,11 +42,19 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Uploads, also of pictures from the clipboard
 - [x] Slow mode and permissions in the text box, and sending after being offline
 
+## M4. Find things and people
+
+- [x] Pinned messages, and going to a message wherever it is
+- [ ] Search through Discord
+- [ ] An optional copy of loaded messages, for instant and offline results
+- [ ] Profiles, with status and activity
+- [ ] Member list and threads beside the messages
+- [ ] Voting in polls, and the buttons of bots
+
 ## Next
 
 | Milestone | Scope |
 |---|---|
-| **M4. Find things and people** | Search, pins, profiles, member and thread panels |
 | **M5. 1.0** | A line-by-line mode for screen readers, Sixel and iTerm2 checks, macOS and Linux packages |
 
 After 1.0: voice, rich presence, and an optional window for solving a CAPTCHA by hand. Until then,

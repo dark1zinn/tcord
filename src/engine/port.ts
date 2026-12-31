@@ -13,10 +13,17 @@ import type { ImageRequest } from "./generated/ImageRequest.ts";
 import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
+import type { PinsView } from "./generated/PinsView.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
 import type { Unsent } from "./generated/Unsent.ts";
 import type { User } from "./generated/User.ts";
+
+/**
+ * Which part of a channel to fetch: `older` and `newer` continue what is there, the others take its
+ * place.
+ */
+export type HistoryPage = "newest" | "older" | "newer" | { around: string };
 
 /** The only error the engine's calls throw or reject with. */
 export class EngineError extends Error {
@@ -100,8 +107,14 @@ export interface EnginePort {
 
   /** Say which channel is on screen. */
   open(channelId: string | null): void;
-  /** Fetch the newest messages, or with `older` the ones before those already here. */
-  loadHistory(channelId: string, older?: boolean): Promise<void>;
+  /** Fetch a page of a channel's messages, the newest one unless told otherwise. */
+  loadHistory(channelId: string, page?: HistoryPage): Promise<void>;
+  /** The pinned messages of a channel, as far as they were fetched. */
+  pins(channelId: string): PinsView;
+  /** Fetch the pinned messages, or with `older` the ones after those already here. */
+  loadPins(channelId: string, older?: boolean): Promise<void>;
+  /** Pin a message, or take it off. Everybody in the channel sees that. */
+  pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;
   /** Fetch the newest mentions, or with `older` the ones before those already here. */
   loadMentions(older?: boolean): Promise<void>;
   loadThreads(channelId: string, archived: boolean, offset: number): Promise<ThreadsLoaded>;

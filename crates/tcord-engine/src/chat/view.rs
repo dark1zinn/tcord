@@ -66,7 +66,30 @@ pub struct HistoryView {
     /// Oldest first.
     pub messages: Vec<ChatMessage>,
     pub has_more_before: bool,
-    /// Whether the newest page was fetched. Until then the messages are incomplete.
+    /// Newer messages are missing, because an older part of the channel was asked for.
+    pub has_more_after: bool,
+    /// Whether a page was fetched. Until then the messages are incomplete.
+    pub loaded: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct PinnedMessage {
+    #[serde(serialize_with = "de::write_time")]
+    #[cfg_attr(test, ts(type = "number"))]
+    pub pinned_at: Timestamp,
+    pub message: ChatMessage,
+}
+
+/// The pinned messages of a channel, the last one pinned first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "camelCase"))]
+pub struct PinsView {
+    pub items: Vec<PinnedMessage>,
+    pub has_more: bool,
+    /// Whether they were fetched, and nothing was pinned or unpinned since.
     pub loaded: bool,
 }
 
@@ -132,6 +155,8 @@ pub struct ChannelItem {
     pub next_message_at: Option<Timestamp>,
     /// Whether the signed-in user may react with something new to its messages.
     pub reactable: bool,
+    /// Whether the signed-in user may pin and unpin messages there.
+    pub pinnable: bool,
     /// Whether the signed-in user may send files there.
     pub attachable: bool,
     /// The most bytes a file may have there.

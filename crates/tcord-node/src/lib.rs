@@ -13,7 +13,7 @@ use std::sync::Arc;
 use napi::bindgen_prelude::{Buffer, spawn};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
-use tcord_engine::chat::{ChatStore, to_json};
+use tcord_engine::chat::{ChatStore, HistoryPage, to_json};
 use tcord_engine::model::Emoji;
 use tcord_engine::{
     Chat, EngineError, ImageRequest, MfaMethod, Notifier, OutgoingFile, Session, SessionConfig,
@@ -282,6 +282,12 @@ impl Engine {
         self.chat.find_members(&channel_id, &query);
     }
 
+    /// The pinned messages of a channel, as far as they were fetched.
+    #[napi]
+    pub fn pins(&self, channel_id: String) -> napi::Result<Buffer> {
+        self.read(|store| store.pins(&channel_id))
+    }
+
     /// The messages Discord does not have, with their files.
     #[napi]
     pub fn unsent(&self) -> napi::Result<Buffer> {
@@ -312,8 +318,42 @@ impl Engine {
     }
 
     #[napi]
-    pub async fn load_history(&self, channel_id: String, older: bool) -> napi::Result<()> {
-        self.run(self.chat.load_history(&channel_id, older)).await
+    /// `page` is `newest`, `older`, `newer`, or `around` the message `around`.
+    pub async fn load_history(
+        &self,
+        channel_id: String,
+        page: String,
+        around: Option<String>,
+    ) -> napi::Result<()> {
+        self.run(async {
+            let page = match (page.as_str(), around) {
+                ("newest", _) => HistoryPage::Newest,
+                ("older", _) => HistoryPage::Older,
+                ("newer", _) => HistoryPage::Newer,
+                ("around", Some(id)) => HistoryPage::Around(id),
+                _ => return Err(EngineError::InvalidInput(format!("history page: {page}"))),
+            };
+            self.chat.load_history(&channel_id, &page).await
+        })
+        .await
+    }
+
+    /// Fetch the pinned messages of a channel, or with `older` the ones after those known.
+    #[napi]
+    pub async fn load_pins(&self, channel_id: String, older: bool) -> napi::Result<()> {
+        self.run(self.chat.load_pins(&channel_id, older)).await
+    }
+
+    /// Pin a message (`pinned`), or take it off.
+    #[napi]
+    pub async fn pin(
+        &self,
+        channel_id: String,
+        message_id: String,
+        pinned: bool,
+    ) -> napi::Result<()> {
+        self.run(self.chat.pin(&channel_id, &message_id, pinned))
+            .await
     }
 
     #[napi]

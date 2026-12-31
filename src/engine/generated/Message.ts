@@ -53,4 +53,4 @@ applicationName: string | null,
 /**
  * The thread started from this message, if any.
  */
-thread: Channel | null, nonce: string | null, };
+thread: Channel | null, nonce: string | null, pinned: boolean, };

@@ -571,6 +571,9 @@ msgstr "Não vale para o que está silenciado nem para o canal que você está v
 msgid "Not sent."
 msgstr "Não enviada."
 
+msgid "Nothing is pinned here."
+msgstr "Nada está fixado aqui."
+
 msgid "Nothing matches."
 msgstr "Nada encontrado."
 
@@ -624,6 +627,18 @@ msgstr "Senha"
 
 msgid "Paste a picture or files from the clipboard"
 msgstr "Colar uma imagem ou arquivos da área de transferência"
+
+msgid "Pin"
+msgstr "Fixar"
+
+msgid "Pin the message, or unpin it"
+msgstr "Fixar a mensagem, ou desafixar"
+
+msgid "Pin this message?"
+msgstr "Fixar esta mensagem?"
+
+msgid "Pinned messages"
+msgstr "Mensagens fixadas"
 
 msgid "Plain symbols"
 msgstr "Símbolos simples"
@@ -793,9 +808,6 @@ msgstr "Caixa de texto"
 msgid "That message is no longer there."
 msgstr "Essa mensagem não existe mais."
 
-msgid "That message is too far up to go there."
-msgstr "Essa mensagem está longe demais para ir até ela."
-
 msgid "That no longer exists."
 msgstr "Isso não existe mais."
 
@@ -909,6 +921,12 @@ msgstr "Configurações desconhecidas ignoradas: {keys}"
 
 msgid "Unnamed conversation"
 msgstr "Conversa sem nome"
+
+msgid "Unpin"
+msgstr "Desafixar"
+
+msgid "Unpin this message?"
+msgstr "Desafixar esta mensagem?"
 
 msgid "Unread"
 msgstr "Não lidos"
@@ -1107,6 +1125,9 @@ msgstr "ir para"
 
 msgid "go to a channel, person or server"
 msgstr "ir para um canal, pessoa ou servidor"
+
+msgid "go to the message"
+msgstr "ir para a mensagem"
 
 msgid "h j k l and the arrow keys move everywhere."
 msgstr "h j k l e as setas movem em todo lugar."
@@ -1307,6 +1328,9 @@ msgstr "indisponível"
 
 msgid "undo"
 msgstr "desfazer"
+
+msgid "unpin"
+msgstr "desafixar"
 
 msgid "use a QR code"
 msgstr "usar um código QR"

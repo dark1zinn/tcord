@@ -7,10 +7,17 @@ import type { ChannelItem } from "../engine/generated/ChannelItem.ts";
 import type { ChatMessage } from "../engine/generated/ChatMessage.ts";
 import type { GuildItem } from "../engine/generated/GuildItem.ts";
 import type { HistoryView } from "../engine/generated/HistoryView.ts";
+import type { PinsView } from "../engine/generated/PinsView.ts";
 import type { TypingUser } from "../engine/generated/TypingUser.ts";
 import type { EnginePort } from "../engine/port.ts";
 
-const NO_HISTORY: HistoryView = { messages: [], hasMoreBefore: false, loaded: false };
+const NO_HISTORY: HistoryView = {
+  messages: [],
+  hasMoreBefore: false,
+  hasMoreAfter: false,
+  loaded: false,
+};
+const NO_PINS: PinsView = { items: [], hasMore: false, loaded: false };
 
 export class View {
   readonly #engine: EnginePort;
@@ -19,6 +26,7 @@ export class View {
   readonly #lists = new Map<string | null, ChannelItem[]>();
   #unread: ChannelItem[] | null = null;
   #mentions: HistoryView | null = null;
+  #pins: PinsView | null = null;
   /** The channel on screen. */
   channel: ChannelItem | null = null;
   history: HistoryView = NO_HISTORY;
@@ -58,9 +66,15 @@ export class View {
     return (this.#mentions ??= this.#engine.mentions());
   }
 
+  /** The pinned messages of the channel on screen. */
+  get pins(): PinsView {
+    return (this.#pins ??= this.channel ? this.#engine.pins(this.channel.id) : NO_PINS);
+  }
+
   /** Put a channel on screen, or nothing. */
   show(channel: ChannelItem | null): void {
     this.channel = channel;
+    this.#pins = null;
     this.stale = false;
     this.history = channel ? this.#engine.history(channel.id) : NO_HISTORY;
     this.typing = channel ? this.#engine.typingUsers(channel.id) : [];
@@ -81,6 +95,7 @@ export class View {
         this.#guilds = null;
         this.#unread = null;
         this.#mentions = null;
+        this.#pins = null;
         this.#lists.clear();
         this.#refreshChannel();
         this.stale = this.history.messages.length > 0;
@@ -114,9 +129,13 @@ export class View {
       case "mentions":
         this.#mentions = null;
         break;
+      case "pins":
+        this.#pins = null;
+        break;
       case "members":
         // Names and colours are part of the messages.
         this.#mentions = null;
+        this.#pins = null;
         if (change.guildId === open?.guildId && !this.stale) this.readHistory();
         break;
       case "typing":

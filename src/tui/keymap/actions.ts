@@ -129,6 +129,7 @@ const definitions = {
   },
   "channel.mark_read": { scope: "panes", text: msg("Mark as read"), keys: ["m"] },
   "guild.mark_read": { scope: "panes", text: msg("Mark the server as read"), keys: ["M"] },
+  "channel.pins": { scope: "panes", text: msg("Pinned messages"), keys: ["p"] },
   "channels.filter": { scope: "channels", text: msg("Filter the channels"), keys: ["/"] },
 
   "message.reply": { scope: "messages", text: msg("Reply"), keys: ["r"] },
@@ -150,6 +151,7 @@ const definitions = {
   "message.open": { scope: "messages", text: msg("Open a link or file"), keys: ["o"] },
   "message.goto_reply": { scope: "messages", text: msg("Go to the replied message"), keys: ["s"] },
   "message.retry": { scope: "messages", text: msg("Try again"), keys: ["R"] },
+  "message.pin": { scope: "messages", text: msg("Pin the message, or unpin it"), keys: ["P"] },
   "message.mark_unread": {
     scope: "messages",
     text: msg("Mark as unread from here"),

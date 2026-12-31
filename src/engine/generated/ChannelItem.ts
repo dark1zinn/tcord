@@ -66,6 +66,10 @@ nextMessageAt: number | null,
  */
 reactable: boolean, 
 /**
+ * Whether the signed-in user may pin and unpin messages there.
+ */
+pinnable: boolean, 
+/**
  * Whether the signed-in user may send files there.
  */
 attachable: boolean, 

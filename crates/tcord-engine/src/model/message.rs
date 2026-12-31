@@ -415,6 +415,8 @@ pub struct Message {
     pub thread: Option<Box<Channel>>,
     #[serde(default, deserialize_with = "de::text")]
     pub nonce: Option<String>,
+    #[serde(default, deserialize_with = "de::or_default")]
+    pub pinned: bool,
 }
 
 impl Message {

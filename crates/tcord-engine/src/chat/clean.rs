@@ -194,7 +194,7 @@ mod tests {
                 users: vec![],
                 preferences: Preferences::default(),
             });
-            chat.begin_history("10");
+            chat.begin_history("10", &crate::chat::HistoryPage::Newest);
             let mut message = random_message(random);
             message["referenced_message"] = random_message(random);
             let message = Box::new(Message::from_value(&message).unwrap());

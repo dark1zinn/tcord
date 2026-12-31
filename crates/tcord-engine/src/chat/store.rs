@@ -8,18 +8,19 @@ use jiff::SignedDuration;
 
 use super::attention::{Attention, Rules, end_mute};
 use super::changes::Change;
-use super::history::{Entry, History};
+use super::history::{Entry, History, HistoryPage};
 use super::mentions::mentioned;
 use super::people::{fit, fold, last_authors};
 use super::permissions::{
     self, ADD_REACTIONS, ATTACH_FILES, BYPASS_SLOWMODE, MANAGE_CHANNELS, MANAGE_MESSAGES,
-    MANAGE_THREADS, MENTION_EVERYONE, READ_MESSAGE_HISTORY, SEND_MESSAGES,
+    MANAGE_THREADS, MENTION_EVERYONE, PIN_MESSAGES, READ_MESSAGE_HISTORY, SEND_MESSAGES,
     SEND_MESSAGES_IN_THREADS, USE_EXTERNAL_EMOJIS, VIEW_CHANNEL,
 };
+use super::pins::Pins;
 use super::snowflake;
 use super::view::{
     ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
-    NameKind, NameRef, Refusal, SendState, TypingUser,
+    NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
@@ -80,6 +81,7 @@ pub struct ChatStore {
     attention: Attention,
     /// The messages of all channels that mention the user, as far as they are known.
     mentions: History,
+    pins: Pins,
     histories: HashMap<String, History>,
     /// Channels with a history, least recently used first.
     recent: Vec<String>,
@@ -451,6 +453,7 @@ impl ChatStore {
             accessible: allowed(VIEW_CHANNEL),
             writable: channel.kind.is_readable() && refusal.is_none(),
             reactable: allowed(ADD_REACTIONS) && allowed(READ_MESSAGE_HISTORY),
+            pinnable: channel.kind.is_readable() && allowed(PIN_MESSAGES | MANAGE_MESSAGES),
             attachable: channel.kind.is_readable() && refusal.is_none() && allowed(ATTACH_FILES),
             max_file_size: self.max_file_size(channel.guild_id.as_deref()),
             channel: channel.clone(),
@@ -777,6 +780,7 @@ impl ChatStore {
                     .map(|entry| self.message_view(entry))
                     .collect(),
                 has_more_before: history.has_more_before,
+                has_more_after: history.has_more_after,
                 loaded: history.loaded,
             },
             None => HistoryView {
@@ -785,6 +789,7 @@ impl ChatStore {
                     .map(|entry| self.message_view(entry))
                     .collect(),
                 has_more_before: true,
+                has_more_after: false,
                 loaded: false,
             },
         }
@@ -796,12 +801,22 @@ impl ChatStore {
         HistoryView {
             messages: entries.map(|entry| self.message_view(entry)).collect(),
             has_more_before: self.mentions.has_more_before,
+            has_more_after: false,
             loaded: self.mentions.loaded,
         }
     }
 
     pub(super) fn oldest_mention(&self) -> Option<&str> {
         self.mentions.oldest_sent()
+    }
+
+    /// Which part of the history is there; another one after every jump.
+    pub(super) fn part(&self, channel_id: &str) -> Option<u64> {
+        self.histories.get(channel_id).map(|history| history.part)
+    }
+
+    pub(super) fn newest_sent(&self, channel_id: &str) -> Option<&str> {
+        self.histories.get(channel_id)?.newest_sent()
     }
 
     pub(super) fn oldest_sent(&self, channel_id: &str) -> Option<&str> {
@@ -1062,11 +1077,7 @@ impl ChatStore {
     /// The history of a channel, created with its unsent messages when there is none.
     fn open_history(&mut self, channel_id: &str) -> &mut History {
         if !self.histories.contains_key(channel_id) {
-            let history = History {
-                entries: self.outgoing_in(channel_id).cloned().collect(),
-                has_more_before: true,
-                loaded: false,
-            };
+            let history = History::starting_with(self.outgoing_in(channel_id).cloned());
             self.histories.insert(channel_id.to_owned(), history);
             self.recent.push(channel_id.to_owned());
             self.evict();
@@ -1097,29 +1108,24 @@ impl ChatStore {
     }
 
     /// A page is about to be fetched: keep live messages from now on.
-    pub fn begin_history(&mut self, channel_id: &str) {
-        self.open_history(channel_id);
+    pub fn begin_history(&mut self, channel_id: &str, page: &HistoryPage) {
+        self.open_history(channel_id).begin(page);
     }
 
     /// Store a fetched page, oldest first. `full` means there may be more before it.
     pub fn set_history(
         &mut self,
         channel_id: &str,
-        mut page: Vec<Message>,
-        older: bool,
+        page: &HistoryPage,
+        mut messages: Vec<Message>,
         full: bool,
     ) -> Vec<Change> {
         let mut changes = Vec::new();
-        for message in &mut page {
+        for message in &mut messages {
             self.learn(message);
             changes = self.note_written(message).into_iter().collect();
         }
-        let history = self.open_history(channel_id);
-        if older {
-            history.add_older(page, full);
-        } else {
-            history.set_newest(page, full);
-        }
+        self.open_history(channel_id).set(page, messages, full);
         changes.push(Change::History {
             channel_id: channel_id.to_owned(),
         });
@@ -1324,7 +1330,7 @@ impl ChatStore {
             GatewayEvent::MessageCreate(message) => self.message_created(*message),
             GatewayEvent::MessageUpdate(mut message) => {
                 self.learn(&mut message);
-                let mut changes = Vec::new();
+                let mut changes = self.replace_listed(&message);
                 if self.mentions.position(&message.id).is_some() {
                     self.mentions.upsert(Entry::sent((*message).clone()));
                     changes.push(Change::Mentions);
@@ -1345,6 +1351,7 @@ impl ChatStore {
             GatewayEvent::MessageDelete { id, channel_id, .. } => {
                 let mut changes = self.remove_message(&channel_id, &id);
                 changes.extend(self.forget_mention(&id));
+                changes.extend(self.forget_listed(&id));
                 changes
             }
             GatewayEvent::MentionForgotten { message_id } => {
@@ -1509,6 +1516,13 @@ impl ChatStore {
                 changes.push(Change::Members { guild_id });
                 changes
             }
+            GatewayEvent::PinsChanged { channel_id } => {
+                if self.pins.channel_id != channel_id {
+                    return Vec::new();
+                }
+                self.pins.loaded = false;
+                vec![Change::Pins { channel_id }]
+            }
             GatewayEvent::Emojis { guild_id, emojis } => {
                 if let Some(guild) = self.guilds.get_mut(&guild_id) {
                     guild.emojis = Some(emojis);
@@ -1638,6 +1652,9 @@ impl ChatStore {
         let on_screen = self.active.as_ref() == Some(&channel_id);
         let limit = self.limits.messages_per_channel * if on_screen { 4 } else { 1 };
         let history = self.open_history(&channel_id);
+        if history.misses(&entry) {
+            return Vec::new();
+        }
         history.upsert(entry);
         history.trim(limit);
         let history = &self.histories[&channel_id];
@@ -1688,6 +1705,91 @@ impl ChatStore {
             channel_id: channel_id.to_owned(),
             message_id: message_id.to_owned(),
         }]
+    }
+
+    /// A message changed: the lists outside of its channel show it too.
+    fn replace_listed(&mut self, message: &Message) -> Vec<Change> {
+        let changed = self.pins.replace(message);
+        self.pins_changed(changed)
+    }
+
+    fn forget_listed(&mut self, message_id: &str) -> Vec<Change> {
+        let changed = self.pins.remove(message_id);
+        self.pins_changed(changed)
+    }
+
+    fn pins_changed(&self, changed: bool) -> Vec<Change> {
+        let channel_id = self.pins.channel_id.clone();
+        changed
+            .then_some(Change::Pins { channel_id })
+            .into_iter()
+            .collect()
+    }
+
+    /// The pinned messages of a channel, as far as they were fetched.
+    pub fn pins(&self, channel_id: &str) -> PinsView {
+        if self.pins.channel_id != channel_id {
+            return PinsView::default();
+        }
+        let items = self.pins.items.iter();
+        PinsView {
+            items: items
+                .map(|(pinned_at, message)| PinnedMessage {
+                    pinned_at: *pinned_at,
+                    message: self.message_view(&Entry::sent(message.clone())),
+                })
+                .collect(),
+            has_more: self.pins.has_more,
+            loaded: self.pins.loaded,
+        }
+    }
+
+    /// When the last pin that is known was pinned.
+    pub(super) fn oldest_pin(&self, channel_id: &str) -> Option<Timestamp> {
+        let is_known = self.pins.channel_id == channel_id && self.pins.loaded;
+        let last = self.pins.items.last().filter(|_| is_known)?;
+        Some(last.0)
+    }
+
+    /// Store a fetched page of pins, the first one or with `older` the next.
+    pub fn set_pins(
+        &mut self,
+        channel_id: &str,
+        mut page: Vec<(Timestamp, Message)>,
+        older: bool,
+        has_more: bool,
+    ) -> Vec<Change> {
+        for (_, message) in &mut page {
+            self.learn(message);
+        }
+        let mut items = if older && self.pins.channel_id == channel_id {
+            std::mem::take(&mut self.pins.items)
+        } else {
+            Vec::new()
+        };
+        items.extend(page);
+        self.pins = Pins {
+            channel_id: channel_id.to_owned(),
+            items,
+            has_more,
+            loaded: true,
+        };
+        self.pins_changed(true)
+    }
+
+    /// The user pinned a message, or took it off.
+    pub(super) fn set_pinned(
+        &mut self,
+        channel_id: &str,
+        message_id: &str,
+        pinned: bool,
+    ) -> Vec<Change> {
+        let mut changes =
+            self.change_message(channel_id, message_id, |message| message.pinned = pinned);
+        if !pinned {
+            changes.extend(self.forget_listed(message_id));
+        }
+        changes
     }
 
     fn forget_mention(&mut self, message_id: &str) -> Option<Change> {
