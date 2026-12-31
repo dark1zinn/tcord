@@ -19,13 +19,14 @@ use super::permissions::{
 use super::pins::Pins;
 use super::snowflake;
 use super::view::{
-    ChannelItem, ChatMessage, EmojiGroup, GuildItem, HistoryView, Mentionable, MentionableKind,
-    NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
+    ChannelItem, ChatMessage, EmojiGroup, FoundView, GuildItem, HistoryView, Mentionable,
+    MentionableKind, NameKind, NameRef, PinnedMessage, PinsView, Refusal, SendState, TypingUser,
 };
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
     Channel, ChannelKind, Emoji, Guild, Level, Member, Message, Role, Timestamp, User, react,
 };
+use crate::rest::{MAX_OFFSET, RESULTS_PAGE, SearchPage};
 
 /// Most people and roles offered at once.
 const MENTIONABLES: usize = 25;
@@ -52,6 +53,23 @@ impl Default for Limits {
             messages_per_channel: 500,
             channels_with_history: 30,
         }
+    }
+}
+
+/// What the last search found.
+#[derive(Debug, Default)]
+struct Found {
+    /// Another one for every search, to recognise late pages.
+    number: u64,
+    messages: Vec<Message>,
+    total: u32,
+    /// Where the next page begins.
+    offset: u32,
+}
+
+impl Found {
+    fn has_more(&self) -> bool {
+        self.offset > 0 && self.offset < self.total.min(MAX_OFFSET)
     }
 }
 
@@ -82,6 +100,7 @@ pub struct ChatStore {
     /// The messages of all channels that mention the user, as far as they are known.
     mentions: History,
     pins: Pins,
+    found: Found,
     histories: HashMap<String, History>,
     /// Channels with a history, least recently used first.
     recent: Vec<String>,
@@ -140,6 +159,7 @@ impl ChatStore {
             self.active = kept.active.filter(|id| self.channels.contains_key(id));
             self.outgoing = kept.outgoing;
             self.written = kept.written;
+            self.found = kept.found;
             // A page may be on its way for any of these, so keep collecting live messages.
             for id in &kept.recent {
                 if self.channels.contains_key(id) {
@@ -1710,12 +1730,72 @@ impl ChatStore {
     /// A message changed: the lists outside of its channel show it too.
     fn replace_listed(&mut self, message: &Message) -> Vec<Change> {
         let changed = self.pins.replace(message);
-        self.pins_changed(changed)
+        let mut changes = self.pins_changed(changed);
+        let mut found = self.found.messages.iter_mut();
+        if let Some(known) = found.find(|known| known.id == message.id) {
+            known.clone_from(message);
+            changes.push(Change::Found);
+        }
+        changes
     }
 
     fn forget_listed(&mut self, message_id: &str) -> Vec<Change> {
         let changed = self.pins.remove(message_id);
-        self.pins_changed(changed)
+        let mut changes = self.pins_changed(changed);
+        let before = self.found.messages.len();
+        self.found
+            .messages
+            .retain(|message| message.id != message_id);
+        if self.found.messages.len() != before {
+            self.found.total = self.found.total.saturating_sub(1);
+            changes.push(Change::Found);
+        }
+        changes
+    }
+
+    /// Begin a search; what the last one found is forgotten. Returns its number.
+    pub(super) fn begin_search(&mut self) -> u64 {
+        self.found = Found {
+            number: self.found.number + 1,
+            ..Found::default()
+        };
+        self.found.number
+    }
+
+    /// The number of the search on screen, and where its next page begins.
+    pub(super) fn next_found(&self) -> (u64, u32) {
+        (self.found.number, self.found.offset)
+    }
+
+    /// Store a page of the search `number`.
+    pub fn set_found(&mut self, number: u64, page: SearchPage) -> Vec<Change> {
+        if self.found.number != number {
+            return Vec::new(); // something else is searched by now
+        }
+        let changes = self.set_threads(page.threads);
+        for mut message in page.messages {
+            self.learn(&mut message);
+            // Pages shift when messages arrive between them.
+            let known = &mut self.found.messages;
+            if known.iter().all(|other| other.id != message.id) {
+                known.push(message);
+            }
+        }
+        self.found.total = page.total;
+        // Pages may be shorter than asked for, so their length says nothing.
+        self.found.offset += RESULTS_PAGE;
+        changes.into_iter().chain([Change::Found]).collect()
+    }
+
+    pub fn found(&self) -> FoundView {
+        let messages = self.found.messages.iter();
+        FoundView {
+            messages: messages
+                .map(|message| self.message_view(&Entry::sent(message.clone())))
+                .collect(),
+            total: self.found.total,
+            has_more: self.found.has_more(),
+        }
     }
 
     fn pins_changed(&self, changed: bool) -> Vec<Change> {

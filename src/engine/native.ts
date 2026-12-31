@@ -33,6 +33,8 @@ export interface NativeEngine {
   findMembers(channelId: string, query: string): void;
   open(channelId: string | null): void;
   loadHistory(channelId: string, page: string, around: string | null): Promise<void>;
+  search(request: string, more: boolean): Promise<void>;
+  found(): Json;
   pins(channelId: string): Json;
   loadPins(channelId: string, older: boolean): Promise<void>;
   pin(channelId: string, messageId: string, pinned: boolean): Promise<void>;

@@ -11,6 +11,8 @@ pub enum ErrorCode {
     Forbidden,
     NotFound,
     RateLimited,
+    /// Discord has not prepared the search yet; see `retry_after`.
+    NotIndexed,
     CaptchaRequired,
     InvalidInput,
     Http,
@@ -55,6 +57,8 @@ pub enum EngineError {
     NotFound,
     #[error("rate limited; retry after {retry_after}s")]
     RateLimited { retry_after: f64, global: bool },
+    #[error("the search index is not ready; retry after {retry_after}s")]
+    NotIndexed { retry_after: f64 },
     #[error("Discord requires a CAPTCHA")]
     CaptchaRequired {
         service: Option<String>,
@@ -102,6 +106,10 @@ impl EngineError {
             Self::RateLimited { retry_after, .. } => {
                 report.retry_after = Some(*retry_after);
                 ErrorCode::RateLimited
+            }
+            Self::NotIndexed { retry_after } => {
+                report.retry_after = Some(*retry_after);
+                ErrorCode::NotIndexed
             }
             Self::CaptchaRequired { .. } => ErrorCode::CaptchaRequired,
             Self::InvalidInput(_) => ErrorCode::InvalidInput,

@@ -6,6 +6,7 @@ import type { Clipboard } from "./generated/Clipboard.ts";
 import type { Emoji } from "./generated/Emoji.ts";
 import type { EmojiGroup } from "./generated/EmojiGroup.ts";
 import type { ErrorReport } from "./generated/ErrorReport.ts";
+import type { FoundView } from "./generated/FoundView.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
@@ -13,6 +14,7 @@ import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { PinsView } from "./generated/PinsView.ts";
+import type { SearchRequest } from "./generated/SearchRequest.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
 import type { Unsent } from "./generated/Unsent.ts";
@@ -216,6 +218,14 @@ class Client implements EnginePort {
   loadHistory(channelId: string, page: HistoryPage = "newest"): Promise<void> {
     const [kind, around] = typeof page === "string" ? [page, null] : ["around", page.around];
     return later(() => this.#native.loadHistory(channelId, kind, around));
+  }
+
+  search(request: SearchRequest, more = false): Promise<void> {
+    return later(() => this.#native.search(JSON.stringify(request), more));
+  }
+
+  found(): FoundView {
+    return this.#read(() => this.#native.found());
   }
 
   pins(channelId: string): PinsView {

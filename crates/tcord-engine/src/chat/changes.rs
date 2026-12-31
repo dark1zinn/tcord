@@ -51,6 +51,8 @@ pub enum Change {
     },
     /// The messages that mention the user.
     Mentions,
+    /// The results of the last search.
+    Found,
     /// The pinned messages of a channel, or whether they are up to date.
     Pins {
         channel_id: String,

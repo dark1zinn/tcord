@@ -28,6 +28,7 @@ import { type Place, Servers } from "../panes/servers.ts";
 import { badge, channelLabel, isForum, paintTitle } from "../parts.ts";
 import { EmojiPicker } from "./emoji.ts";
 import { FilePicker } from "./files.ts";
+import { SearchView } from "./search.ts";
 import { Welcome } from "./welcome.ts";
 
 /** A pasted text with this many lines is offered as a file. */
@@ -43,6 +44,7 @@ export class Chat implements Layer {
   readonly #messages: Messages;
   readonly #composer: Composer;
   readonly #welcome: Welcome;
+  readonly #search: SearchView;
   focus: Pane = "messages";
   /** What stands beside the messages. */
   #panel: Panel | null = null;
@@ -77,6 +79,7 @@ export class Chat implements Layer {
       (at) => this.#showFiles(at),
     );
     this.#welcome = new Welcome(host);
+    this.#search = new SearchView(host, this);
   }
 
   get #session() {
@@ -169,6 +172,14 @@ export class Chat implements Layer {
     }
     if (this.#panel?.kind !== kind) this.#panel = create();
     this.#setFocus("panel");
+  }
+
+  #showSearch(): void {
+    if (!this.#session.view.channel) {
+      return this.#host.notify(t("Open a channel first."), "info");
+    }
+    this.#search.prepare();
+    this.#host.push(this.#search);
   }
 
   #showPins(): void {
@@ -445,6 +456,9 @@ export class Chat implements Layer {
       case "channels.filter":
         this.#setFocus("channels");
         return this.#channels.startFilter();
+      case "app.search":
+      case "message.search":
+        return this.#showSearch();
       case "channel.pins":
         return this.#showPins();
       case "attach.file":

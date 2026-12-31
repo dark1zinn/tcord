@@ -230,6 +230,12 @@ msgstr "Descartar"
 msgid "Discord asked for a CAPTCHA. CAPTCHA solving isn't supported yet — try QR login or retry later."
 msgstr "Discord pidió un CAPTCHA. Todavía no se admite resolverlo; prueba a iniciar sesión con QR o inténtalo más tarde."
 
+msgid "Discord has not prepared the search here yet. Tcord asks again until it has."
+msgstr "Discord aún no ha preparado la búsqueda aquí. Tcord volverá a preguntar hasta que esté lista."
+
+msgid "Discord is still preparing. Try later."
+msgstr "Discord aún lo está preparando. Inténtalo más tarde."
+
 msgid "Discord requires phone verification. Finish it in the official app first."
 msgstr "Discord requiere verificación por teléfono. Complétala antes en la app oficial."
 
@@ -280,6 +286,9 @@ msgstr "Archivos del mensaje"
 
 msgid "Filter the channels"
 msgstr "Filtrar los canales"
+
+msgid "Filters"
+msgstr "Filtros"
 
 msgid "For 1 hour"
 msgstr "Durante 1 hora"
@@ -559,6 +568,9 @@ msgstr "No hay canales aquí."
 msgid "No messages yet. Write the first one below."
 msgstr "Aún no hay mensajes. Escribe el primero abajo."
 
+msgid "Nobody called {name} was found."
+msgstr "No se encontró a nadie llamado {name}."
+
 msgid "Nobody mentioned you in the last 7 days."
 msgstr "Nadie te mencionó en los últimos 7 días."
 
@@ -576,6 +588,9 @@ msgstr "No hay nada fijado aquí."
 
 msgid "Nothing matches."
 msgstr "No hay resultados."
+
+msgid "Nothing was found."
+msgstr "No se encontró nada."
 
 msgid "Notifications"
 msgstr "Notificaciones"
@@ -705,6 +720,15 @@ msgstr "Regla: {rule}"
 
 msgid "SMS"
 msgstr "SMS"
+
+msgid "Search"
+msgstr "Búsqueda"
+
+msgid "Search messages"
+msgstr "Buscar mensajes"
+
+msgid "Searching…"
+msgstr "Buscando…"
 
 msgid "Security keys aren't supported. Use another two-factor method."
 msgstr "Las llaves de seguridad no son compatibles. Usa otro método de verificación en dos pasos."
@@ -849,6 +873,9 @@ msgstr "El llavero del sistema no está disponible."
 
 msgid "Theme"
 msgstr "Tema"
+
+msgid "There is no channel {name} here."
+msgstr "No hay ningún canal {name} aquí."
 
 msgid "This account is disabled or scheduled for deletion."
 msgstr "Esta cuenta está desactivada o programada para eliminarse."
@@ -1051,6 +1078,9 @@ msgstr "volver"
 msgid "back to the list"
 msgstr "volver a la lista"
 
+msgid "best match first"
+msgstr "mejores primero"
+
 msgid "browse channels"
 msgstr "ver los canales"
 
@@ -1069,6 +1099,9 @@ msgstr "cancelar, tu borrador vuelve"
 msgid "change"
 msgstr "cambiar"
 
+msgid "change the search"
+msgstr "cambiar la búsqueda"
+
 msgid "channels"
 msgstr "canales"
 
@@ -1083,6 +1116,9 @@ msgstr "cerrar"
 
 msgid "commands"
 msgstr "comandos"
+
+msgid "complete"
+msgstr "completar"
 
 msgid "deleted emoji"
 msgstr "emoji eliminado"
@@ -1132,6 +1168,9 @@ msgstr "ir al mensaje"
 msgid "h j k l and the arrow keys move everywhere."
 msgstr "h j k l y las flechas mueven en todas partes."
 
+msgid "has: takes one of {list}."
+msgstr "has: acepta uno de estos: {list}."
+
 msgid "help"
 msgstr "ayuda"
 
@@ -1164,6 +1203,9 @@ msgid "in {n} year"
 msgid_plural "in {n} years"
 msgstr[0] "dentro de {n} año"
 msgstr[1] "dentro de {n} años"
+
+msgid "in {place}"
+msgstr "en {place}"
 
 msgid "insert"
 msgstr "insertar"
@@ -1201,6 +1243,9 @@ msgstr "mensajes nuevos"
 msgid "newer messages"
 msgstr "mensajes más nuevos"
 
+msgid "newest first"
+msgstr "más nuevos primero"
+
 msgid "next"
 msgstr "siguiente"
 
@@ -1222,6 +1267,9 @@ msgstr "no"
 msgid "offline"
 msgstr "sin conexión"
 
+msgid "oldest first"
+msgstr "más antiguos primero"
+
 msgid "on"
 msgstr "sí"
 
@@ -1230,6 +1278,9 @@ msgstr "en línea"
 
 msgid "open"
 msgstr "abrir"
+
+msgid "order"
+msgstr "orden"
 
 msgid "people"
 msgstr "personas"
@@ -1268,6 +1319,9 @@ msgstr "se guardan al cambiarlos"
 
 msgid "scroll"
 msgstr "desplazar"
+
+msgid "search"
+msgstr "buscar"
 
 msgid "see every key"
 msgstr "ver todas las teclas"
@@ -1343,6 +1397,9 @@ msgstr "usar el correo"
 
 msgid "verify"
 msgstr "verificar"
+
+msgid "words, or filters such as from:"
+msgstr "palabras, o filtros como from:"
 
 msgid "write"
 msgstr "escribir"
@@ -1533,6 +1590,11 @@ msgid_plural "{n} people"
 msgstr[0] "{n} persona"
 msgstr[1] "{n} personas"
 
+msgid "{n} result"
+msgid_plural "{n} results"
+msgstr[0] "{n} resultado"
+msgstr[1] "{n} resultados"
+
 msgid "{n} second ago"
 msgid_plural "{n} seconds ago"
 msgstr[0] "hace {n} segundo"
@@ -1550,3 +1612,6 @@ msgstr[1] "hace {n} años"
 
 msgid "{retry} tries again, {discard} discards it."
 msgstr "{retry} reintenta, {discard} lo descarta."
+
+msgid "{value} is not a day such as 2026-12-24."
+msgstr "{value} no es un día como 2026-12-24."

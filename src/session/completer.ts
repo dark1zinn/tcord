@@ -70,6 +70,14 @@ export class Completer {
     return { sign, start, word };
   }
 
+  /** People whose name begins like that, also those only Discord knows. */
+  people(word: string): Mentionable[] {
+    const { engine, view } = this.#options;
+    if (!view.channel) return [];
+    if (view.channel.guildId !== null) this.#ask(view.channel.id, word);
+    return engine.mentionables(view.channel.id, word).filter(({ kind }) => kind === "user");
+  }
+
   /** What fits, the best first. Empty while there is nothing to complete. */
   candidates(): Candidate[] {
     const { engine, view } = this.#options;

@@ -7,6 +7,7 @@ import type { Emoji } from "./generated/Emoji.ts";
 import type { EmojiGroup } from "./generated/EmojiGroup.ts";
 import type { ErrorCode } from "./generated/ErrorCode.ts";
 import type { ErrorReport } from "./generated/ErrorReport.ts";
+import type { FoundView } from "./generated/FoundView.ts";
 import type { GuildItem } from "./generated/GuildItem.ts";
 import type { HistoryView } from "./generated/HistoryView.ts";
 import type { ImageRequest } from "./generated/ImageRequest.ts";
@@ -14,6 +15,7 @@ import type { Mentionable } from "./generated/Mentionable.ts";
 import type { MfaMethod } from "./generated/MfaMethod.ts";
 import type { OutgoingFile } from "./generated/OutgoingFile.ts";
 import type { PinsView } from "./generated/PinsView.ts";
+import type { SearchRequest } from "./generated/SearchRequest.ts";
 import type { ThreadsLoaded } from "./generated/ThreadsLoaded.ts";
 import type { TypingUser } from "./generated/TypingUser.ts";
 import type { Unsent } from "./generated/Unsent.ts";
@@ -109,6 +111,13 @@ export interface EnginePort {
   open(channelId: string | null): void;
   /** Fetch a page of a channel's messages, the newest one unless told otherwise. */
   loadHistory(channelId: string, page?: HistoryPage): Promise<void>;
+  /**
+   * Search through Discord, or with `more` fetch the next page of the last search. Rejects with
+   * `notIndexed` while Discord prepares that.
+   */
+  search(request: SearchRequest, more?: boolean): Promise<void>;
+  /** What the last search found. */
+  found(): FoundView;
   /** The pinned messages of a channel, as far as they were fetched. */
   pins(channelId: string): PinsView;
   /** Fetch the pinned messages, or with `older` the ones after those already here. */

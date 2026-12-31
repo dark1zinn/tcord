@@ -1,7 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use serde_json::{Value, json};
-use tcord_engine::{EngineError, MessageReference, Session, SessionConfig};
+use tcord_engine::{
+    EngineError, MessageReference, SearchOrder, SearchRequest, Session, SessionConfig,
+};
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -268,4 +270,57 @@ async fn reactions_are_written_into_the_address() {
     let base = "/channels/10/messages/9/reactions";
     assert_eq!(asked[0], format!("PUT {base}/%F0%9F%91%8D/@me"));
     assert_eq!(asked[1], format!("DELETE {base}/party_cat%3A77/0/@me"));
+}
+
+#[tokio::test]
+async fn a_search_sends_every_filter_and_reads_nested_results() {
+    let (server, session) = session().await;
+    Mock::given(method("GET"))
+        .and(path("/guilds/100/messages/search"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "total_results": 51,
+            "messages": [[message("one")], [], [{"broken": true}]],
+            "threads": [{"id": "300", "type": 11, "parent_id": "10", "name": "old"}],
+        })))
+        .mount(&server)
+        .await;
+    let request = SearchRequest {
+        guild_id: Some("100".into()),
+        content: "a b".into(),
+        author_ids: vec!["1".into(), "2".into()],
+        has: vec!["link".into()],
+        max_id: Some("99".into()),
+        order: SearchOrder::Oldest,
+        ..SearchRequest::default()
+    };
+    let page = session.search(&request, 25).await.unwrap();
+    assert_eq!((page.total, page.messages.len()), (51, 1));
+    assert_eq!(page.threads[0].guild_id.as_deref(), Some("100"));
+
+    let requests = server.received_requests().await.unwrap();
+    let sent = requests.last().unwrap().url.query().unwrap();
+    assert_eq!(
+        sent,
+        "sort_by=timestamp&sort_order=asc&limit=25&include_nsfw=true&offset=25&content=a+b\
+         &author_id=1&author_id=2&has=link&max_id=99"
+    );
+}
+
+#[tokio::test]
+async fn a_search_that_is_not_ready_says_how_long_to_wait() {
+    let (server, session) = session().await;
+    Mock::given(method("GET"))
+        .and(path("/channels/20/messages/search"))
+        .respond_with(ResponseTemplate::new(202).set_body_json(
+            json!({"message": "Index not yet available", "code": 110_000, "retry_after": 2}),
+        ))
+        .mount(&server)
+        .await;
+    let request = SearchRequest {
+        channel_id: Some("20".into()),
+        content: "x".into(),
+        ..SearchRequest::default()
+    };
+    let error = session.search(&request, 0).await.err().unwrap();
+    assert_eq!(error, EngineError::NotIndexed { retry_after: 2.0 });
 }

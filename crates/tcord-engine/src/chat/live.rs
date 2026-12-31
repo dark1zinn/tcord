@@ -19,7 +19,9 @@ use crate::gateway::outbox::{Next, Outbox};
 use crate::gateway::{ConnectionStatus, GatewayEvent};
 use crate::limits::server_seconds;
 use crate::model::{Attachment, Emoji, Message, MessageReference, Timestamp};
-use crate::rest::{OutgoingFile, UploadedFile, generate_nonce, size_of, validate_message};
+use crate::rest::{
+    OutgoingFile, SearchRequest, UploadedFile, generate_nonce, size_of, validate_message,
+};
 use crate::session::Session;
 
 /// Changes kept for an interface that does not read them; then one [`Change::Reset`] replaces
@@ -346,7 +348,7 @@ impl Chat {
             .await?;
         let full = messages.len() == HISTORY_PAGE as usize;
         let people = people_in(messages.iter());
-        self.update_with_people(channel_id, people, |store| {
+        self.update_with_people(self.guild_of(channel_id), people, |store| {
             let continues = matches!(page, HistoryPage::Older | HistoryPage::Newer);
             if continues && store.part(channel_id) != part {
                 return Vec::new(); // the user jumped somewhere else meanwhile
@@ -356,20 +358,22 @@ impl Chat {
         Ok(())
     }
 
+    fn guild_of(&self, channel_id: &str) -> Option<String> {
+        self.read(|store| store.channel(channel_id))
+            .and_then(|item| item.channel.guild_id)
+    }
+
     /// Change the model with messages from a request. They carry no nicknames or roles, so ask the
     /// gateway for those of `people`.
     fn update_with_people(
         &self,
-        channel_id: &str,
+        guild_id: Option<String>,
         people: Vec<String>,
         change: impl FnOnce(&mut ChatStore) -> Vec<Change>,
     ) {
         let mut request = None;
         self.shared.update(|store| {
             let changes = change(store);
-            let guild_id = store
-                .channel(channel_id)
-                .and_then(|item| item.channel.guild_id);
             request = guild_id.map(|guild_id| {
                 let missing = store.missing_members(&guild_id, people.iter().map(String::as_str));
                 (guild_id, missing)
@@ -549,6 +553,22 @@ impl Chat {
     }
 
     /// Everything up to `message_id` was seen. Tells Discord only when that is news.
+    /// Search through Discord, or with `more` fetch the next page of the last search. Fails with
+    /// [`EngineError::NotIndexed`] while Discord prepares the search.
+    pub async fn search(&self, request: &SearchRequest, more: bool) -> Result<()> {
+        let (number, offset) = if more {
+            self.read(ChatStore::next_found)
+        } else {
+            (self.shared.store().begin_search(), 0)
+        };
+        let page = self.session().search(request, offset).await?;
+        let people = people_in(page.messages.iter());
+        self.update_with_people(request.guild_id.clone(), people, |store| {
+            store.set_found(number, page)
+        });
+        Ok(())
+    }
+
     /// Fetch the pinned messages of a channel, or with `older` the ones after those known.
     pub async fn load_pins(&self, channel_id: &str, older: bool) -> Result<()> {
         let before = self
@@ -556,7 +576,7 @@ impl Chat {
             .filter(|_| older);
         let (page, has_more) = self.session().fetch_pins(channel_id, before).await?;
         let people = people_in(page.iter().map(|(_, message)| message));
-        self.update_with_people(channel_id, people, |store| {
+        self.update_with_people(self.guild_of(channel_id), people, |store| {
             store.set_pins(channel_id, page, before.is_some(), has_more)
         });
         Ok(())

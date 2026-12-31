@@ -36,6 +36,8 @@ const message = (id: string, channel_id: string, author: object, content: string
   timestamp: "2026-01-01T00:00:00+00:00",
 });
 
+type User = typeof FRIEND;
+
 /** People asked for through the gateway: by id, or by the start of a name. */
 interface MembersWanted {
   user_ids?: string[];
@@ -52,6 +54,8 @@ export class FakeDiscord implements World {
   ]);
   readonly #settings = new Map<string, { own: object; channels: Record<string, object> }>();
   readonly requests: string[] = [];
+  /** Searches that come before the index is ready. */
+  notIndexed = 0;
   /** Files in the storage, by the name Discord gave them. */
   readonly stored = new Map<string, string>();
   #holdUploads = false;
@@ -243,6 +247,7 @@ export class FakeDiscord implements World {
     if (/^\/users\/@me\/guilds\/[^/]+\/settings$/.test(pathname)) {
       return Response.json(this.#changeSettings(pathname.split("/")[4] ?? "", body));
     }
+    if (pathname.endsWith("/messages/search")) return this.#search(pathname, url.searchParams);
     const [, , channelId = "", kind, id] = pathname.split("/");
     const messages = this.#messages.get(channelId);
     if (!pathname.startsWith("/channels/") || !messages) {
@@ -316,6 +321,27 @@ export class FakeDiscord implements World {
     };
     this.#dispatch("USER_GUILD_SETTINGS_UPDATE", answer);
     return answer;
+  }
+
+  #search(pathname: string, query: URLSearchParams): Response {
+    if (this.notIndexed > 0) {
+      this.notIndexed -= 1;
+      const early = { message: "Index not yet available", code: 110_000, retry_after: 0 };
+      return Response.json(early, { status: 202 });
+    }
+    const [, place, id = ""] = pathname.split("/");
+    const authors = query.getAll("author_id");
+    const found = [...this.#messages]
+      .filter(([channelId]) => (place === "guilds" ? channelId !== DIRECT : channelId === id))
+      .flatMap(([, messages]) => messages)
+      .filter(({ content }) => content.includes(query.get("content") ?? ""))
+      .filter(({ author }) => authors.length === 0 || authors.includes((author as User).id))
+      .toReversed();
+    const offset = Number(query.get("offset") ?? 0);
+    return Response.json({
+      total_results: found.length,
+      messages: found.slice(offset, offset + 25).map((message) => [message]),
+    });
   }
 
   /** Newest first, like Discord. */

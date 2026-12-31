@@ -17,6 +17,7 @@ import { decode, encode } from "./marks.ts";
 import { Memory, sameEmoji } from "./memory.ts";
 import { isOffline, Outbox, type ResendPolicy } from "./outbox.ts";
 import { inOrder, Places } from "./places.ts";
+import { Search } from "./search.ts";
 import { View } from "./view.ts";
 
 export interface SessionOptions {
@@ -74,6 +75,7 @@ export class Session {
   readonly completer: Completer;
   readonly attachments: Attachments;
   readonly outbox: Outbox;
+  readonly search: Search;
   /** Messages on their way. */
   readonly #sending = new Set<Promise<void>>();
   /** What Discord did not get, by channel, as known last: the engine forgets it with the session. */
@@ -147,6 +149,12 @@ export class Session {
       notify,
       changed,
     });
+    this.search = new Search({
+      engine,
+      view: this.view,
+      me: () => this.connection.auth.user?.id ?? null,
+      changed,
+    });
     this.#alerts = new Alerts((alerts) => {
       const unseen = alerts.filter(({ channel }) => !this.#isWatched(channel.id));
       if (unseen.length > 0) options.alert(unseen);
@@ -165,6 +173,7 @@ export class Session {
   async close(): Promise<void> {
     clearTimeout(this.#readTimer);
     this.completer.forget();
+    this.search.stop();
     this.#alerts.clear();
     this.outbox.clear();
     if (this.#sending.size > 0) {
@@ -222,12 +231,17 @@ export class Session {
         this.#unsent = [];
         this.#isLeaving = false;
         this.outbox.clear();
+        this.search.clear();
         this.view.clear();
         this.#places.clear();
         this.#loads.clear();
         this.#alerts.clear();
         this.#lists.clear();
         this.#reopened = false;
+        break;
+      case "found":
+      case "members":
+        this.search.refresh();
         break;
       case "unread":
         this.#watchNews();
