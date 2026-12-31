@@ -425,6 +425,34 @@ impl Engine {
         .await
     }
 
+    /// Replace the user's votes in a poll; none takes them back.
+    #[napi]
+    pub async fn vote(
+        &self,
+        channel_id: String,
+        message_id: String,
+        answers: Vec<u32>,
+    ) -> napi::Result<()> {
+        self.run(self.chat.vote(&channel_id, &message_id, answers))
+            .await
+    }
+
+    /// Use a button of an app, or choose `values` in a menu.
+    #[napi]
+    pub async fn interact(
+        &self,
+        channel_id: String,
+        message_id: String,
+        custom_id: String,
+        values: Vec<String>,
+    ) -> napi::Result<()> {
+        self.run(
+            self.chat
+                .interact(&channel_id, &message_id, &custom_id, values),
+        )
+        .await
+    }
+
     /// Pin a message (`pinned`), or take it off.
     #[napi]
     pub async fn pin(

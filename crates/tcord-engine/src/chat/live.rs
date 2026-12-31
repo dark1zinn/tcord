@@ -1,10 +1,12 @@
 //! Connects the model to Discord: feeds it gateway events and performs the user's actions.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
@@ -17,7 +19,7 @@ use super::view::{ProfileView, SendState, Unsent};
 use crate::auth::AuthKind;
 use crate::error::{EngineError, Result};
 use crate::gateway::outbox::{Next, Outbox};
-use crate::gateway::{ConnectionStatus, GatewayEvent, MemberWatch};
+use crate::gateway::{AppAnswer, ConnectionStatus, GatewayEvent, MemberWatch};
 use crate::limits::server_seconds;
 use crate::model::{Attachment, Emoji, Message, MessageReference, Timestamp};
 use crate::rest::{
@@ -33,6 +35,8 @@ const CHANGE_BATCH: usize = 256;
 /// How often the progress of an upload is shown.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const MENTIONS_PAGE: u32 = 25;
+/// An app has to answer in three seconds, or Discord says that it failed.
+const APP_ANSWERS_IN: Duration = Duration::from_secs(8);
 /// How often to look for mutes that ended. No timer for each: they stand still while the computer
 /// sleeps.
 const MUTES_EVERY: Duration = Duration::from_secs(30);
@@ -52,6 +56,8 @@ struct Shared {
     store: Mutex<ChatStore>,
     changes: Outbox<Change>,
     files: WaitingFiles,
+    /// Who waits for the answer of an app, by nonce.
+    asked: Mutex<HashMap<String, oneshot::Sender<AppAnswer>>>,
     /// The user wants a copy of the messages.
     keeps: AtomicBool,
     /// Version of the last login state handed over.
@@ -68,6 +74,10 @@ pub struct Chat {
 impl Shared {
     fn store(&self) -> MutexGuard<'_, ChatStore> {
         self.store.lock().expect("chat model poisoned")
+    }
+
+    fn asked(&self) -> MutexGuard<'_, HashMap<String, oneshot::Sender<AppAnswer>>> {
+        self.asked.lock().expect("asked apps poisoned")
     }
 
     /// Change the model and tell the interface. Changes are queued under the lock, so they
@@ -101,6 +111,11 @@ impl Shared {
             };
             tokio::select! {
                 event = self.session.next_event() => match event {
+                    Some(GatewayEvent::Interaction { nonce, answer }) => {
+                        if let Some(waiting) = self.asked().remove(&nonce) {
+                            let _ = waiting.send(answer);
+                        }
+                    }
                     Some(event) => self.update(|store| store.apply(event, Instant::now())),
                     None => break,
                 },
@@ -204,6 +219,7 @@ impl Chat {
                 store: Mutex::new(ChatStore::default()),
                 changes: Outbox::new(CHANGE_BUFFER),
                 files: WaitingFiles::default(),
+                asked: Mutex::default(),
                 keeps: AtomicBool::new(false),
             }),
             pump: Mutex::new(None),
@@ -339,6 +355,64 @@ impl Chat {
         {
             self.session().search_members(guild_id, query.to_owned());
         }
+    }
+
+    /// Use a button of an app, or choose `values` in a menu. Returns when the app did its part.
+    pub async fn interact(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        custom_id: &str,
+        values: Vec<String>,
+    ) -> Result<()> {
+        let interaction =
+            self.read(|store| store.interaction(channel_id, message_id, custom_id, values))?;
+        let (sender, answer) = oneshot::channel();
+        let nonce = interaction.nonce.clone();
+        self.shared.asked().insert(nonce.clone(), sender);
+        let answered = async {
+            self.session().interact(&interaction).await?;
+            match tokio::time::timeout(APP_ANSWERS_IN, answer).await {
+                Ok(Ok(AppAnswer::Failed)) => Err(EngineError::AppFailed),
+                Ok(Ok(AppAnswer::Form)) => Err(EngineError::NeedsForm),
+                // Discord took it. If its word about the app got lost, that is no failure.
+                _ => Ok(()),
+            }
+        };
+        let answered = self.session().until_closed(answered).await;
+        self.shared.asked().remove(&nonce);
+        answered
+    }
+
+    /// Replace the user's votes in a poll; none takes them back.
+    pub async fn vote(&self, channel_id: &str, message_id: &str, answers: Vec<u32>) -> Result<()> {
+        let (me, before) = self.read(|store| {
+            let me = store.me().map(|me| me.id.clone());
+            (me, store.votes(channel_id, message_id))
+        });
+        let user_id = me.ok_or(EngineError::Unauthorized)?;
+        let before = before.ok_or(EngineError::NotFound)?;
+        let change = |from: &[u32], to: &[u32]| {
+            let vote = |answer_id: u32, added| GatewayEvent::PollVote {
+                channel_id: channel_id.to_owned(),
+                message_id: message_id.to_owned(),
+                user_id: user_id.clone(),
+                answer_id,
+                added,
+            };
+            let gone = from.iter().filter(|id| !to.contains(id));
+            let new = to.iter().filter(|id| !from.contains(id));
+            let all = gone
+                .map(|id| vote(*id, false))
+                .chain(new.map(|id| vote(*id, true)));
+            all.for_each(|event| self.apply(event));
+        };
+        change(&before, &answers);
+        let answered = self.session().vote(channel_id, message_id, &answers).await;
+        if answered.is_err() {
+            change(&answers, &before);
+        }
+        answered
     }
 
     /// Say which channels are on screen. The live events of their servers are asked for.
@@ -510,6 +584,7 @@ impl Chat {
                 subscription: None,
                 product_name: None,
                 application_name: None,
+                application_id: None,
                 thread: None,
                 nonce: Some(nonce.clone()),
                 pinned: false,

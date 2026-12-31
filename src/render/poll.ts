@@ -53,10 +53,18 @@ export function pollRows(poll: Poll, page: Page): Row[] {
   const total = answers.reduce((sum, { votes }) => sum + votes, 0);
   const most = Math.max(...answers.map(({ votes }) => votes));
   const over = isOver(poll, now);
-  const names = answers.map(({ text, emoji, voted, votes }): Span[] => {
-    const style = { bold: voted || (over && counted && votes === most && votes > 0) };
+  const names = answers.map(({ id, text, emoji, voted, votes }): Span[] => {
+    const target = over ? undefined : ({ kind: "vote", answerId: id } as const);
+    const style = {
+      bold: voted || (over && counted && votes === most && votes > 0),
+      ...(target && { target }),
+    };
     return [
-      { text: `${voted ? glyphs.unread : glyphs.offline} `, fg: voted ? "accent" : "muted" },
+      {
+        text: `${voted ? glyphs.unread : glyphs.offline} `,
+        fg: voted ? "accent" : "muted",
+        ...(target && { target }),
+      },
       ...(emoji ? [emojiSpan(emoji, page), { text: " " }] : []),
       { ...style, text },
     ];

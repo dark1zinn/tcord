@@ -134,6 +134,9 @@ msgstr ""
 msgid "Bell"
 msgstr ""
 
+msgid "Buttons and menus"
+msgstr ""
+
 msgid "Can't reach Discord"
 msgstr ""
 
@@ -148,6 +151,16 @@ msgstr ""
 
 msgid "Check your phone — logging in as {username}"
 msgstr ""
+
+msgid "Choose at least {n}."
+msgid_plural "Choose at least {n}."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Choose at most {n}."
+msgid_plural "Choose at most {n}."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Choose…"
 msgstr ""
@@ -419,6 +432,9 @@ msgstr ""
 msgid "It has no links or files."
 msgstr ""
 
+msgid "It has no poll, buttons or menus."
+msgstr ""
+
 msgid "It has no text."
 msgstr ""
 
@@ -429,6 +445,9 @@ msgid "It is being sent."
 msgstr ""
 
 msgid "It is not a reply."
+msgstr ""
+
+msgid "It only works in the original message."
 msgstr ""
 
 msgid "It reached level {level}."
@@ -862,6 +881,9 @@ msgstr ""
 msgid "Standard"
 msgstr ""
 
+msgid "Still waiting for the app…"
+msgstr ""
+
 msgid "Stop sending"
 msgstr ""
 
@@ -872,9 +894,6 @@ msgid "Tcord can't read the clipboard."
 msgstr ""
 
 msgid "Tcord can't run slash commands. Everybody will see this as plain text."
-msgstr ""
-
-msgid "Tcord cannot do that yet."
 msgstr ""
 
 msgid "Tcord is an unofficial client. It signs in with your normal Discord account and identifies itself to Discord as the web client. Discord does not authorise this. Accounts have been limited or suspended while using similar clients, and this could happen to yours, including permanently. Do not use an account you cannot afford to lose. Tcord never acts on its own: every message, reaction or upload is something you did."
@@ -895,7 +914,16 @@ msgstr ""
 msgid "The QR code expired."
 msgstr ""
 
+msgid "The app asks for a form. Tcord can't show those yet."
+msgstr ""
+
+msgid "The app did not respond."
+msgstr ""
+
 msgid "The app is working on an answer…"
+msgstr ""
+
+msgid "The app turned it off."
 msgstr ""
 
 msgid "The channel you were in is no longer available."
@@ -1042,7 +1070,13 @@ msgstr ""
 msgid "Vote"
 msgstr ""
 
+msgid "Vote, or use the buttons of an app"
+msgstr ""
+
 msgid "Wait for me"
+msgstr ""
+
+msgid "Waiting for the app…"
 msgstr ""
 
 msgid "Waiting for the connection. It is sent by itself until {time}."
@@ -1315,6 +1349,9 @@ msgstr ""
 msgid "mention"
 msgstr ""
 
+msgid "menu"
+msgstr ""
+
 msgid "message"
 msgstr ""
 
@@ -1500,10 +1537,16 @@ msgstr ""
 msgid "verify"
 msgstr ""
 
+msgid "vote"
+msgstr ""
+
 msgid "words, or filters such as from:"
 msgstr ""
 
 msgid "write"
+msgstr ""
+
+msgid "your vote"
 msgstr ""
 
 msgid "yours, takes it back"

@@ -70,6 +70,8 @@ its text and files, and `R` tries again.
 - The right button opens the menu of a message, a channel or a server.
 - A click opens links, pictures, threads, spoilers and answered messages, adds or takes back a
   reaction, and puts the cursor into the text you write. The keys in the last line can be clicked too.
+- A click on a name shows who that is. One on the answer of a poll asks before it votes; one on a
+  button of an app uses it right away.
 - A link shows its address in the last line before you click it.
 - Drag the line beside the channel list to change its width. The wheel scrolls.
 
@@ -155,6 +157,7 @@ preset = "vim"
 | `channels.filter` | Filter the channels | channel list | `/` | same | same |
 | `message.reply` | Reply | messages | `r` | same | same |
 | `message.profile` | Profile of the author | messages | `v` | same | same |
+| `message.use` | Vote, or use the buttons of an app | messages | `x` | same | same |
 | `message.pin` | Pin the message, or unpin it | messages | `P` | same | same |
 | `message.react` | Add a reaction | messages | `+` | same | same |
 | `message.thread` | Open the thread | messages | `t` | same | same |

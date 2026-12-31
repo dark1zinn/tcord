@@ -174,7 +174,7 @@ describe("reading keys", () => {
     expect(reader.read("j", "messages")).toBe("cursor.down");
     expect(reader.pending).toEqual([]);
     reader.read("g", "messages");
-    expect(reader.read("x", "messages")).toBeNull();
+    expect(reader.read("b", "messages")).toBeNull();
     reader.read("g", "messages");
     // Escape only gives up the sequence.
     expect(reader.read("escape", "messages")).toBe("more");

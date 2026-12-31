@@ -38,6 +38,13 @@ export interface NativeEngine {
   keepMessages(keep: boolean): void;
   memberList(channelId: string, start: number, count: number): Json;
   watchMembers(channelId: string | null, first: number, last: number): void;
+  vote(channelId: string, messageId: string, answers: readonly number[]): Promise<void>;
+  interact(
+    channelId: string,
+    messageId: string,
+    customId: string,
+    values: readonly string[],
+  ): Promise<void>;
   presence(userId: string): Json;
   person(userId: string, guildId: string | null): Json;
   loadProfile(userId: string, guildId: string | null): Promise<Json>;

@@ -57,6 +57,10 @@ impl Poll {
             .iter_mut()
             .find(|answer| answer.id == answer_id)
         {
+            // Discord repeats what the user did here.
+            if own && answer.voted == added {
+                return;
+            }
             answer.votes = if added {
                 answer.votes.saturating_add(1)
             } else {

@@ -653,6 +653,77 @@ test("Rust fetches a profile and whether they are there", async () => {
   }
 });
 
+test("Rust uses the buttons of apps and votes", async () => {
+  const discord = new FakeDiscord();
+  const { apiBase, gatewayUrl } = discord;
+  const engine = openEngine({ apiBase, gatewayUrl, memoryStore: true });
+  const newest = () => engine.history(GENERAL).messages.at(-1);
+  const answers = () => newest()?.poll?.answers.map(({ voted, votes }) => [voted, votes]);
+  try {
+    await engine.loginPassword(LOGIN.login, LOGIN.password);
+    await engine.connect();
+    await engine.loadHistory(GENERAL);
+    const options = [{ label: "Ant", value: "a\u0007nt" }];
+    const components = [
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 1, label: "Go", custom_id: "g\u0007o" },
+          { type: 2, style: 1, label: "Fail", custom_id: "fail" },
+          { type: 2, style: 1, label: "Form", custom_id: "form" },
+          { type: 2, style: 1, label: "Off", custom_id: "off", disabled: true },
+        ],
+      },
+      { type: 1, components: [{ type: 3, custom_id: "pick", options, max_values: 2 }] },
+    ];
+    discord.post(GENERAL, { id: "3000", application_id: "42", components, flags: 64 });
+    while (newest()?.id !== "3000") await Bun.sleep(5);
+    // The interface knows the ids without control characters; the app gets its own.
+    await engine.interact(GENERAL, "3000", "go", []);
+    await engine.interact(GENERAL, "3000", "pick", ["ant"]);
+    const place = { application_id: "42", guild_id: GUILD.id, channel_id: GENERAL };
+    expect(discord.interactions).toMatchObject([
+      { ...place, type: 3, message_flags: 64, data: { component_type: 2, custom_id: "g\u0007o" } },
+      { ...place, data: { component_type: 3, custom_id: "pick", values: ["a\u0007nt"] } },
+    ]);
+    const failing = (id: string) =>
+      engine.interact(GENERAL, "3000", id, []).then(
+        () => null,
+        (error: { code: string }) => error.code,
+      );
+    expect(await failing("fail")).toBe("appFailed");
+    expect(await failing("form")).toBe("needsForm");
+    expect(await failing("off")).toBe("notFound");
+
+    const poll = {
+      question: { text: "Best bug?" },
+      answers: [1, 2, 9].map((answer_id) => ({ answer_id, poll_media: { text: "x" } })),
+      expiry: "2999-01-01T00:00:00+00:00",
+      allow_multiselect: true,
+      results: { answer_counts: [{ id: 1, count: 4, me_voted: true }] },
+    };
+    discord.post(GENERAL, { id: "3001", poll });
+    while (newest()?.id !== "3001") await Bun.sleep(5);
+    await engine.vote(GENERAL, "3001", [2]);
+    expect(discord.votes).toEqual([[2]]);
+    expect(answers()).toEqual([
+      [false, 3],
+      [true, 1],
+      [false, 0],
+    ]);
+    // What Discord refuses is taken back.
+    await engine.vote(GENERAL, "3001", [9]).catch(() => {});
+    expect(answers()).toEqual([
+      [false, 3],
+      [true, 1],
+      [false, 0],
+    ]);
+  } finally {
+    engine.close();
+    await discord.stop();
+  }
+});
+
 test("Rust answers from the copy of messages when Discord does not", async () => {
   const discord = new FakeDiscord();
   const folder = await mkdtemp(join(tmpdir(), "tcord-copy-"));

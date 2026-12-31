@@ -61,6 +61,9 @@ export class FakeDiscord implements World {
   readonly requests: string[] = [];
   /** Searches that come before the index is ready. */
   notIndexed = 0;
+  readonly votes: number[][] = [];
+  /** What apps were told. */
+  readonly interactions: Record<string, unknown>[] = [];
   /** Files in the storage, by the name Discord gave them. */
   readonly stored = new Map<string, string>();
   #holdUploads = false;
@@ -274,6 +277,7 @@ export class FakeDiscord implements World {
       const mentions = [...this.#messages.values()].flat().filter((known) => known.mentions);
       return Response.json(this.#page(mentions, url.searchParams));
     }
+    if (pathname === "/interactions") return this.#interact(body);
     if (pathname.endsWith("/profile")) return this.#profile(pathname.split("/")[2] ?? "");
     if (pathname === "/read-states/ack-bulk") return new Response(null, { status: 204 });
     if (/^\/users\/@me\/guilds\/[^/]+\/settings$/.test(pathname)) {
@@ -284,6 +288,12 @@ export class FakeDiscord implements World {
     const messages = this.#messages.get(channelId);
     if (!pathname.startsWith("/channels/") || !messages) {
       return Response.json({ code: 10_003, message: "Unknown Channel" }, { status: 404 });
+    }
+    if (kind === "polls") {
+      const answers = (body as { answer_ids?: number[] }).answer_ids ?? [];
+      this.votes.push(answers);
+      if (answers.includes(9)) return Response.json({ code: 50_035 }, { status: 400 });
+      return new Response(null, { status: 204 });
     }
     if (pathname.includes("/messages/pins")) {
       const pinned = messages.find((known) => known.id === pathname.split("/")[5]);
@@ -353,6 +363,27 @@ export class FakeDiscord implements World {
     };
     this.#dispatch("USER_GUILD_SETTINGS_UPDATE", answer);
     return answer;
+  }
+
+  /** A message with everything Discord sends. */
+  post(channelId: string, raw: object): void {
+    const posted = { ...message("0", channelId, FRIEND, ""), ...raw };
+    this.#messages.get(channelId)?.push(posted);
+    this.#dispatch("MESSAGE_CREATE", posted);
+  }
+
+  /** The app does what its button is called after. */
+  #interact(body: Record<string, unknown>): Response {
+    this.interactions.push(body);
+    const { nonce, session_id: session, data } = body;
+    if (session !== "session") return Response.json({ code: 50_035 }, { status: 400 });
+    const events: Record<string, string> = {
+      fail: "INTERACTION_FAILURE",
+      form: "INTERACTION_MODAL_CREATE",
+    };
+    const { custom_id: id } = data as { custom_id: string };
+    this.#dispatch(events[id] ?? "INTERACTION_SUCCESS", { id: "1", nonce });
+    return new Response(null, { status: 204 });
   }
 
   #profile(userId: string): Response {

@@ -18,6 +18,11 @@ pub fn to_json<T: Serialize + ?Sized>(value: &T) -> Result<String> {
     String::from_utf8(json).map_err(|_| EngineError::Protocol("unwritable value".into()))
 }
 
+/// `text` the way [`to_json`] writes it.
+pub(super) fn plain(text: &str) -> String {
+    text.replace(is_unwanted, "")
+}
+
 /// The address when it is an http or https link, without anything a terminal could interpret.
 pub fn link(address: &str) -> Option<String> {
     let url = Url::parse(address).ok()?;
@@ -192,6 +197,7 @@ mod tests {
                 private_channels: vec![Channel::from_value(&private, None, &[]).unwrap()],
                 read_states: vec![],
                 users: vec![],
+                session_id: None,
                 presences: Vec::new(),
                 preferences: Preferences::default(),
             });
@@ -219,6 +225,7 @@ mod tests {
         let text = "Line\n\t\"quoted\" \\ / ünï 漢字 👩‍👩‍👧 שלום \u{200f}";
         let written: String = serde_json::from_str(&to_json(text).unwrap()).unwrap();
         assert_eq!(written, text);
+        assert_eq!(plain("a\r\nb\u{1b}[31m\u{9b}c\u{7f}"), "a\nb[31mc");
         assert_eq!(
             to_json("a\r\nb\u{1b}[31m\u{9b}c\u{7f}").unwrap(),
             r#""a\nb[31mc""#

@@ -6,7 +6,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use super::connection::{Outcome, Socket};
-use super::event::{ConnectionStatus, GatewayEvent, Preferences, ReadState, Ready};
+use super::event::{AppAnswer, ConnectionStatus, GatewayEvent, Preferences, ReadState, Ready};
 use super::supervisor::Runner;
 use crate::error::{EngineError, Result};
 use crate::limits::resume_allowed;
@@ -276,6 +276,17 @@ fn decode_one(kind: &str, data: &RawValue, me: Option<&str>) -> Option<Vec<Gatew
             }
         }
         "GUILD_MEMBER_LIST_UPDATE" => GatewayEvent::MemberList(Box::new(read(data)?)),
+        "INTERACTION_SUCCESS" | "INTERACTION_FAILURE" | "INTERACTION_MODAL_CREATE" => {
+            let answered: Answered = read(data)?;
+            GatewayEvent::Interaction {
+                nonce: answered.nonce?,
+                answer: match kind {
+                    "INTERACTION_SUCCESS" => AppAnswer::Done,
+                    "INTERACTION_FAILURE" => AppAnswer::Failed,
+                    _ => AppAnswer::Form,
+                },
+            }
+        }
         "PRESENCE_UPDATE" => GatewayEvent::Presences(vec![read(data)?]),
         "READY_SUPPLEMENTAL" => {
             let supplement: Supplement = read(data)?;
@@ -546,6 +557,12 @@ impl MergedPresences {
 }
 
 #[derive(Deserialize)]
+struct Answered {
+    #[serde(default, deserialize_with = "de::text")]
+    nonce: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct InChannel {
     #[serde(deserialize_with = "de::id")]
     channel_id: String,
@@ -672,6 +689,7 @@ impl RawReady {
             .map(|relationship| relationship.id)
             .collect();
         Ready {
+            session_id: self.session_id,
             presences,
             preferences: Preferences {
                 places: self.user_guild_settings,

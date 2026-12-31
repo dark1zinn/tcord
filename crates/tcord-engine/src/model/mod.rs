@@ -20,7 +20,7 @@ use serde_json::Value;
 use crate::error::{EngineError, Result};
 
 pub use channel::{Channel, ChannelKind, PermissionOverwrite, ThreadMetadata};
-pub use component::Component;
+pub use component::{Component, MenuKind, MenuOption};
 pub use emoji::{Emoji, GuildEmoji};
 pub(crate) use guild::RawGuild;
 pub use guild::{Guild, Role};

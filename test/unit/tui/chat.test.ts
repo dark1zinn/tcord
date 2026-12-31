@@ -680,7 +680,7 @@ describe("writing", () => {
 
   test("a letter outside of the box says once how to write", async () => {
     await using tcord = await inGeneral();
-    tcord.press("x");
+    tcord.press("b");
     expect(tcord.text).toContain("Press i to write a message.");
   });
 

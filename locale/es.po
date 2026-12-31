@@ -134,6 +134,9 @@ msgstr "Antes de iniciar sesión"
 msgid "Bell"
 msgstr "Campana"
 
+msgid "Buttons and menus"
+msgstr "Botones y menús"
+
 msgid "Can't reach Discord"
 msgstr "No se puede conectar con Discord"
 
@@ -148,6 +151,16 @@ msgstr "Canales"
 
 msgid "Check your phone — logging in as {username}"
 msgstr "Revisa tu teléfono — iniciando sesión como {username}"
+
+msgid "Choose at least {n}."
+msgid_plural "Choose at least {n}."
+msgstr[0] "Elige al menos {n}."
+msgstr[1] "Elige al menos {n}."
+
+msgid "Choose at most {n}."
+msgid_plural "Choose at most {n}."
+msgstr[0] "Elige como máximo {n}."
+msgstr[1] "Elige como máximo {n}."
 
 msgid "Choose…"
 msgstr "Elegir…"
@@ -419,6 +432,9 @@ msgstr "Ajustes no válidos restablecidos a los predeterminados: {keys}"
 msgid "It has no links or files."
 msgstr "No tiene enlaces ni archivos."
 
+msgid "It has no poll, buttons or menus."
+msgstr "No tiene encuesta, botones ni menús."
+
 msgid "It has no text."
 msgstr "No tiene texto."
 
@@ -430,6 +446,9 @@ msgstr "Se está enviando."
 
 msgid "It is not a reply."
 msgstr "No es una respuesta."
+
+msgid "It only works in the original message."
+msgstr "Solo funciona en el mensaje original."
 
 msgid "It reached level {level}."
 msgstr "Alcanzó el nivel {level}."
@@ -862,6 +881,9 @@ msgstr "Algo salió mal: {message}"
 msgid "Standard"
 msgstr "Estándar"
 
+msgid "Still waiting for the app…"
+msgstr "Todavía esperando a la aplicación…"
+
 msgid "Stop sending"
 msgstr "Detener el envío"
 
@@ -873,9 +895,6 @@ msgstr "Tcord no puede leer el portapapeles."
 
 msgid "Tcord can't run slash commands. Everybody will see this as plain text."
 msgstr "Tcord no puede ejecutar comandos de barra. Todos verán esto como texto normal."
-
-msgid "Tcord cannot do that yet."
-msgstr "Tcord aún no puede hacer eso."
 
 msgid "Tcord is an unofficial client. It signs in with your normal Discord account and identifies itself to Discord as the web client. Discord does not authorise this. Accounts have been limited or suspended while using similar clients, and this could happen to yours, including permanently. Do not use an account you cannot afford to lose. Tcord never acts on its own: every message, reaction or upload is something you did."
 msgstr "Tcord es un cliente no oficial. Inicia sesión con tu cuenta normal de Discord y se identifica ante Discord como el cliente web. Discord no lo autoriza. Se han limitado o suspendido cuentas al usar clientes parecidos, y podría pasarle a la tuya, incluso de forma permanente. No uses una cuenta que no puedas permitirte perder. Tcord nunca actúa por su cuenta: cada mensaje, reacción o archivo lo enviaste tú."
@@ -895,8 +914,17 @@ msgstr "Eso ya no existe."
 msgid "The QR code expired."
 msgstr "El código QR caducó."
 
+msgid "The app asks for a form. Tcord can't show those yet."
+msgstr "La aplicación pide un formulario. Tcord aún no puede mostrarlo."
+
+msgid "The app did not respond."
+msgstr "La aplicación no respondió."
+
 msgid "The app is working on an answer…"
 msgstr "La app está preparando una respuesta…"
+
+msgid "The app turned it off."
+msgstr "La aplicación lo desactivó."
 
 msgid "The channel you were in is no longer available."
 msgstr "El canal en el que estabas ya no está disponible."
@@ -1042,8 +1070,14 @@ msgstr "Mensaje de voz"
 msgid "Vote"
 msgstr "Votar"
 
+msgid "Vote, or use the buttons of an app"
+msgstr "Votar o usar los botones de una app"
+
 msgid "Wait for me"
 msgstr "Esperarme"
+
+msgid "Waiting for the app…"
+msgstr "Esperando a la aplicación…"
 
 msgid "Waiting for the connection. It is sent by itself until {time}."
 msgstr "Esperando la conexión. Se enviará solo hasta las {time}."
@@ -1315,6 +1349,9 @@ msgstr "marcar como leído"
 msgid "mention"
 msgstr "mencionar"
 
+msgid "menu"
+msgstr "menú"
+
 msgid "message"
 msgstr "mensaje"
 
@@ -1500,11 +1537,17 @@ msgstr "usar el correo"
 msgid "verify"
 msgstr "verificar"
 
+msgid "vote"
+msgstr "votar"
+
 msgid "words, or filters such as from:"
 msgstr "palabras, o filtros como from:"
 
 msgid "write"
 msgstr "escribir"
+
+msgid "your vote"
+msgstr "tu voto"
 
 msgid "yours, takes it back"
 msgstr "tuya, la quita"

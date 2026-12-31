@@ -249,6 +249,19 @@ class Client implements EnginePort {
     now(() => this.#native.watchMembers(channelId, first, last));
   }
 
+  vote(channelId: string, messageId: string, answers: readonly number[]): Promise<void> {
+    return later(() => this.#native.vote(channelId, messageId, answers));
+  }
+
+  interact(
+    channelId: string,
+    messageId: string,
+    customId: string,
+    values: readonly string[],
+  ): Promise<void> {
+    return later(() => this.#native.interact(channelId, messageId, customId, values));
+  }
+
   presence(userId: string): Presence {
     return this.#read(() => this.#native.presence(userId));
   }

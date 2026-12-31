@@ -50,7 +50,7 @@ Everything the Python version did, in one file, on the Rust engine.
 - [x] Profiles, with status and activity
 - [x] Member list beside the messages
 - [x] Threads beside the messages
-- [ ] Voting in polls, and the buttons of bots
+- [x] Voting in polls, and the buttons of bots
 
 ## Next
 

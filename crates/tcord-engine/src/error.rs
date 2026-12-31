@@ -23,6 +23,10 @@ pub enum ErrorCode {
     /// A file on this computer cannot be read or written.
     File,
     Cancelled,
+    /// An app did not do what a button or menu asks for.
+    AppFailed,
+    /// An app wants a form to be filled in, which cannot be shown.
+    NeedsForm,
     /// A bug in the engine.
     Internal,
 }
@@ -80,6 +84,10 @@ pub enum EngineError {
     File(String),
     #[error("the desktop refused: {0}")]
     Desktop(String),
+    #[error("the app did not respond")]
+    AppFailed,
+    #[error("the app asks for a form")]
+    NeedsForm,
     #[error("cancelled")]
     Cancelled,
 }
@@ -122,6 +130,8 @@ impl EngineError {
             Self::CredentialStore(_) => ErrorCode::CredentialStore,
             Self::Desktop(_) => ErrorCode::Desktop,
             Self::File(_) => ErrorCode::File,
+            Self::AppFailed => ErrorCode::AppFailed,
+            Self::NeedsForm => ErrorCode::NeedsForm,
             Self::Cancelled => ErrorCode::Cancelled,
         };
         report

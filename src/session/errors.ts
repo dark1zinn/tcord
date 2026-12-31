@@ -41,6 +41,10 @@ export function describeError(error: unknown): string | null {
       return t("The system keyring is unavailable.");
     case "notIndexed":
       return t("Discord is still preparing. Try later.");
+    case "appFailed":
+      return t("The app did not respond.");
+    case "needsForm":
+      return t("The app asks for a form. Tcord can't show those yet.");
     case "file":
       return t("A file can't be read. It may have been moved or deleted.");
     default:

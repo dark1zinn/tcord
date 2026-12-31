@@ -9,6 +9,7 @@ use jiff::SignedDuration;
 
 use super::attention::{Attention, Rules, end_mute};
 use super::changes::Change;
+use super::clean::plain;
 use super::history::{Entry, History, HistoryPage};
 use super::members::{MemberLists, list_id};
 use super::mentions::mentioned;
@@ -26,15 +27,20 @@ use super::view::{
     ProfileRole, ProfileView, Refusal, SendState, TypingUser,
 };
 use crate::copy::Note;
+use crate::error::{EngineError, Result};
 use crate::gateway::{ConnectionStatus, GatewayEvent, Ready};
 use crate::model::{
-    Channel, ChannelKind, Emoji, Guild, Level, ListRow, Member, MemberListUpdate, Message,
-    Presence, PresenceOf, Role, Status, Timestamp, User, react,
+    Channel, ChannelKind, Component, Emoji, Guild, Level, ListRow, Member, MemberListUpdate,
+    Message, Presence, PresenceOf, Role, Status, Timestamp, User, react,
 };
-use crate::rest::{About, MAX_OFFSET, Profile, RESULTS_PAGE, SearchPage};
+use crate::rest::{
+    About, Interaction, MAX_OFFSET, Profile, RESULTS_PAGE, SearchPage, generate_nonce,
+};
 
 /// Most people and roles offered at once.
 const MENTIONABLES: usize = 25;
+/// Discord's number for buttons among the components.
+const BUTTON: u32 = 2;
 /// Discord's number for the message "… left the group".
 const LEFT_GROUP: u8 = 2;
 /// Flag of messages sent with `@silent`.
@@ -91,6 +97,8 @@ struct ReadMark {
 pub struct ChatStore {
     limits: Limits,
     me: Option<User>,
+    /// Of the connection the model comes from.
+    session_id: Option<String>,
     /// Without channel lists; [`Self::channels`] is the live record.
     guilds: HashMap<String, Guild>,
     guild_order: Vec<String>,
@@ -149,6 +157,7 @@ impl ChatStore {
             .collect();
         self.users.insert(ready.user.id.clone(), ready.user.clone());
         self.me = Some(ready.user);
+        self.session_id = ready.session_id;
         self.attention = Attention::new(ready.preferences);
         self.put_presences(ready.presences);
         for guild in ready.guilds {
@@ -311,6 +320,70 @@ impl ChatStore {
             };
         }
         changed.then_some(Change::Presences).into_iter().collect()
+    }
+
+    /// What a button or menu in a message sends to its app. `custom_id` and `values` are written the
+    /// way the interface knows them.
+    pub(super) fn interaction(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        custom_id: &str,
+        values: Vec<String>,
+    ) -> Result<Interaction> {
+        let message = self
+            .message(channel_id, message_id)
+            .ok_or(EngineError::NotFound)?;
+        let mut used = None;
+        let mut visit = |component: &Component| match component {
+            Component::Button {
+                custom_id: Some(id),
+                disabled: false,
+                ..
+            } if plain(id) == custom_id => used = Some((BUTTON, id.clone(), None)),
+            Component::Menu {
+                custom_id: id,
+                kind,
+                options,
+                disabled: false,
+                ..
+            } if plain(id) == custom_id => {
+                let original = |value: String| {
+                    let option = options.iter().find(|option| plain(&option.value) == value);
+                    option.map_or(value, |option| option.value.clone())
+                };
+                let values = values.iter().cloned().map(original).collect();
+                used = Some((kind.number(), id.clone(), Some(values)));
+            }
+            _ => {}
+        };
+        for component in &message.components {
+            component.walk(&mut visit);
+        }
+        let (kind, custom_id, values) = used.ok_or(EngineError::NotFound)?;
+        Ok(Interaction {
+            // Without it, the app has the id of its account.
+            application_id: message
+                .application_id
+                .clone()
+                .unwrap_or_else(|| message.author.id.clone()),
+            guild_id: message.guild_id.clone(),
+            channel_id: channel_id.to_owned(),
+            message_id: message_id.to_owned(),
+            message_flags: message.flags.into(),
+            session_id: self.session_id.clone().ok_or(EngineError::Unauthorized)?,
+            kind,
+            custom_id,
+            values,
+            nonce: generate_nonce(),
+        })
+    }
+
+    /// The answers of a poll the user chose.
+    pub(super) fn votes(&self, channel_id: &str, message_id: &str) -> Option<Vec<u32>> {
+        let poll = self.message(channel_id, message_id)?.poll.as_ref()?;
+        let voted = poll.answers.iter().filter(|answer| answer.voted);
+        Some(voted.map(|answer| answer.id).collect())
     }
 
     /// Offline, as far as one knows, when Discord said nothing.
@@ -1793,6 +1866,8 @@ impl ChatStore {
             }
             GatewayEvent::Presences(presences) => self.put_presences(presences),
             GatewayEvent::MemberList(update) => self.change_member_list(*update),
+            // Whoever used the button waits for it.
+            GatewayEvent::Interaction { .. } => Vec::new(),
             GatewayEvent::PinsChanged { channel_id } => {
                 if self.pins.channel_id != channel_id {
                     return Vec::new();
